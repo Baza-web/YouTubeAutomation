@@ -77,3 +77,61 @@ to be child-directed.
 Phase 0. This is written down now so Phase 2's TaskModule equivalent
 starts from a real cadence target (2–4/week per brand) instead of
 inventing one.
+
+## 4. "Generic or Repetitive Content" (YPP demonetization risk — the main threat to this project's premise)
+
+- YouTube renamed its "Inauthentic Content" monetization policy to
+  "Generic or Repetitive Content" in a July 2026 update, splitting it
+  into three disqualifying categories: (a) content that is generic,
+  repetitive, or template-based — regardless of whether AI was involved
+  — (b) content that is unsatisfying, off-putting, or manipulative, and
+  (c) AI personas giving sensitive advice (medical/financial/legal).
+  [TechCrunch: YouTube clarifies policies around AI slop](https://techrepublic.com/article/news-youtube-ai-video-monetization-rules)
+  · [Tubefilter: inauthentic content monetization policy update](https://www.tubefilter.com/2026/07/13/youtube-inauthentic-content-monetization-policy-update/)
+  · [Winbuzzer: three monetization lines around AI slop](https://winbuzzer.com/2026/07/23/youtube-draws-three-monetization-lines-around-ai-slop-xcxwbn/)
+- **This is not a new ban, and not AI-specific** — it extends a 2025
+  repetitive-content rule and explicitly does not prohibit creative AI
+  use. But it is squarely aimed at the exact failure mode a multi-brand
+  *template-driven* automation studio can fall into: many videos that
+  are structurally identical with only the topic swapped out, across one
+  brand or (worse) across all of them.
+- **What this repo does about it:** nothing yet, and this is the
+  honest gap. `MockScriptWriter`'s beat structure (HOOK/SETUP/TURN/
+  ENDING/SOUND/CTA) is itself a template — fine as a *directing method*
+  (that's what DIRECTOR.md is), risky as a content strategy if every
+  video just fills the same slots with a new topic and nothing else
+  changes. Before Phase 2 schedules unattended publishing, each brand
+  needs a per-video "what's actually different here" check — a distinct
+  hook, a distinct visual beat, not just a new word in the same sentence
+  shape — ideally a cheap automated heuristic (e.g. compare new scripts
+  against the last N for the same brand) plus a human glance at it in
+  the approval step, not just the compliance note.
+
+## 5. AI content disclosure / auto-labeling
+
+- Creators must disclose "meaningfully altered or synthetically
+  generated" content that looks realistic, via an AI-use question in
+  YouTube Studio at upload. Since May 2026, YouTube auto-detects
+  undisclosed realistic AI video (via internal signals and C2PA
+  metadata) and applies the label itself; non-disclosure that's caught
+  can lead to a manually-applied label or YPP penalties, not just a tag.
+  [YouTube: Improving AI labels for viewers and creators](https://blog.youtube/news-and-events/improving-ai-labels-viewers-creators/)
+  · [YouTube Help: Disclosing use of GenAI content](https://support.google.com/youtube/answer/14328491)
+- **Likely favorable for this project's actual style choice:** the
+  disclosure/auto-label requirement is explicitly about *realistic*
+  synthetic media. lemo-opuscar's styles (`paper-popup` for Brand A,
+  etc.) are illustrated/animated, not photorealistic — closer to
+  "animated content," which the same guidance treats as a lighter-touch
+  description-only disclosure, not a prominent on-video label. Still:
+  the real adapter's `Publisher` should answer the Studio "AI use"
+  question honestly on every upload regardless (it's a disclosure duty,
+  not a stylistic judgment call) — add a field for it next to
+  `madeForKids` when Phase 1 wires the real YouTube publisher.
+
+**Net read for this project:** neither of these is a "stop the project"
+finding, but both say the same thing from different angles — the risk
+here was never *that* this is automated, it's whether automated output
+stays genuinely distinct per video and is honest about being AI-made.
+That's a content-quality and disclosure-plumbing problem to solve in
+Phase 1/2, not an architecture problem; nothing in the current data
+model or pipeline needs to change to accommodate it.
