@@ -216,10 +216,25 @@ two subdomains (`tea`, `managetea`) already pointed at Vercel for the
 Ceylon Tea storefront — not yet confirmed propagated/verified as of
 this writing.
 
+**Fixed:** the deployment was 500ing on every page load. Root cause
+was a wrong Supavisor pooler hostname for `DATABASE_URL` — this
+project's shard is `aws-2-us-east-1.pooler.supabase.com`, not `aws-0`
+(each Supabase project is pinned to a specific numbered shard;
+confirmed via `SUPABASE_GET_PROJECT_SUPAVISOR_CONFIG`, not assumed by
+analogy with another project). A temporary `/api/debug` route was
+added to surface the real Prisma error (Vercel's log-retrieval tools
+didn't return runtime errors), confirmed the fix, then was removed —
+it exposed raw DB error internals and had no reason to stay live.
+Confirmed working: `{"ok":true,"brandCount":2}` from the live
+deployment, and the dashboard itself renders both brands correctly —
+screenshotted for evidence.
+
 ### What's still genuinely open
 
 - Domain verification for `youtube.baza-boutique.com` — DNS submitted,
-  propagation/`VERCEL_VERIFY_PROJECT_DOMAIN` not yet confirmed.
+  propagation/`VERCEL_VERIFY_PROJECT_DOMAIN` not yet confirmed. Until
+  then the dashboard is reachable at the `*.vercel.app` URL behind
+  Vercel's deployment-protection wall.
 - `ANTHROPIC_API_KEY` / `COMPOSIO_USER_ID` are not set on the Vercel
   project yet, so the live dashboard's "create" and "publish" actions
   currently fall back to the same mocks the CLI does — real
