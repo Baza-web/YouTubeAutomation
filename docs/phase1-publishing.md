@@ -102,21 +102,43 @@ does. This was a real plumbing bug independent of any credential, and
 would have silently broken every real Composio call in this sandbox
 regardless of which key was saved.
 
-## Open item: the Composio key itself is still rejected
+## Resolved differently: the dashboard key was never the right credential
 
-With the proxy fix in place, Composio's own API still returns `401
-Invalid API key: ck_**kyHY` for the key currently saved — checked
-against a freshly-regenerated key, same result. This means the
-plumbing on this project's side is now confirmed correct (proxy
-injection verified working); the key itself is the remaining blocker.
-Likely causes, to check in the Composio dashboard
-(dashboard.composio.dev → Settings → API Keys): the key was truncated
-or had whitespace added when pasted into the credential form, it
-belongs to a different Composio project than the one with the
-youtube/instagram/facebook connections, or it was revoked immediately
-after being generated. Re-save it via the credential prompt once
-confirmed, then re-run the read-only probe (`session.toolkits()`) before
-ever calling `.publish()` against the real account.
+Chased the 401 down to its actual cause rather than just a bad paste:
+the key on the account's "API Key" dashboard page is explicitly labeled
+for the `x-consumer-api-key` header — Composio's OAuth-based auth for
+*MCP clients* (the page even lists "Claude" as a connected MCP client
+under `MCP Session Management`). Tested it directly: sending it under
+`x-consumer-api-key` against the REST tools-execute endpoint returned a
+completely different error (`Invalid dashboard JWT` / `Auth_NoAuthProvided`),
+confirming it's a different auth scheme entirely, not just the wrong
+header for the same kind of key. This dashboard, at least as surfaced
+here, does not appear to expose a separate general-purpose project API
+key (`x-api-key`) for standalone SDK/REST use.
+
+That's the real finding: **this account's Composio connection is
+already an MCP-client connection** — the same mechanism that gives this
+Claude session its own `mcp__Composio__*` tools, authenticated as this
+user, right now, with no API key at all. Confirmed directly:
+`COMPOSIO_MANAGE_CONNECTIONS` (list, toolkit `youtube`) returns the real
+active connection (`youtube_haunch-saker`, status `active`) through
+this session's own Composio access — the exact same trust model as this
+session's GitHub access, no separate credential required.
+
+**What this changes:** `ComposioYouTubePublisher` (the standalone
+Node.js class using `@composio/core` + its own `COMPOSIO_API_KEY`) stays
+in the repo as the path to a fully unattended backend — no Claude
+session involved at publish time, useful once/if this needs to run on
+a schedule with nobody watching. But for right now, the real publish
+step doesn't need that at all: when a human asks an agent session to
+publish an approved content item, that session calls Composio's real
+tools directly (`COMPOSIO_MULTI_EXECUTE_TOOL` /
+`COMPOSIO_GET_TOOL_SCHEMAS` / the same `proxyExecute`-equivalent for the
+made-for-kids field), already authenticated, same as it already does for
+GitHub. `npm run agent:publish` remains the right command when an
+unattended backend exists; until then, "ask the agent to publish it" is
+the actual real path, and it works today — it just has no real video to
+publish against yet (see "Render" below).
 
 ## ANTHROPIC_API_KEY: you add this one yourself
 

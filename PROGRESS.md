@@ -117,10 +117,16 @@ summary here.
   proxy by default, so the saved Composio credential was never reaching
   the request at all (confirmed via a `curl` comparison — same
   placeholder header, different masked key back — then fixed with
-  `NODE_USE_ENV_PROXY=1` on the relevant npm scripts). With that fixed,
-  Composio's own API still rejects the saved key as invalid, even after
-  regenerating it once — the plumbing is now confirmed correct; the key
-  itself is the open item (see `docs/phase1-publishing.md`).
+  `NODE_USE_ENV_PROXY=1` on the relevant npm scripts). The remaining
+  401 turned out not to be a bad key: the dashboard key was an
+  MCP-client credential (`x-consumer-api-key`, OAuth-based), not a
+  project API key — confirmed by testing it under that header and
+  getting a different error entirely (`Invalid dashboard JWT`). The
+  real resolution needs no separate key at all: this account's Composio
+  connection already authenticates this Claude session directly
+  (confirmed via `COMPOSIO_MANAGE_CONNECTIONS`, real active YouTube
+  connection returned), same trust model as this session's GitHub
+  access. See `docs/phase1-publishing.md`.
 
 **Orchestrator CLI — tested end to end, 2026-12-03** (`npm run
 agent:create` / `agent:approve` / `agent:publish`), mocks only (no
@@ -158,10 +164,11 @@ unchanged.
   provisioned for this; a fresh session on it should get it
   automatically) or Remote Control to your machine. Not solvable as a
   backend credential the way script-writing and publishing were.
-- Composio credential: plumbing confirmed correct (proxy injection
-  verified via `NODE_USE_ENV_PROXY=1`), but the saved key itself is
-  still rejected by Composio as invalid — check it in the Composio
-  dashboard, re-save, and re-run the read-only probe before trusting
-  a real publish.
+- Composio: no standalone project API key needed for now — the real
+  publish step can run through an agent session's own already-connected
+  Composio access (same as GitHub), confirmed live via
+  `COMPOSIO_MANAGE_CONNECTIONS`. `ComposioYouTubePublisher` (the
+  standalone-backend path) stays for when this needs to run fully
+  unattended, on a schedule, with no agent session involved.
 - The exact local-file-upload shape for `videoFile` is a documented
   best guess, untested against a real asset.
