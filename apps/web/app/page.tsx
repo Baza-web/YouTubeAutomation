@@ -1,8 +1,15 @@
-import { prisma } from '@baza/api';
+import { prisma, socialConnectionService } from '@baza/api';
+import type { ConnectablePlatform } from '@baza/api';
 import type { Platform } from '@baza/shared';
-import { createContent, decideApproval, publishContent } from './actions';
+import { createContent, decideApproval, publishContent, disconnectSocialConnection } from './actions';
 
 export const dynamic = 'force-dynamic';
+
+const CONNECTION_LABEL: Record<ConnectablePlatform, string> = {
+  YOUTUBE: 'YouTube',
+  INSTAGRAM: 'Instagram',
+  FACEBOOK: 'Facebook',
+};
 
 const STATUS_LABEL: Record<string, string> = {
   IDEA: 'Idea',
@@ -25,6 +32,11 @@ export default async function DashboardPage({
     orderBy: { createdAt: 'asc' },
     include: { contentItems: { orderBy: { createdAt: 'desc' } } },
   });
+  const connectionsByBrand = new Map(
+    await Promise.all(
+      brands.map(async (brand) => [brand.id, await socialConnectionService.listForBrand(brand.id)] as const),
+    ),
+  );
 
   return (
     <div className="wrap">
@@ -35,6 +47,12 @@ export default async function DashboardPage({
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+      {!socialConnectionService.isConfigured && (
+        <div className="info-banner">
+          Social connections aren&apos;t live yet — set <code>COMPOSIO_API_KEY</code> on this deployment. Until
+          then, Connect buttons below will show an error.
+        </div>
+      )}
 
       <section className="card">
         <h2>New content</h2>
@@ -70,6 +88,37 @@ export default async function DashboardPage({
             <div className="brand-meta">
               {brand.niche} · {enabledPlatforms.join(', ')}
               {brand.renderStyle ? ` · render style: ${brand.renderStyle}` : ''}
+            </div>
+
+            <div className="connections">
+              {(connectionsByBrand.get(brand.id) ?? []).map((conn) => (
+                <div className="connection" key={conn.platform}>
+                  <span className={`pill conn-${conn.status}`}>
+                    {CONNECTION_LABEL[conn.platform]}
+                    {conn.status === 'CONNECTED' && ` · ${conn.externalLabel ?? 'connected'}`}
+                    {conn.status === 'PENDING' && ' · connecting…'}
+                    {conn.status === 'FAILED' && ' · failed'}
+                    {conn.status === 'NOT_CONNECTED' && ' · not connected'}
+                  </span>
+                  {conn.status === 'CONNECTED' ? (
+                    <form action={disconnectSocialConnection}>
+                      <input type="hidden" name="brandId" value={brand.id} />
+                      <input type="hidden" name="platform" value={conn.platform} />
+                      <button type="submit" className="secondary">
+                        Disconnect
+                      </button>
+                    </form>
+                  ) : (
+                    <form action="/api/connections/start" method="GET">
+                      <input type="hidden" name="brandSlug" value={brand.slug} />
+                      <input type="hidden" name="platform" value={conn.platform} />
+                      <button type="submit" className="secondary">
+                        {conn.status === 'FAILED' ? 'Retry' : conn.status === 'PENDING' ? 'Reconnect' : 'Connect'}
+                      </button>
+                    </form>
+                  )}
+                </div>
+              ))}
             </div>
 
             {brand.contentItems.length === 0 && (
@@ -156,6 +205,8 @@ export default async function DashboardPage({
       <footer>
         Real vs. mock per run is logged server-side (script writer needs <code>ANTHROPIC_API_KEY</code>, publish needs{' '}
         <code>COMPOSIO_USER_ID</code>) — see <code>docs/phase1-publishing.md</code>. Render is still mocked pending real ffmpeg.
+        Connecting a brand&apos;s YouTube/Instagram/Facebook account goes through Composio&apos;s own OAuth login — this app
+        never sees or stores a password.
       </footer>
     </div>
   );

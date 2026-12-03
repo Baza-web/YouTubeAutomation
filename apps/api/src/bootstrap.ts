@@ -8,10 +8,18 @@ import { AIScriptWriter } from './render/ai-script-writer.js';
 import { MockVideoRenderer } from './render/mock-video-renderer.js';
 import { MockYouTubePublisher } from './integration/mock-youtube-publisher.js';
 import { ComposioYouTubePublisher } from './integration/composio-youtube-publisher.js';
+import { SocialConnectionService } from './integration/social-connection.service.js';
 import type { ScriptWriter } from './render/renderer.interface.js';
 import type { Publisher } from './integration/publisher.interface.js';
 
 export const brandService = new BrandService();
+
+/**
+ * Shared across the web dashboard's connect/disconnect routes. Reports
+ * `isConfigured === false` until a real COMPOSIO_API_KEY is set — the
+ * routes surface that plainly instead of pretending to work.
+ */
+export const socialConnectionService = new SocialConnectionService(process.env.COMPOSIO_API_KEY);
 
 /**
  * Brand A is the one brand Phase 0 actually pushes through the full

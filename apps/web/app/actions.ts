@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { Platform, Audience } from '@baza/shared';
-import { prisma, brandService, buildAgentPipelineForBrand } from '@baza/api';
+import { prisma, brandService, buildAgentPipelineForBrand, socialConnectionService } from '@baza/api';
+import type { ConnectablePlatform } from '@baza/api';
 
 function brandArgs(brand: { id: string; slug: string; niche: string; audience: string; renderStyle: string | null }) {
   return {
@@ -38,6 +39,21 @@ export async function createContent(formData: FormData) {
     item = await pipeline.generateScript(item.id);
     item = await pipeline.render(item.id);
     await pipeline.submitForApproval(item.id);
+  } catch (err) {
+    redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  revalidatePath('/');
+}
+
+/** Disconnects a brand's platform account — revokes upstream via Composio, then clears the local row. */
+export async function disconnectSocialConnection(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const platform = String(formData.get('platform') ?? '') as ConnectablePlatform;
+  if (!brandId || !platform) redirect(`/?error=${encodeURIComponent('Missing brand or platform')}`);
+
+  try {
+    await socialConnectionService.disconnect(brandId, platform);
   } catch (err) {
     redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
   }

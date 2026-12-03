@@ -28,7 +28,31 @@ model Brand {
   enabledPlatforms String  // JSON-encoded Platform[] — SQLite has no native array type
   createdAt       DateTime @default(now())
 
-  contentItems ContentItem[]
+  contentItems      ContentItem[]
+  socialConnections SocialConnection[]
+}
+
+// Per-brand OAuth connection to a publishing platform, brokered through
+// Composio: Composio hosts the real provider login page and hands back a
+// token, so this app never sees or stores a password. One Composio "user"
+// per brand (brand.slug) keeps each brand's connected account independent —
+// the same isolation principle brand scoping applies everywhere else.
+model SocialConnection {
+  id      String @id @default(cuid())
+  brandId String
+  brand   Brand  @relation(fields: [brandId], references: [id])
+  // "YOUTUBE" | "INSTAGRAM" | "FACEBOOK"
+  platform String
+  // PENDING | CONNECTED | FAILED | DISCONNECTED
+  status                     String    @default("PENDING")
+  composioConnectedAccountId String?
+  // Channel/page/handle name, filled in once Composio confirms the connection.
+  externalLabel String?
+  connectedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([brandId, platform])
 }
 
 model ContentItem {

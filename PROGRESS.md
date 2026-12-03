@@ -229,8 +229,32 @@ Confirmed working: `{"ok":true,"brandCount":2}` from the live
 deployment, and the dashboard itself renders both brands correctly —
 screenshotted for evidence.
 
+**Per-brand social connections:** each brand can now connect its own
+YouTube, Instagram, and Facebook account independently, via a
+"Connect" button on its dashboard card — not a shared/global account.
+Built on Composio's OAuth brokering (`connectedAccounts.link()`): this
+app never sees or stores a password. One Composio "user" per brand
+(`brand.slug`) keeps the connected accounts isolated the same way the
+rest of the app is brand-scoped. New `SocialConnection` table
+(migrated onto the live Supabase project via
+`SUPABASE_BETA_RUN_SQL_QUERY`, the same HTTPS-API workaround as the
+rest of this phase) tracks status (`PENDING`/`CONNECTED`/`FAILED`) and
+the external account label per brand+platform. New routes:
+`/api/connections/start` (redirects to the provider's real OAuth
+login) and `/api/connections/callback` (confirms the result with
+Composio and persists it). Build verified locally
+(`prisma generate && next build`) before pushing.
+
 ### What's still genuinely open
 
+- **`COMPOSIO_API_KEY` is not set on Vercel yet** — this is the one
+  manual step left for the new Connect buttons to actually work. This
+  sandbox's own outbound calls to Composio are proxy-brokered with a
+  credential that isn't a real project API key (confirmed: it 401s
+  against the SDK), so a real key can't be minted or verified from
+  here. Get one from the Composio dashboard (Settings → API Keys) and
+  add it as `COMPOSIO_API_KEY` on the Vercel project — the dashboard
+  already shows a banner saying this plainly until it's set.
 - Domain verification for `youtube.baza-boutique.com` — DNS submitted,
   propagation/`VERCEL_VERIFY_PROJECT_DOMAIN` not yet confirmed. Until
   then the dashboard is reachable at the `*.vercel.app` URL behind
@@ -239,5 +263,9 @@ screenshotted for evidence.
   project yet, so the live dashboard's "create" and "publish" actions
   currently fall back to the same mocks the CLI does — real
   script-writing and real YouTube publishing from the dashboard need
-  those added once you're ready to publish for real from it.
+  those added once you're ready to publish for real from it. (Publish
+  still uses the single global `COMPOSIO_USER_ID`, not yet wired to
+  read the brand's own connected account from the new
+  `SocialConnection` table — a natural follow-up once the key above is
+  in place.)
 - Render is still mocked pending real ffmpeg (see Phase 0 above).

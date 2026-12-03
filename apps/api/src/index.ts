@@ -13,4 +13,14 @@ export {
   seedBrands,
   buildPipelineForBrand,
   buildAgentPipelineForBrand,
+  socialConnectionService,
 } from './bootstrap.js';
+export {
+  SocialConnectionService,
+  CONNECTABLE_PLATFORMS,
+} from './integration/social-connection.service.js';
+export type {
+  ConnectablePlatform,
+  SocialConnectionStatus,
+  SocialConnectionView,
+} from './integration/social-connection.service.js';
