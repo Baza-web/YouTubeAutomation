@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+*.log
+.env
+.env.*
+!.env.example
+
+# sqlite dev db
+**/dev.db
+**/dev.db-journal
+
+# generated output from the demo pipeline
+apps/api/output/

@@ -1,0 +1,64 @@
+// Phase 0 datastore: SQLite, for zero-dependency local proof of the pipeline.
+// Phase 1+ upgrade path: swap datasource to PostgreSQL and add Row-Level
+// Security policies keyed on brandId, same defense-in-depth GemLab uses for
+// laboratoryId (see docs/tenant-isolation.md). The schema shape below does
+// not change when that happens.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Brand {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  name            String
+  niche           String
+  enabledPlatforms String  // JSON-encoded Platform[] — SQLite has no native array type
+  createdAt       DateTime @default(now())
+
+  contentItems ContentItem[]
+}
+
+model ContentItem {
+  id           String   @id @default(cuid())
+  brandId      String
+  brand        Brand    @relation(fields: [brandId], references: [id])
+  platform     String
+  topic        String
+  status       String   @default("IDEA")
+  scriptText   String?
+  assetPath    String?
+  publishedUrl String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  approvalDecisions ApprovalDecision[]
+  publishLogs       PublishLog[]
+
+  @@index([brandId])
+}
+
+model ApprovalDecision {
+  id            String      @id @default(cuid())
+  contentItemId String
+  contentItem   ContentItem @relation(fields: [contentItemId], references: [id])
+  decision      String // APPROVED | REJECTED
+  decidedBy     String
+  note          String?
+  decidedAt     DateTime    @default(now())
+}
+
+model PublishLog {
+  id            String      @id @default(cuid())
+  contentItemId String
+  contentItem   ContentItem @relation(fields: [contentItemId], references: [id])
+  platform      String
+  externalId    String
+  url           String
+  publishedAt   DateTime    @default(now())
+}

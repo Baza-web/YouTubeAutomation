@@ -1,0 +1,25 @@
+import { prisma } from '../prisma/client.js';
+import type { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
+
+/**
+ * The one mandatory human gate. GemLab never lets AI independently certify
+ * a result; the equivalent rule here is that AI generates content but a
+ * human decision is what moves it from PENDING_APPROVAL to APPROVED —
+ * nothing publishes on AI judgment alone.
+ */
+export class ApprovalService {
+  constructor(private readonly contentRepo: BrandScopedContentRepository) {}
+
+  async decide(contentItemId: string, decision: 'APPROVED' | 'REJECTED', decidedBy: string, note?: string) {
+    const item = await this.contentRepo.findById(contentItemId); // enforces brand scoping
+    if (item.status !== 'PENDING_APPROVAL') {
+      throw new Error(`Content item ${contentItemId} is "${item.status}", not awaiting approval`);
+    }
+
+    await prisma.approvalDecision.create({
+      data: { contentItemId, decision, decidedBy, note },
+    });
+
+    return this.contentRepo.setStatus(contentItemId, decision);
+  }
+}

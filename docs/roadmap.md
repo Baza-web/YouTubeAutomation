@@ -1,0 +1,39 @@
+# Development Roadmap
+
+`PROGRESS.md` at the repo root tracks live status against this roadmap —
+update it, don't let it drift.
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 — Foundation | Monorepo, Brand/ContentItem schema with brand isolation, full pipeline on mocks (script, render, publish) for one brand (Tiny Tunes Studio) on one platform (YouTube), cross-brand isolation test | **done** |
+| 1 — Real Render + Real Publish | Swap `MockScriptWriter` for a real script-writing call scoped to brand niche/tone; swap `MockVideoRenderer` for a lemo-opuscar adapter; swap `MockYouTubePublisher` for the Composio YouTube toolkit against one real connected channel | not started |
+| 2 — Scheduling | TaskModule equivalent: cron-driven topic intake and a posting cadence per brand, queued content waiting on human approval rather than auto-publishing blind | not started |
+| 3 — More Platforms, Same Brand | Instagram + Facebook publishers for Tiny Tunes Studio, config-gated — proves the `Publisher` seam generalizes before adding more brands | not started |
+| 4 — Second Brand | Onboard Brand B (Gem & Glow — gem/jewelry knowledge) as a full pipeline, not just an isolation-test fixture; first real test of "is this actually config, not a rewrite" | not started |
+| 5 — Review Dashboard | `apps/web`: a real approval queue UI instead of a CLI call, per-brand login, basic analytics (views, engagement) per `ReportingModule` equivalent | not started |
+| 6 — Monetization + Scale | Affiliate/Shopify hooks for product-tied brands, ad revenue reporting, N brands onboarded as config rather than code | not started |
+
+## Acceptance scenarios
+
+Each phase is not "done" until its acceptance scenario has run and
+produced real output (a command's stdout, a test result) — not a claim.
+Phase 0's scenario, concretely:
+
+1. **Full pipeline, one brand.** `npm run demo` takes a `ContentItem`
+   from `IDEA` through `SCRIPT_READY` -> `RENDERED` -> `PENDING_APPROVAL`
+   -> `APPROVED` -> `PUBLISHED`, with a `PublishLog` row written and a
+   real (mock) asset file on disk.
+2. **Cross-brand isolation.** `npm run test` proves Brand B cannot read,
+   list, or mutate Brand A's `ContentItem`, including by using Brand A's
+   real id.
+
+## Ground rules carried through every phase
+
+- Nothing publishes on AI judgment alone — `ApprovalModule` is the gate,
+  every phase.
+- Isolation is never a convention; it's the repository class, then the
+  guard, then RLS (see `docs/tenant-isolation.md`).
+- A mock is a seam, not a shortcut: every mock here implements the exact
+  interface its real replacement will, so swapping one in later is
+  scoped to one file.
+- Never mark a phase done without test/run evidence in `PROGRESS.md`.

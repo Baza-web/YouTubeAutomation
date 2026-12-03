@@ -1,0 +1,17 @@
+{
+  "name": "baza-content-engine",
+  "private": true,
+  "description": "Multi-brand, multi-platform AI content automation studio (Phase 0: one brand, one pipeline).",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "db:push": "npm run --workspace apps/api db:push",
+    "demo": "npm run --workspace apps/api demo",
+    "test": "npm run --workspace apps/api test"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}
