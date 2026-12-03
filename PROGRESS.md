@@ -112,10 +112,15 @@ summary here.
   neither of Composio's prebuilt YouTube tools exposes that field —
   checked their live schemas, not assumed). Schemas for both calls
   confirmed against the installed `@composio/core@0.31.0` package's own
-  type definitions, not just docs prose. A Composio API key was saved
-  as a network secret; a read-only connectivity probe still returned
-  401 as of this round — not yet proven live, stated plainly rather
-  than assumed.
+  type definitions, not just docs prose. Found and fixed a real
+  plumbing bug this round: Node's `fetch` doesn't honor this sandbox's
+  proxy by default, so the saved Composio credential was never reaching
+  the request at all (confirmed via a `curl` comparison — same
+  placeholder header, different masked key back — then fixed with
+  `NODE_USE_ENV_PROXY=1` on the relevant npm scripts). With that fixed,
+  Composio's own API still rejects the saved key as invalid, even after
+  regenerating it once — the plumbing is now confirmed correct; the key
+  itself is the open item (see `docs/phase1-publishing.md`).
 
 **Orchestrator CLI — tested end to end, 2026-12-03** (`npm run
 agent:create` / `agent:approve` / `agent:publish`), mocks only (no
@@ -153,7 +158,10 @@ unchanged.
   provisioned for this; a fresh session on it should get it
   automatically) or Remote Control to your machine. Not solvable as a
   backend credential the way script-writing and publishing were.
-- Composio credential: saved, but not yet proven live (401 on a
-  read-only probe) — verify before trusting a real publish.
+- Composio credential: plumbing confirmed correct (proxy injection
+  verified via `NODE_USE_ENV_PROXY=1`), but the saved key itself is
+  still rejected by Composio as invalid — check it in the Composio
+  dashboard, re-save, and re-run the read-only probe before trusting
+  a real publish.
 - The exact local-file-upload shape for `videoFile` is a documented
   best guess, untested against a real asset.

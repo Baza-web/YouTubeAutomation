@@ -7,9 +7,9 @@
     "db:push": "DATABASE_URL=\"file:$(pwd)/prisma/dev.db\" prisma db push",
     "demo": "DATABASE_URL=\"file:$(pwd)/prisma/dev.db\" tsx src/cli/run-demo-pipeline.ts",
     "test": "DATABASE_URL=\"file:$(pwd)/prisma/dev.db\" node --import tsx/esm --test src/brand-scope.test.ts",
-    "agent:create": "DATABASE_URL=\"file:$(pwd)/prisma/dev.db\" tsx src/cli/agent-create.ts",
+    "agent:create": "DATABASE_URL=\"file:$(pwd)/prisma/dev.db\" NODE_USE_ENV_PROXY=1 tsx src/cli/agent-create.ts",
     "agent:approve": "DATABASE_URL=\"file:$(pwd)/prisma/dev.db\" tsx src/cli/agent-approve.ts",
-    "agent:publish": "DATABASE_URL=\"file:$(pwd)/prisma/dev.db\" tsx src/cli/agent-publish.ts"
+    "agent:publish": "DATABASE_URL=\"file:$(pwd)/prisma/dev.db\" NODE_USE_ENV_PROXY=1 tsx src/cli/agent-publish.ts"
   },
   "dependencies": {
     "@baza/shared": "*",

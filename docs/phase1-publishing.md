@@ -83,19 +83,40 @@ upload yet anyway (see "Render" below), so this has never been
 exercised against a real file. Verify this on the first real run, not
 before.
 
-## Open item: Composio credential not yet confirmed live
+## Found and fixed: Node's `fetch` doesn't use this sandbox's proxy by default
 
-A Composio API key was saved as a network secret on `backend.composio.dev`
-via `request_credential`. A read-only probe (`session.toolkits()`, no
-upload, no publish) against the real API still returned `401 Invalid API
-key: pro**cted` — meaning the literal placeholder string
-(`'proxy-injected'`, used deliberately per this environment's own
-guidance for proxy-injected secrets) was sent as-is, not replaced. One
-retry gave the same result. This may just be propagation lag, or the
-credential may need re-checking — **not yet claimed as working**.
-Before trusting `ComposioYouTubePublisher` against a real account:
-re-run the read-only probe (`session.toolkits()`) and confirm it reports
-`youtube` as an active connection before ever calling `.publish()`.
+The repeated `401 Invalid API key: pro**cted` (the literal placeholder
+string sent back unmodified) was not a credential problem — it was
+Node's built-in `fetch` (undici) not honoring the `HTTPS_PROXY` env var
+this sandbox's network proxy relies on to inject network-secret
+credentials. A plain `curl` to the same endpoint, with the same
+placeholder header, *did* get a real key injected (confirmed by a
+different masked value in the response: `ck_**kyHY` instead of
+`pro**cted`), because `curl` honors `HTTPS_PROXY` natively.
+
+Fix: both `agent:create` and `agent:publish` npm scripts now set
+`NODE_USE_ENV_PROXY=1` (Node's env-var-driven proxy support, stable
+since Node 20-ish but opt-in), confirmed via the same read-only probe —
+with it set, Node's `fetch` gets the same real-key injection `curl`
+does. This was a real plumbing bug independent of any credential, and
+would have silently broken every real Composio call in this sandbox
+regardless of which key was saved.
+
+## Open item: the Composio key itself is still rejected
+
+With the proxy fix in place, Composio's own API still returns `401
+Invalid API key: ck_**kyHY` for the key currently saved — checked
+against a freshly-regenerated key, same result. This means the
+plumbing on this project's side is now confirmed correct (proxy
+injection verified working); the key itself is the remaining blocker.
+Likely causes, to check in the Composio dashboard
+(dashboard.composio.dev → Settings → API Keys): the key was truncated
+or had whitespace added when pasted into the credential form, it
+belongs to a different Composio project than the one with the
+youtube/instagram/facebook connections, or it was revoked immediately
+after being generated. Re-save it via the credential prompt once
+confirmed, then re-run the read-only probe (`session.toolkits()`) before
+ever calling `.publish()` against the real account.
 
 ## ANTHROPIC_API_KEY: you add this one yourself
 
