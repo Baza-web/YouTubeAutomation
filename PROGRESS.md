@@ -247,14 +247,15 @@ Composio and persists it). Build verified locally
 
 ### What's still genuinely open
 
-- **`COMPOSIO_API_KEY` is not set on Vercel yet** — this is the one
-  manual step left for the new Connect buttons to actually work. This
-  sandbox's own outbound calls to Composio are proxy-brokered with a
-  credential that isn't a real project API key (confirmed: it 401s
-  against the SDK), so a real key can't be minted or verified from
-  here. Get one from the Composio dashboard (Settings → API Keys) and
-  add it as `COMPOSIO_API_KEY` on the Vercel project — the dashboard
-  already shows a banner saying this plainly until it's set.
+- ~~`COMPOSIO_API_KEY` is not set on Vercel yet~~ — **done.** Added by
+  the user directly in Vercel's dashboard (`web` project → Settings →
+  Environment Variables, Production), then picked up by a fresh
+  deployment. Confirmed live by fetching the deployed dashboard and
+  checking the "not configured" banner is gone — the Connect buttons
+  for YouTube/Instagram/Facebook are now live on all three brands.
+  Clicking Connect still needs to be exercised end-to-end against a
+  real account to confirm the full OAuth round trip, but the
+  configuration blocker is resolved.
 - Domain verification for `youtube.baza-boutique.com` — DNS submitted,
   propagation/`VERCEL_VERIFY_PROJECT_DOMAIN` not yet confirmed. Until
   then the dashboard is reachable at the `*.vercel.app` URL behind
