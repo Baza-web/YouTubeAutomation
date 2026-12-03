@@ -172,3 +172,57 @@ unchanged.
   unattended, on a schedule, with no agent session involved.
 - The exact local-file-upload shape for `videoFile` is a documented
   best guess, untested against a real asset.
+
+## Phase 1.5 — Live dashboard at youtube.baza-boutique.com: **in progress**
+
+Scope: turn the CLI into something you can actually use day to day —
+a web dashboard on a real Postgres database, deployed, on your own
+domain — without changing any of the pipeline/approval logic above.
+
+### Evidence
+
+**Database:** a dedicated Supabase Postgres project (not the existing
+Ceylon Tea one — brand/tenant isolation extends to infrastructure,
+not just application code). `apps/api/prisma/schema.prisma` now
+targets Postgres (`DATABASE_URL` pooled, `DIRECT_URL` direct). This
+sandbox's egress proxy only tunnels HTTPS, never raw TCP, so
+`prisma db push`/`migrate` can't run from here against any real
+Postgres host — worked around by applying the schema and seed data
+through Supabase's HTTPS Management API instead.
+
+**Dashboard:** `apps/web` — a Next.js 15 app reusing `@baza/api`'s
+services directly (`prisma`, `BrandService`, `ApprovalService`,
+`ContentPipelineService`) with zero changes to pipeline orchestration.
+Create/approve/publish are Server Actions that mirror the
+`agent:create`/`agent:approve`/`agent:publish` CLI exactly, including
+the made-for-kids compliance-note gate. Build verified locally
+(typecheck + compile) before deploying.
+
+**Deployed:** Vercel project `web` (team `ceylon-tea`, the account's
+existing GitHub integration — it auto-deploys this repo on every
+push), production deployment `dpl_6PD8WsEandp778aZHivnDvbfcHjH` is
+`READY`/`PROMOTED` with `DATABASE_URL`/`DIRECT_URL` set as sensitive
+project env vars. Confirmed via the Vercel API, not just a green
+build.
+
+**Domain:** `youtube.baza-boutique.com` requested as a custom domain
+on the `web` project. The project's deployment protection is
+`all_except_custom_domains` — meaning the `*.vercel.app` URLs
+correctly show a Vercel auth wall (by design, protecting the raw
+deployment URL) while the custom domain, once verified, will be
+publicly reachable with no wall. DNS (CNAME + `_vercel` TXT
+ownership-verification record) submitted to Hostinger alongside the
+two subdomains (`tea`, `managetea`) already pointed at Vercel for the
+Ceylon Tea storefront — not yet confirmed propagated/verified as of
+this writing.
+
+### What's still genuinely open
+
+- Domain verification for `youtube.baza-boutique.com` — DNS submitted,
+  propagation/`VERCEL_VERIFY_PROJECT_DOMAIN` not yet confirmed.
+- `ANTHROPIC_API_KEY` / `COMPOSIO_USER_ID` are not set on the Vercel
+  project yet, so the live dashboard's "create" and "publish" actions
+  currently fall back to the same mocks the CLI does — real
+  script-writing and real YouTube publishing from the dashboard need
+  those added once you're ready to publish for real from it.
+- Render is still mocked pending real ffmpeg (see Phase 0 above).
