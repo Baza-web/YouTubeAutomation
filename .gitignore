@@ -6,6 +6,10 @@ build/
 .env.*
 !.env.example
 
+# Next.js build output
+.next/
+next-env.d.ts
+
 # sqlite dev db
 **/dev.db
 **/dev.db-journal

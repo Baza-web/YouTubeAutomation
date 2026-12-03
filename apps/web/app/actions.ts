@@ -1,0 +1,89 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import type { Platform, Audience } from '@baza/shared';
+import { prisma, brandService, buildAgentPipelineForBrand } from '@baza/api';
+
+function brandArgs(brand: { id: string; slug: string; niche: string; audience: string; renderStyle: string | null }) {
+  return {
+    id: brand.id,
+    slug: brand.slug,
+    niche: brand.niche,
+    audience: brand.audience as Audience,
+    renderStyle: brand.renderStyle,
+  };
+}
+
+/** Mirrors the agent:create CLI exactly — intake, script, render, submit-for-approval. */
+export async function createContent(formData: FormData) {
+  const brandSlug = String(formData.get('brandSlug') ?? '');
+  const topic = String(formData.get('topic') ?? '').trim();
+  if (!brandSlug || !topic) {
+    redirect(`/?error=${encodeURIComponent('Brand and topic are required')}`);
+  }
+
+  const brand = await brandService.getBySlug(brandSlug);
+  const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
+  const requestedPlatform = String(formData.get('platform') ?? '') as Platform;
+  const platform = enabledPlatforms.includes(requestedPlatform) ? requestedPlatform : enabledPlatforms[0];
+  if (!platform) {
+    redirect(`/?error=${encodeURIComponent(`Brand "${brand.slug}" has no enabled platforms`)}`);
+  }
+
+  const { pipeline } = buildAgentPipelineForBrand(brandArgs(brand));
+
+  try {
+    let item = await pipeline.intake(topic, platform);
+    item = await pipeline.generateScript(item.id);
+    item = await pipeline.render(item.id);
+    await pipeline.submitForApproval(item.id);
+  } catch (err) {
+    redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  revalidatePath('/');
+}
+
+/** Mirrors agent:approve — the one mandatory human gate. */
+export async function decideApproval(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  const decision = formData.get('reject') === 'true' ? 'REJECTED' : 'APPROVED';
+  const decidedBy = String(formData.get('decidedBy') ?? 'operator').trim() || 'operator';
+  const note = String(formData.get('note') ?? '').trim() || undefined;
+  if (!id) redirect(`/?error=${encodeURIComponent('Missing content item id')}`);
+
+  const contentItem = await prisma.contentItem.findUnique({ where: { id } });
+  if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
+
+  const brand = await brandService.getById(contentItem!.brandId);
+  const { approval } = buildAgentPipelineForBrand(brandArgs(brand));
+
+  try {
+    await approval.decide(id, decision, decidedBy, note);
+  } catch (err) {
+    redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  revalidatePath('/');
+}
+
+/** Mirrors agent:publish — only runs past ContentPipelineService's own APPROVED check. */
+export async function publishContent(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  if (!id) redirect(`/?error=${encodeURIComponent('Missing content item id')}`);
+
+  const contentItem = await prisma.contentItem.findUnique({ where: { id } });
+  if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
+
+  const brand = await brandService.getById(contentItem!.brandId);
+  const { pipeline } = buildAgentPipelineForBrand(brandArgs(brand));
+
+  try {
+    await pipeline.publish(id);
+  } catch (err) {
+    redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  revalidatePath('/');
+}

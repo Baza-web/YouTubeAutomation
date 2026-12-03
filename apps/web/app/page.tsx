@@ -1,0 +1,162 @@
+import { prisma } from '@baza/api';
+import type { Platform } from '@baza/shared';
+import { createContent, decideApproval, publishContent } from './actions';
+
+export const dynamic = 'force-dynamic';
+
+const STATUS_LABEL: Record<string, string> = {
+  IDEA: 'Idea',
+  SCRIPT_READY: 'Script ready',
+  RENDERED: 'Rendered',
+  PENDING_APPROVAL: 'Pending approval',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  PUBLISHED: 'Published',
+  FAILED: 'Failed',
+};
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const { error } = await searchParams;
+  const brands = await prisma.brand.findMany({
+    orderBy: { createdAt: 'asc' },
+    include: { contentItems: { orderBy: { createdAt: 'desc' } } },
+  });
+
+  return (
+    <div className="wrap">
+      <header>
+        <div className="eyebrow">Baza Content Engine</div>
+        <h1>Content dashboard</h1>
+        <p>One instruction runs intake → script → render → approval. Approving and publishing are the two steps a human runs on purpose.</p>
+      </header>
+
+      {error && <div className="error-banner">{error}</div>}
+
+      <section className="card">
+        <h2>New content</h2>
+        <form action={createContent} className="form-row">
+          <div>
+            <label htmlFor="brandSlug">Brand</label>
+            <select name="brandSlug" id="brandSlug" required>
+              {brands.map((brand) => (
+                <option key={brand.id} value={brand.slug}>
+                  {brand.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label htmlFor="topic">Topic</label>
+            <input type="text" name="topic" id="topic" placeholder="e.g. Five Little Ducks — counting song" required />
+          </div>
+          <button type="submit">Create</button>
+        </form>
+      </section>
+
+      {brands.map((brand) => {
+        const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
+        return (
+          <section className="brand-section" key={brand.id}>
+            <h2>
+              {brand.name}
+              <span className="pill" style={{ color: 'var(--muted)', background: 'var(--surface-2)' }}>
+                {brand.audience === 'MADE_FOR_KIDS' ? 'Made for kids' : 'General audience'}
+              </span>
+            </h2>
+            <div className="brand-meta">
+              {brand.niche} · {enabledPlatforms.join(', ')}
+              {brand.renderStyle ? ` · render style: ${brand.renderStyle}` : ''}
+            </div>
+
+            {brand.contentItems.length === 0 && (
+              <div className="item-detail">No content yet for this brand.</div>
+            )}
+
+            {brand.contentItems.map((item) => (
+              <article className="item" key={item.id}>
+                <div className="item-top">
+                  <h3>{item.topic}</h3>
+                  <div style={{ display: 'flex', gap: '0.4rem' }}>
+                    {item.madeForKids && <span className="pill kids">Kids</span>}
+                    <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status] ?? item.status}</span>
+                  </div>
+                </div>
+                <div className="item-detail">
+                  {item.platform} · created {item.createdAt.toLocaleString()}
+                  {item.assetPath && <> · asset: {item.assetPath}</>}
+                  {item.publishedUrl && (
+                    <>
+                      {' '}
+                      ·{' '}
+                      <a href={item.publishedUrl} target="_blank" rel="noreferrer">
+                        view published
+                      </a>
+                    </>
+                  )}
+                </div>
+
+                {item.scriptText && (
+                  <details>
+                    <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: 'var(--muted)' }}>Script</summary>
+                    <div className="script-preview">{item.scriptText}</div>
+                  </details>
+                )}
+
+                {item.status === 'PENDING_APPROVAL' && (
+                  <div className="actions">
+                    <form action={decideApproval}>
+                      <input type="hidden" name="id" value={item.id} />
+                      <div>
+                        <label htmlFor={`by-${item.id}`}>Decided by</label>
+                        <input type="text" id={`by-${item.id}`} name="decidedBy" placeholder="your name" required />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 220 }}>
+                        <label htmlFor={`note-${item.id}`}>
+                          Compliance note{item.madeForKids ? ' (required — made for kids)' : ' (optional)'}
+                        </label>
+                        <input
+                          type="text"
+                          id={`note-${item.id}`}
+                          name="note"
+                          placeholder="Reviewed kids checklist, no ads/comments/cards."
+                          required={item.madeForKids}
+                        />
+                      </div>
+                      <button type="submit">Approve</button>
+                    </form>
+                    <form action={decideApproval}>
+                      <input type="hidden" name="id" value={item.id} />
+                      <input type="hidden" name="reject" value="true" />
+                      <input type="hidden" name="decidedBy" value="operator" />
+                      <button type="submit" className="danger">
+                        Reject
+                      </button>
+                    </form>
+                  </div>
+                )}
+
+                {item.status === 'APPROVED' && (
+                  <div className="actions">
+                    <form action={publishContent}>
+                      <input type="hidden" name="id" value={item.id} />
+                      <button type="submit">Publish</button>
+                    </form>
+                  </div>
+                )}
+              </article>
+            ))}
+          </section>
+        );
+      })}
+
+      <footer>
+        Real vs. mock per run is logged server-side (script writer needs <code>ANTHROPIC_API_KEY</code>, publish needs{' '}
+        <code>COMPOSIO_USER_ID</code>) — see <code>docs/phase1-publishing.md</code>. Render is still mocked pending real ffmpeg.
+      </footer>
+    </div>
+  );
+}

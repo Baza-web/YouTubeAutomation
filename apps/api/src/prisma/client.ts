@@ -1,15 +1,16 @@
 import { PrismaClient } from '@prisma/client';
-import { join } from 'node:path';
 
-// Phase 0 default: a local sqlite file. Resolved to an absolute path
-// deliberately — Prisma's CLI resolves a *relative* "file:" datasource url
-// against the schema.prisma file's directory, not the process cwd, which
-// silently produces a different db file than this runtime client would
-// open with the same relative string. An absolute path removes that
-// ambiguity for both. Overridable with a real DATABASE_URL once Phase 1
-// moves to Postgres.
 if (!process.env.DATABASE_URL) {
-  process.env.DATABASE_URL = `file:${join(process.cwd(), 'prisma', 'dev.db')}`;
+  throw new Error('DATABASE_URL is not set — point it at the Supabase project (see docs/phase1-publishing.md).');
 }
 
-export const prisma = new PrismaClient();
+// Reuse one client across hot-reloads/serverless invocations instead of
+// exhausting the Supabase pooler's connection limit with a fresh client
+// per request.
+const globalForPrisma = globalThis as unknown as { __bazaPrisma?: PrismaClient };
+
+export const prisma = globalForPrisma.__bazaPrisma ?? new PrismaClient();
+
+if (process.env.NODE_ENV !== 'production') {
+  globalForPrisma.__bazaPrisma = prisma;
+}

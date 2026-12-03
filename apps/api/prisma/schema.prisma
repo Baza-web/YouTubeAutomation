@@ -1,16 +1,16 @@
-// Phase 0 datastore: SQLite, for zero-dependency local proof of the pipeline.
-// Phase 1+ upgrade path: swap datasource to PostgreSQL and add Row-Level
-// Security policies keyed on brandId, same defense-in-depth GemLab uses for
-// laboratoryId (see docs/tenant-isolation.md). The schema shape below does
-// not change when that happens.
+// Phase 1 datastore: Postgres (Supabase), shared by the CLI and apps/web.
+// Row-Level Security policies keyed on brandId are the next hardening step
+// (see docs/tenant-isolation.md) — the schema shape below doesn't change
+// when that happens, only policies get added on top of it.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Brand {
