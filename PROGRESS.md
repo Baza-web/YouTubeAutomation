@@ -256,10 +256,18 @@ Composio and persists it). Build verified locally
   Clicking Connect still needs to be exercised end-to-end against a
   real account to confirm the full OAuth round trip, but the
   configuration blocker is resolved.
-- Domain verification for `youtube.baza-boutique.com` — DNS submitted,
-  propagation/`VERCEL_VERIFY_PROJECT_DOMAIN` not yet confirmed. Until
-  then the dashboard is reachable at the `*.vercel.app` URL behind
-  Vercel's deployment-protection wall.
+- ~~Domain verification for `youtube.baza-boutique.com`~~ — **done.**
+  Root cause of the earlier stuck DNS: `HOSTINGER_VALIDATE_DNS_RECORDS`
+  only validates and never writes to the live zone, despite returning
+  "Request accepted" — confirmed by re-reading the zone immediately
+  after calling it. The user added the CNAME (`youtube` →
+  `8c656e15e7ba48f7.vercel-dns-017.com.`) and the `_vercel` TXT
+  verification record directly in Hostinger's hPanel. Vercel's domain
+  config check now shows `misconfigured: false`,
+  `VERCEL_VERIFY_PROJECT_DOMAIN` returned `verified: true`, and
+  `https://youtube.baza-boutique.com` serves the dashboard (HTTP 200,
+  confirmed via curl) — it no longer needs the `*.vercel.app` URL or
+  the deployment-protection bypass.
 - `ANTHROPIC_API_KEY` / `COMPOSIO_USER_ID` are not set on the Vercel
   project yet, so the live dashboard's "create" and "publish" actions
   currently fall back to the same mocks the CLI does — real
