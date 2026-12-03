@@ -1,0 +1,80 @@
+import type { Audience } from '@baza/shared';
+import type { ScriptWriter } from './renderer.interface.js';
+
+const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
+const ANTHROPIC_VERSION = '2023-06-01';
+
+const DIRECTOR_SYSTEM_PROMPT = `You write short-film scripts for an automated content studio. Every
+script must follow lemo-opuscar's DIRECTOR.md beat structure exactly,
+using these section headers, in this order, each on its own line:
+
+HOOK (0-3s): one line/image that stops a scrolling thumb — no slow intro.
+SETUP: who/what wants something, established fast.
+TURN: the one thing that changes — the whole reason this film exists.
+ENDING: echoes the opening image or line; land, don't trail off.
+SOUND: name the ambience bed, the foley, and when music drops out before the turn.
+CTA: like/follow/subscribe, brand-appropriate.
+
+Write the actual content for each beat (not the instructions above) in
+one or two concrete sentences per beat — specific images and lines, not
+generic descriptions. One subject, one goal, one turn. No stock-footage
+or generic-template filler: a reader should be able to tell this script
+apart from every other script for this brand.`;
+
+const KIDS_SAFETY_ADDENDUM = `This content is MADE FOR KIDS (COPPA — under-13 audience). Hard
+constraints, not suggestions: nothing frightening, violent, or sexual;
+no calls to action aimed at adults (no "comment below", no external
+links); no imitation of a real child's voice; no personalized-ad-style
+language. Keep the CTA simple and brand-appropriate for a kids channel
+(e.g. "sing along next time").`;
+
+export interface AIScriptWriterOptions {
+  apiKey: string;
+  model?: string;
+}
+
+/**
+ * Phase 1 real adapter for ScriptWriter: a single Claude Messages API call
+ * per script, scoped to the brand's niche and audience. Swaps in for
+ * MockScriptWriter without touching ContentPipelineService — see
+ * docs/phase1-publishing.md for the "agent does the needful" wiring this
+ * is part of.
+ */
+export class AIScriptWriter implements ScriptWriter {
+  constructor(private readonly opts: AIScriptWriterOptions) {}
+
+  async writeScript(topic: string, brandNiche: string, audience: Audience): Promise<string> {
+    const system =
+      audience === 'MADE_FOR_KIDS' ? `${DIRECTOR_SYSTEM_PROMPT}\n\n${KIDS_SAFETY_ADDENDUM}` : DIRECTOR_SYSTEM_PROMPT;
+
+    const response = await fetch(ANTHROPIC_API_URL, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': this.opts.apiKey,
+        'anthropic-version': ANTHROPIC_VERSION,
+      },
+      body: JSON.stringify({
+        model: this.opts.model ?? 'claude-sonnet-5-5',
+        max_tokens: 500,
+        system,
+        messages: [
+          {
+            role: 'user',
+            content: `Brand niche: ${brandNiche}\nTopic: "${topic}"\n\nWrite the script.`,
+          },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      const body = await response.text();
+      throw new Error(`Anthropic API error ${response.status}: ${body}`);
+    }
+
+    const data = (await response.json()) as { content: Array<{ type: string; text?: string }> };
+    const text = data.content.find((block) => block.type === 'text')?.text;
+    if (!text) throw new Error(`Anthropic API returned no text content: ${JSON.stringify(data)}`);
+    return `[${brandNiche}] "${topic}"\n\n${text.trim()}`;
+  }
+}

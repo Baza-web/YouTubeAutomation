@@ -1,0 +1,139 @@
+# Phase 1: real agents, how they're wired, and what's still open
+
+This is the "agent does the needful from creating to publishing" round:
+`MockScriptWriter` and `MockYouTubePublisher` now have real siblings
+behind the same `ScriptWriter`/`Publisher` interfaces, and a CLI
+(`npm run agent:create` / `agent:approve` / `agent:publish`) runs one
+instruction through the full lifecycle. `ContentPipelineService` did not
+change — that's the point of the seam.
+
+## What's real, what's still mocked
+
+| Stage | Real adapter | Status |
+|---|---|---|
+| Script | `AIScriptWriter` (`src/render/ai-script-writer.ts`) — calls Claude's Messages API directly | Built, not yet live-tested (needs `ANTHROPIC_API_KEY`, see below) |
+| Render | — | Still `MockVideoRenderer`. Needs real ffmpeg 7+; see "Render" below |
+| Publish | `ComposioYouTubePublisher` (`src/integration/composio-youtube-publisher.ts`) — uploads via the already-connected YouTube account | Built against confirmed API schemas, not yet a verified live call (see "Composio credential" below) |
+
+`buildAgentPipelineForBrand()` in `bootstrap.ts` picks real vs. mock per
+adapter based on whether its credential env var is actually set, and
+says so on stderr — it never silently fakes a real run.
+
+## The CLI
+
+```sh
+npm run agent:create -- --brand=tiny-tunes --topic="Five Little Ducks"
+# -> intake, script, render, submit-for-approval. Prints the content item id.
+
+npm run agent:approve -- --id=<id> --by=you --note="<compliance note>"
+# -> the one mandatory human step. Refuses without --note on made-for-kids content.
+
+npm run agent:publish -- --id=<id>
+# -> only runs if status is APPROVED (enforced in ContentPipelineService).
+```
+
+Tested end to end on 2026-12-03 with both script-writer and publisher
+falling back to mocks (no credentials set) — full chain works, approval
+gate and compliance-note requirement both still enforced through the
+new CLI, not just the original demo script.
+
+## Why approval stays a separate, human-run step
+
+The user's ask was "give instructions, the agent does the needful from
+creating to publishing." That's what the CLI does — but publishing
+still stops at `PENDING_APPROVAL` until a human runs `agent:approve`.
+This isn't a missing feature; it's `docs/roadmap.md`'s ground rule
+("nothing publishes on AI judgment alone") applied to a now-real
+publisher hitting now-real accounts. Automating the work between
+instructions and publishing is the ask; automating away the one person
+who has to actually look at the video before it goes out is a different
+decision, and not one to make silently while building something else.
+
+## The made-for-kids gap in Composio's YouTube tools (resolved)
+
+Checked both tools' live schemas via `COMPOSIO_GET_TOOL_SCHEMAS` on
+2026-12-03: neither `YOUTUBE_MULTIPART_UPLOAD_VIDEO` nor
+`YOUTUBE_UPDATE_VIDEO` exposes `status.selfDeclaredMadeForKids`. Composio
+simply doesn't wrap that field in a predefined tool.
+
+Fix: `ComposioYouTubePublisher.publish()` makes two calls — the upload,
+then `session.proxyExecute({ toolkit: 'youtube', endpoint:
+'/videos?part=status', method: 'PUT', body: { id, status: {
+selfDeclaredMadeForKids } } })`, which calls the real YouTube Data API
+directly through the connected account, bypassing Composio's prebuilt
+tool entirely for this one field. Confirmed `proxyExecute`'s exact
+parameter names (`toolkit`, `endpoint`, `method`, `body`) from the
+installed `@composio/core@0.31.0` package's own `.d.ts`
+(`SessionProxyExecuteParamsSchema`), not just docs prose.
+
+## Open item: local video file upload shape
+
+`YOUTUBE_MULTIPART_UPLOAD_VIDEO`'s `videoFile` parameter is
+`file_uploadable`. Composio's own docs confirm the SDK can take a local
+path for such a parameter and stage the upload itself (the
+`before_file_upload` modifier hook "intercepts local paths for
+file_uploadable parameters before read and upload"), but neither the
+docs nor the installed package's `.d.ts` pin down the exact client-side
+object shape for a *fresh* local file (the schema shown to the tool
+itself — `{name, mimetype, s3key}` — is the *already-staged* shape, not
+the input shape). `ComposioYouTubePublisher` currently passes
+`{ name, mimetype, path }`, which is a reasonable reading of the
+convention but **not yet proven** — there's no real rendered video to
+upload yet anyway (see "Render" below), so this has never been
+exercised against a real file. Verify this on the first real run, not
+before.
+
+## Open item: Composio credential not yet confirmed live
+
+A Composio API key was saved as a network secret on `backend.composio.dev`
+via `request_credential`. A read-only probe (`session.toolkits()`, no
+upload, no publish) against the real API still returned `401 Invalid API
+key: pro**cted` — meaning the literal placeholder string
+(`'proxy-injected'`, used deliberately per this environment's own
+guidance for proxy-injected secrets) was sent as-is, not replaced. One
+retry gave the same result. This may just be propagation lag, or the
+credential may need re-checking — **not yet claimed as working**.
+Before trusting `ComposioYouTubePublisher` against a real account:
+re-run the read-only probe (`session.toolkits()`) and confirm it reports
+`youtube` as an active connection before ever calling `.publish()`.
+
+## ANTHROPIC_API_KEY: you add this one yourself
+
+Network secrets can't be saved for Anthropic's own hosts — Claude's API
+needs a plain environment variable instead. Add `ANTHROPIC_API_KEY` in
+this cloud environment's settings (environment menu -> Edit -> Network
+& Variables), then start a new session; `AIScriptWriter` reads
+`process.env.ANTHROPIC_API_KEY` and `buildAgentPipelineForBrand()` picks
+it up automatically, no code change needed.
+
+## Render: still the one piece that can't be "just an API call"
+
+Script-writing and publishing are now ordinary backend integrations —
+an HTTP call with a credential. Rendering isn't: lemo-opuscar makes
+finished video *in code* (Canvas2D/WebGL, ffmpeg, procedural audio),
+which means it needs an actual coding agent to run it, not a service
+call. This cloud sandbox's ffmpeg is 6.1.1; the skill needs 7+.
+
+A dedicated cloud environment (`YouTubeAutomation`, `env_016qgnpGLTqwoXXgcB5Hazhm`)
+now has a setup script that installs ffmpeg 7.0.2 — but setup scripts
+only run on a *fresh* container build, and this session's container
+predates that environment change, so it's still running ffmpeg 6.1.1
+(confirmed: `ffmpeg -version` still reports 6.1.1-3ubuntu5 here). A new
+session built on this environment should get ffmpeg 7+ automatically at
+boot, with no ad hoc download/execute — which is what was refused
+earlier as "undermining oversight," correctly. That new session can then
+actually run `/lemo-opuscar:lemo-opuscar` for a real Brand A film.
+Remote Control to your own machine remains the other option, with no
+sandbox restriction at all.
+
+## What this means, honestly
+
+"Creating to publishing" is now a real, working, *mocked* pipeline
+driven by one instruction — not a demo of plumbing, the actual agents
+that would do the real work. Two of three are plugged into real
+external systems with real schemas confirmed against live sources, not
+guessed. Neither has been proven against a real file or a real account
+yet, and that's stated here rather than assumed. Render is the one
+piece that structurally can't be solved the same way the other two
+were — it needs an agent session with real ffmpeg, not a backend
+credential.

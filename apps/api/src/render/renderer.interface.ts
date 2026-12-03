@@ -1,3 +1,5 @@
+import type { Audience } from '@baza/shared';
+
 /**
  * Two swappable seams. Phase 0 ships mock implementations so the pipeline
  * is provably correct end to end; Phase 1 swaps each for a real adapter
@@ -5,7 +7,13 @@
  */
 
 export interface ScriptWriter {
-  writeScript(topic: string, brandNiche: string): Promise<string>;
+  /**
+   * `audience` is the brand's snapshotted classification (docs/compliance.md)
+   * — a real writer must treat MADE_FOR_KIDS as a hard content constraint
+   * (no frightening imagery, no calls to action aimed at adults, nothing
+   * that reads as an ad), not just a tag to carry through.
+   */
+  writeScript(topic: string, brandNiche: string, audience: Audience): Promise<string>;
 }
 
 export interface VideoRenderer {

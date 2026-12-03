@@ -43,4 +43,11 @@ export class BrandService {
     if (!brand) throw new Error(`No brand registered with slug "${slug}"`);
     return brand;
   }
+
+  /** For CLI flows that start from a contentItemId and need its owning brand. */
+  async getById(id: string) {
+    const brand = await prisma.brand.findUnique({ where: { id } });
+    if (!brand) throw new Error(`No brand registered with id "${id}"`);
+    return brand;
+  }
 }

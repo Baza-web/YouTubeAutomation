@@ -92,4 +92,68 @@ ok 2 - a made-for-kids content item cannot be approved without a compliance note
 - No scheduler, no dashboard, no second brand's pipeline, no real
   platform credentials anywhere in this repo.
 
-## Phase 1 — Real Render + Real Publish: not started
+## Phase 1 — Real Render + Real Publish: **in progress**
+
+Scope: real agents behind the existing seams, driven by one instruction
+each, from "give instructions" to "needful from creating to
+publishing." See `docs/phase1-publishing.md` for the full detail —
+summary here.
+
+### Evidence
+
+**Real adapters built:**
+- `AIScriptWriter` — calls Claude's Messages API directly, kids-safety
+  constraints applied when `audience === 'MADE_FOR_KIDS'`. Not yet
+  live-tested (`ANTHROPIC_API_KEY` must be added as an environment
+  variable by you — network secrets can't cover Anthropic's own hosts).
+- `ComposioYouTubePublisher` — uploads via the already-connected
+  YouTube account, then a direct `proxyExecute` call to the YouTube
+  Data API to set `selfDeclaredMadeForKids` (resolved a real gap:
+  neither of Composio's prebuilt YouTube tools exposes that field —
+  checked their live schemas, not assumed). Schemas for both calls
+  confirmed against the installed `@composio/core@0.31.0` package's own
+  type definitions, not just docs prose. A Composio API key was saved
+  as a network secret; a read-only connectivity probe still returned
+  401 as of this round — not yet proven live, stated plainly rather
+  than assumed.
+
+**Orchestrator CLI — tested end to end, 2026-12-03** (`npm run
+agent:create` / `agent:approve` / `agent:publish`), mocks only (no
+credentials set), real output:
+
+```
+$ npm run agent:create -- --brand=tiny-tunes --topic="Baby Shark counting song"
+[agent] ANTHROPIC_API_KEY not set — falling back to MockScriptWriter (deterministic placeholder script).
+[agent] COMPOSIO_USER_ID not set — falling back to MockYouTubePublisher (no real upload).
+[intake] cmx7867ks0001u1rxanmnanvz madeForKids=true platform=YOUTUBE
+[script] status=SCRIPT_READY
+[render] status=RENDERED asset=.../output/tiny-tunes/cmx7867ks0001u1rxanmnanvz.mp4.stub
+[submit] status=PENDING_APPROVAL
+
+$ npm run agent:approve -- --id=cmx7867ks0001u1rxanmnanvz
+Error: Content item ... is made-for-kids; approval requires a note confirming the compliance checklist was reviewed
+
+$ npm run agent:approve -- --id=cmx7867ks0001u1rxanmnanvz --by=mustafa --note="Reviewed kids checklist, no ads/comments/cards."
+[approved] cmx7867ks0001u1rxanmnanvz status=APPROVED
+
+$ npm run agent:publish -- --id=cmx7867ks0001u1rxanmnanvz
+[publish] COMPOSIO_USER_ID not set — publishing through MockYouTubePublisher (no real upload).
+[compliance] uploading "Baby Shark counting song" with selfDeclaredMadeForKids=true
+[publish] status=PUBLISHED url=https://youtube.example/mock-upload/...
+```
+
+The approval gate and compliance-note requirement both still hold
+through the new CLI path, not just the original demo script. Phase 0's
+own demo/test evidence above was re-run after these changes and is
+unchanged.
+
+### What's still genuinely open (see `docs/phase1-publishing.md`)
+
+- Render: needs a session with real ffmpeg 7+ (an environment is
+  provisioned for this; a fresh session on it should get it
+  automatically) or Remote Control to your machine. Not solvable as a
+  backend credential the way script-writing and publishing were.
+- Composio credential: saved, but not yet proven live (401 on a
+  read-only probe) — verify before trusting a real publish.
+- The exact local-file-upload shape for `videoFile` is a documented
+  best guess, untested against a real asset.

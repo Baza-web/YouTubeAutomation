@@ -4,8 +4,12 @@ import { BrandContext, BrandScopedContentRepository } from './common/tenancy/bra
 import { ContentPipelineService } from './pipeline/pipeline.service.js';
 import { ApprovalService } from './approval/approval.service.js';
 import { MockScriptWriter } from './render/mock-script-writer.js';
+import { AIScriptWriter } from './render/ai-script-writer.js';
 import { MockVideoRenderer } from './render/mock-video-renderer.js';
 import { MockYouTubePublisher } from './integration/mock-youtube-publisher.js';
+import { ComposioYouTubePublisher } from './integration/composio-youtube-publisher.js';
+import type { ScriptWriter } from './render/renderer.interface.js';
+import type { Publisher } from './integration/publisher.interface.js';
 
 export const brandService = new BrandService();
 
@@ -61,6 +65,64 @@ export function buildPipelineForBrand(brand: {
     new MockScriptWriter(),
     new MockVideoRenderer(),
     new MockYouTubePublisher(),
+  );
+  const approval = new ApprovalService(contentRepo);
+  return { contentRepo, pipeline, approval };
+}
+
+/**
+ * Real-adapter wiring for the instruction-driven agent CLI
+ * (src/cli/run-agent-*.ts) — distinct from buildPipelineForBrand, which
+ * stays mock-only so Phase 0's demo/test evidence never silently changes.
+ *
+ * Each adapter is chosen by whether its credential is actually present,
+ * never guessed: an agent run must tell you plainly which parts are real
+ * and which are still mocked, not blur the two.
+ */
+export function buildAgentPipelineForBrand(brand: {
+  id: string;
+  slug: string;
+  niche: string;
+  audience: Audience;
+  renderStyle?: string | null;
+}) {
+  const ctx = new BrandContext(brand.id);
+  const contentRepo = new BrandScopedContentRepository(ctx);
+
+  const anthropicKey = process.env.ANTHROPIC_API_KEY;
+  let scriptWriter: ScriptWriter;
+  if (anthropicKey) {
+    scriptWriter = new AIScriptWriter({ apiKey: anthropicKey });
+  } else {
+    console.warn('[agent] ANTHROPIC_API_KEY not set — falling back to MockScriptWriter (deterministic placeholder script).');
+    scriptWriter = new MockScriptWriter();
+  }
+
+  // Rendering stays mocked until a session with real ffmpeg 7+ runs the
+  // lemo-opuscar skill for this content item — see docs/phase1-publishing.md.
+  const videoRenderer = new MockVideoRenderer();
+
+  const composioUserId = process.env.COMPOSIO_USER_ID;
+  let publisher: Publisher;
+  if (composioUserId) {
+    publisher = new ComposioYouTubePublisher({
+      apiKey: process.env.COMPOSIO_API_KEY ?? 'proxy-injected',
+      userId: composioUserId,
+    });
+  } else {
+    console.warn('[agent] COMPOSIO_USER_ID not set — falling back to MockYouTubePublisher (no real upload).');
+    publisher = new MockYouTubePublisher();
+  }
+
+  const pipeline = new ContentPipelineService(
+    contentRepo,
+    brand.slug,
+    brand.niche,
+    brand.audience,
+    brand.renderStyle ?? null,
+    scriptWriter,
+    videoRenderer,
+    publisher,
   );
   const approval = new ApprovalService(contentRepo);
   return { contentRepo, pipeline, approval };

@@ -33,7 +33,7 @@ export class ContentPipelineService {
 
   async generateScript(contentItemId: string) {
     const item = await this.contentRepo.findById(contentItemId);
-    const scriptText = await this.scriptWriter.writeScript(item.topic, this.brandNiche);
+    const scriptText = await this.scriptWriter.writeScript(item.topic, this.brandNiche, this.brandAudience);
     return this.contentRepo.setStatus(contentItemId, 'SCRIPT_READY', { scriptText });
   }
 

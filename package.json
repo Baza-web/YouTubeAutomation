@@ -9,7 +9,10 @@
   "scripts": {
     "db:push": "npm run --workspace apps/api db:push",
     "demo": "npm run --workspace apps/api demo",
-    "test": "npm run --workspace apps/api test"
+    "test": "npm run --workspace apps/api test",
+    "agent:create": "npm run --workspace apps/api agent:create --",
+    "agent:approve": "npm run --workspace apps/api agent:approve --",
+    "agent:publish": "npm run --workspace apps/api agent:publish --"
   },
   "devDependencies": {
     "typescript": "^5.6.3"

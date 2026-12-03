@@ -5,12 +5,19 @@ A multi-brand, multi-platform AI content automation studio. Add brands
 config, not as rewrites, and run an automated — but human-approved —
 content pipeline for each.
 
-**Phase 0** (current): one brand (Tiny Tunes Studio, kids nursery rhymes,
+**Phase 0** (done): one brand (Tiny Tunes Studio, kids nursery rhymes,
 YouTube), one content item, pushed end to end through the full lifecycle
 on mocked script/render/publish steps, with brand isolation and a COPPA
-"made for kids" compliance gate both enforced and tested. See
-`docs/roadmap.md` for what's next and `PROGRESS.md` for status with
-evidence.
+"made for kids" compliance gate both enforced and tested.
+
+**Phase 1** (in progress): real agents behind those same mocked
+seams — `npm run agent:create -- --brand=<slug> --topic="<topic>"` runs
+one instruction through intake, script, render, and submit-for-approval;
+`agent:approve` is the one mandatory human step; `agent:publish` goes
+out through the real, already-connected YouTube account once approved.
+See `docs/phase1-publishing.md` for exactly what's real, what's still
+mocked, and what's open. See `docs/roadmap.md` for what's next and
+`PROGRESS.md` for status with evidence.
 
 Architecture and module boundaries are carried over from
 [`Baza-web/GemLab`](https://github.com/Baza-web/GemLab) (a brand here is
@@ -33,6 +40,11 @@ npx prisma generate --schema=apps/api/prisma/schema.prisma
 npm run db:push          # creates apps/api/prisma/dev.db
 npm run demo             # runs one content item through the full pipeline
 npm run test             # proves brand isolation
+
+# Instruction-driven agent CLI (Phase 1 — docs/phase1-publishing.md):
+npm run agent:create -- --brand=tiny-tunes --topic="Five Little Ducks"
+npm run agent:approve -- --id=<id> --note="<compliance note>"
+npm run agent:publish -- --id=<id>
 ```
 
 ## Layout
