@@ -1,10 +1,13 @@
 import { prisma } from '../prisma/client.js';
-import type { Platform } from '@baza/shared';
+import type { Audience, Platform } from '@baza/shared';
 
 export interface RegisterBrandInput {
   slug: string;
   name: string;
   niche: string;
+  audience: Audience;
+  /** lemo-opuscar style slug, e.g. "paper-popup". Omit until chosen. */
+  renderStyle?: string;
   enabledPlatforms: Platform[];
 }
 
@@ -21,11 +24,15 @@ export class BrandService {
         slug: input.slug,
         name: input.name,
         niche: input.niche,
+        audience: input.audience,
+        renderStyle: input.renderStyle,
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
       },
       update: {
         name: input.name,
         niche: input.niche,
+        audience: input.audience,
+        renderStyle: input.renderStyle,
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
       },
     });

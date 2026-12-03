@@ -19,6 +19,7 @@ test('a brand cannot read, list, or mutate another brand\'s content item', async
     id: brandA.id,
     slug: brandA.slug,
     niche: brandA.niche,
+    audience: brandA.audience as 'MADE_FOR_KIDS' | 'GENERAL',
   });
   const itemA = await pipelineA.intake('Brand A exclusive topic', 'YOUTUBE');
 
@@ -32,6 +33,36 @@ test('a brand cannot read, list, or mutate another brand\'s content item', async
     !brandBContent.some((item) => item.id === itemA.id),
     "Brand B's content list must never include Brand A's content item",
   );
+});
+
+// Phase 0's second acceptance scenario: a made-for-kids item (docs/compliance.md)
+// cannot be approved with an empty note — the approver must actually record
+// that they checked the compliance checklist, not just click a button.
+test('a made-for-kids content item cannot be approved without a compliance note', async () => {
+  const { brandA } = await seedBrands();
+  const { pipeline, approval } = buildPipelineForBrand({
+    id: brandA.id,
+    slug: brandA.slug,
+    niche: brandA.niche,
+    audience: brandA.audience as 'MADE_FOR_KIDS' | 'GENERAL',
+  });
+
+  let item = await pipeline.intake('Compliance gate test topic', 'YOUTUBE');
+  assert.equal(item.madeForKids, true, 'Brand A content must be snapshotted as made-for-kids');
+  item = await pipeline.generateScript(item.id);
+  item = await pipeline.render(item.id);
+  item = await pipeline.submitForApproval(item.id);
+
+  await assert.rejects(() => approval.decide(item.id, 'APPROVED', 'demo-operator'));
+  await assert.rejects(() => approval.decide(item.id, 'APPROVED', 'demo-operator', '   '));
+
+  const approved = await approval.decide(
+    item.id,
+    'APPROVED',
+    'demo-operator',
+    'Checklist reviewed: no personalized ads/comments on upload.',
+  );
+  assert.equal(approved.status, 'APPROVED');
 });
 
 after(() => prisma.$disconnect());

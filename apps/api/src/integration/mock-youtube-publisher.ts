@@ -12,8 +12,20 @@ import type { Publisher, PublishResult } from './publisher.interface.js';
 export class MockYouTubePublisher implements Publisher {
   readonly platform = 'YOUTUBE' as const;
 
-  async publish(args: { brandSlug: string; topic: string; assetPath: string }): Promise<PublishResult> {
+  async publish(args: {
+    brandSlug: string;
+    topic: string;
+    assetPath: string;
+    madeForKids: boolean;
+  }): Promise<PublishResult> {
     const externalId = `mock-${randomUUID()}`;
+    if (args.madeForKids) {
+      // Real adapter: pass status.selfDeclaredMadeForKids = true on the
+      // YouTube Data API insert call. This disables personalized ads,
+      // comments, cards, end screens and the notification bell on the
+      // uploaded video — see docs/compliance.md.
+      console.log(`[compliance] uploading "${args.topic}" with selfDeclaredMadeForKids=true`);
+    }
     return {
       externalId,
       url: `https://youtube.example/mock-upload/${args.brandSlug}/${externalId}`,

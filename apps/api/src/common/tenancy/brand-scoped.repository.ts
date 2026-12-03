@@ -25,6 +25,8 @@ export class CrossBrandAccessError extends Error {
 export interface CreateContentItemInput {
   platform: Platform;
   topic: string;
+  /** Snapshotted from the brand's Audience at the moment of intake — see schema.prisma. */
+  madeForKids: boolean;
 }
 
 export class BrandScopedContentRepository {
@@ -36,6 +38,7 @@ export class BrandScopedContentRepository {
         brandId: this.ctx.brandId,
         platform: input.platform,
         topic: input.topic,
+        madeForKids: input.madeForKids,
         status: 'IDEA',
       },
     });

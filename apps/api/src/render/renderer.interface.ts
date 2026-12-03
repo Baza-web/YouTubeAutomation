@@ -9,6 +9,11 @@ export interface ScriptWriter {
 }
 
 export interface VideoRenderer {
-  /** Returns a local path (or URL) to the finished asset. */
-  render(scriptText: string, brandSlug: string, contentItemId: string): Promise<string>;
+  /**
+   * Returns a local path (or URL) to the finished asset. `renderStyle` is
+   * a lemo-opuscar style slug (e.g. "paper-popup") or null if the brand
+   * hasn't chosen one yet — a real adapter maps this straight onto
+   * "make a film in the <style> style about <topic>."
+   */
+  render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null): Promise<string>;
 }

@@ -18,6 +18,13 @@ model Brand {
   slug            String   @unique
   name            String
   niche           String
+  // COPPA / FTC "child-directed content" classification (docs/compliance.md).
+  // A legal test, not a tone label — defaults to the safer GENERAL and must
+  // be set explicitly to MADE_FOR_KIDS for a brand aimed at under-13s.
+  audience        String   @default("GENERAL")
+  // lemo-opuscar style slug this brand's films render in (e.g. "paper-popup").
+  // Null until a style is actually chosen for the brand.
+  renderStyle     String?
   enabledPlatforms String  // JSON-encoded Platform[] — SQLite has no native array type
   createdAt       DateTime @default(now())
 
@@ -31,6 +38,10 @@ model ContentItem {
   platform     String
   topic        String
   status       String   @default("IDEA")
+  // Snapshotted from Brand.audience at intake, then immutable — the upload's
+  // "made for kids" flag must trace back to what the item was actually
+  // classified as when created, not whatever the brand config says today.
+  madeForKids  Boolean  @default(false)
   scriptText   String?
   assetPath    String?
   publishedUrl String?
@@ -60,5 +71,8 @@ model PublishLog {
   platform      String
   externalId    String
   url           String
+  // Audit trail: what compliance flag was actually sent to the platform on
+  // this upload, independent of what the content item or brand say today.
+  madeForKids   Boolean     @default(false)
   publishedAt   DateTime    @default(now())
 }

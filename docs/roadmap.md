@@ -5,8 +5,8 @@ update it, don't let it drift.
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 — Foundation | Monorepo, Brand/ContentItem schema with brand isolation, full pipeline on mocks (script, render, publish) for one brand (Tiny Tunes Studio) on one platform (YouTube), cross-brand isolation test | **done** |
-| 1 — Real Render + Real Publish | Swap `MockScriptWriter` for a real script-writing call scoped to brand niche/tone; swap `MockVideoRenderer` for a lemo-opuscar adapter; swap `MockYouTubePublisher` for the Composio YouTube toolkit against one real connected channel | not started |
+| 0 — Foundation | Monorepo, Brand/ContentItem schema with brand isolation + COPPA audience classification (`docs/compliance.md`), full pipeline on mocks (script, render, publish) for one brand (Tiny Tunes Studio) on one platform (YouTube), cross-brand isolation test | **done** |
+| 1 — Real Render + Real Publish | Swap `MockScriptWriter` for a real script-writing call scoped to brand niche/tone (DIRECTOR.md beat structure, already in the mock); swap `MockVideoRenderer` for a real lemo-opuscar run in the `paper-popup` style (blocked in this cloud sandbox — see `docs/environment-notes.md`); swap `MockYouTubePublisher` for the Composio YouTube toolkit against one real connected channel, setting `status.selfDeclaredMadeForKids` from `ContentItem.madeForKids` on every upload | not started |
 | 2 — Scheduling | TaskModule equivalent: cron-driven topic intake and a posting cadence per brand, queued content waiting on human approval rather than auto-publishing blind | not started |
 | 3 — More Platforms, Same Brand | Instagram + Facebook publishers for Tiny Tunes Studio, config-gated — proves the `Publisher` seam generalizes before adding more brands | not started |
 | 4 — Second Brand | Onboard Brand B (Gem & Glow — gem/jewelry knowledge) as a full pipeline, not just an isolation-test fixture; first real test of "is this actually config, not a rewrite" | not started |
@@ -26,6 +26,9 @@ Phase 0's scenario, concretely:
 2. **Cross-brand isolation.** `npm run test` proves Brand B cannot read,
    list, or mutate Brand A's `ContentItem`, including by using Brand A's
    real id.
+3. **Compliance gate.** `npm run test` also proves a made-for-kids
+   content item (Brand A) cannot be approved without a non-empty
+   compliance note, and can be approved once one is given.
 
 ## Ground rules carried through every phase
 

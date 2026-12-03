@@ -7,9 +7,10 @@ content pipeline for each.
 
 **Phase 0** (current): one brand (Tiny Tunes Studio, kids nursery rhymes,
 YouTube), one content item, pushed end to end through the full lifecycle
-on mocked script/render/publish steps, with brand isolation enforced and
-tested. See `docs/roadmap.md` for what's next and `PROGRESS.md` for
-status with evidence.
+on mocked script/render/publish steps, with brand isolation and a COPPA
+"made for kids" compliance gate both enforced and tested. See
+`docs/roadmap.md` for what's next and `PROGRESS.md` for status with
+evidence.
 
 Architecture and module boundaries are carried over from
 [`Baza-web/GemLab`](https://github.com/Baza-web/GemLab) (a brand here is
@@ -17,7 +18,10 @@ what a laboratory tenant is there); the render engine's eventual real
 implementation is [`lemo-opuscar`](https://github.com/lemomo-ai/lemo-opuscar)
 (installed as a Claude Code skill: `/lemo-opuscar:lemo-opuscar`), which
 makes finished short films entirely in code — no stock footage, no
-per-video generation API cost. See `docs/architecture.md`.
+per-video generation API cost. See `docs/architecture.md`, and
+`docs/compliance.md` for the COPPA/monetization/cadence research this
+phase is built on, and `docs/environment-notes.md` for why this cloud
+sandbox couldn't run a real render.
 
 ## Quickstart
 
@@ -37,16 +41,16 @@ npm run test             # proves brand isolation
 apps/api/      the modular monolith: Brand/Content/Render/Approval/
                Integration/Pipeline modules (see docs/architecture.md)
 packages/shared/  cross-app contracts (Platform, ContentStatus, DTOs)
-docs/          architecture, brand isolation strategy, roadmap
+docs/          architecture, brand isolation strategy, roadmap, compliance research
 PROGRESS.md    live status against the roadmap, with run evidence
 ```
 
 ## Brands configured so far
 
-| Brand | Niche | Platforms enabled | Pipeline status |
-|---|---|---|---|
-| Tiny Tunes Studio (`tiny-tunes`) | kids nursery rhymes | YouTube | full Phase 0 demo pipeline |
-| Gem & Glow (`gem-and-glow`) | gem & jewelry knowledge | YouTube, Instagram | registered only, for the isolation test — no pipeline run yet |
+| Brand | Niche | Audience | Render style | Platforms enabled | Pipeline status |
+|---|---|---|---|---|---|
+| Tiny Tunes Studio (`tiny-tunes`) | kids nursery rhymes | MADE_FOR_KIDS | paper-popup | YouTube | full Phase 0 demo pipeline |
+| Gem & Glow (`gem-and-glow`) | gem & jewelry knowledge | GENERAL | — (not chosen) | YouTube, Instagram | registered only, for the isolation test — no pipeline run yet |
 
 Adding a brand is `BrandService.register(...)` plus a
 `buildPipelineForBrand(...)` call (see `apps/api/src/bootstrap.ts`); it

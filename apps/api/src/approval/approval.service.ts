@@ -15,6 +15,14 @@ export class ApprovalService {
     if (item.status !== 'PENDING_APPROVAL') {
       throw new Error(`Content item ${contentItemId} is "${item.status}", not awaiting approval`);
     }
+    if (decision === 'APPROVED' && item.madeForKids && !note?.trim()) {
+      // This item is going out with selfDeclaredMadeForKids=true (COPPA —
+      // docs/compliance.md). Require the approver to actually record that
+      // they checked it, not just click a button.
+      throw new Error(
+        `Content item ${contentItemId} is made-for-kids; approval requires a note confirming the compliance checklist was reviewed`,
+      );
+    }
 
     await prisma.approvalDecision.create({
       data: { contentItemId, decision, decidedBy, note },

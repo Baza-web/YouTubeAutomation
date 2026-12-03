@@ -1,5 +1,5 @@
 import { prisma } from '../prisma/client.js';
-import type { Platform } from '@baza/shared';
+import type { Audience, Platform } from '@baza/shared';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
 import type { ScriptWriter, VideoRenderer } from '../render/renderer.interface.js';
 import type { Publisher } from '../integration/publisher.interface.js';
@@ -16,13 +16,19 @@ export class ContentPipelineService {
     private readonly contentRepo: BrandScopedContentRepository,
     private readonly brandSlug: string,
     private readonly brandNiche: string,
+    private readonly brandAudience: Audience,
+    private readonly brandRenderStyle: string | null,
     private readonly scriptWriter: ScriptWriter,
     private readonly videoRenderer: VideoRenderer,
     private readonly publisher: Publisher,
   ) {}
 
   async intake(topic: string, platform: Platform) {
-    return this.contentRepo.create({ platform, topic });
+    return this.contentRepo.create({
+      platform,
+      topic,
+      madeForKids: this.brandAudience === 'MADE_FOR_KIDS',
+    });
   }
 
   async generateScript(contentItemId: string) {
@@ -34,7 +40,7 @@ export class ContentPipelineService {
   async render(contentItemId: string) {
     const item = await this.contentRepo.findById(contentItemId);
     if (!item.scriptText) throw new Error(`Content item ${contentItemId} has no script yet`);
-    const assetPath = await this.videoRenderer.render(item.scriptText, this.brandSlug, contentItemId);
+    const assetPath = await this.videoRenderer.render(item.scriptText, this.brandSlug, contentItemId, this.brandRenderStyle);
     return this.contentRepo.setStatus(contentItemId, 'RENDERED', { assetPath });
   }
 
@@ -55,6 +61,7 @@ export class ContentPipelineService {
         brandSlug: this.brandSlug,
         topic: item.topic,
         assetPath: item.assetPath,
+        madeForKids: item.madeForKids,
       });
       await prisma.publishLog.create({
         data: {
@@ -62,6 +69,7 @@ export class ContentPipelineService {
           platform: this.publisher.platform,
           externalId: result.externalId,
           url: result.url,
+          madeForKids: item.madeForKids,
         },
       });
       return this.contentRepo.setStatus(contentItemId, 'PUBLISHED', { publishedUrl: result.url });

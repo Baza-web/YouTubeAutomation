@@ -14,12 +14,13 @@ import type { VideoRenderer } from './renderer.interface.js';
 export class MockVideoRenderer implements VideoRenderer {
   constructor(private readonly outputRoot = join(process.cwd(), 'output')) {}
 
-  async render(scriptText: string, brandSlug: string, contentItemId: string): Promise<string> {
+  async render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null): Promise<string> {
     const assetPath = join(this.outputRoot, brandSlug, `${contentItemId}.mp4.stub`);
     await mkdir(dirname(assetPath), { recursive: true });
     await writeFile(
       assetPath,
-      `# PLACEHOLDER ASSET — Phase 0 mock render\n# Replace MockVideoRenderer with a lemo-opuscar adapter in Phase 1.\n\n${scriptText}\n`,
+      `# PLACEHOLDER ASSET — Phase 0 mock render\n` +
+        `# Real adapter: /lemo-opuscar:lemo-opuscar, style "${renderStyle ?? '(none chosen)'}"\n\n${scriptText}\n`,
     );
     return assetPath;
   }
