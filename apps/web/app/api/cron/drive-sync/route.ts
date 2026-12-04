@@ -35,7 +35,10 @@ export async function GET(request: NextRequest) {
         : null;
       if (!connected) return { brand: brand.slug, skipped: 'GOOGLE_DRIVE not connected' };
 
-      const added = await syncDriveQueue({ id: brand.id, slug: brand.slug, driveFolderId: brand.driveFolderId });
+      const added = await syncDriveQueue(
+        { id: brand.id, slug: brand.slug, driveFolderId: brand.driveFolderId },
+        connected.composioConnectedAccountId,
+      );
       return { brand: brand.slug, queued: added };
     }),
   );

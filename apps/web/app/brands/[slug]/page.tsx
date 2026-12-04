@@ -34,8 +34,10 @@ export default async function BrandEnginePage({
 
   // Only worth the extra Composio round-trip once Drive is actually
   // connected — otherwise the edit form just falls back to a manual field.
-  const driveConnected = connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED');
-  const driveFolders = driveConnected ? await listDriveFolders(brand.slug) : [];
+  const driveConnection = await socialConnectionService.getConnectedAccount(brand.id, 'GOOGLE_DRIVE');
+  const driveFolders = driveConnection
+    ? await listDriveFolders(brand.slug, driveConnection.composioConnectedAccountId)
+    : [];
 
   return (
     <div className="wrap">

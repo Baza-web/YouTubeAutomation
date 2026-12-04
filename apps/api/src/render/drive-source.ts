@@ -39,12 +39,22 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
  * never fails a render — the renderer just falls through to its next
  * background source instead.
  */
-export async function syncDriveQueue(brand: { id: string; slug: string; driveFolderId: string }): Promise<number> {
+export async function syncDriveQueue(
+  brand: { id: string; slug: string; driveFolderId: string },
+  connectedAccountId: string,
+): Promise<number> {
   const apiKey = process.env.COMPOSIO_API_KEY;
   if (!apiKey) return 0;
   try {
     const composio = new Composio({ apiKey });
-    const session = await composio.create(brand.slug, { toolkits: ['googledrive'] });
+    // Composio's session auto-discovery by userId doesn't reliably find an
+    // existing connected account (confirmed empirically — it threw "No
+    // active connection found" even for a genuinely ACTIVE account) — the
+    // connected account has to be wired in explicitly.
+    const session = await composio.create(brand.slug, {
+      toolkits: ['googledrive'],
+      connectedAccounts: { googledrive: connectedAccountId },
+    });
     const result = await withTimeout(
       session.execute('GOOGLEDRIVE_FIND_FILE', {
         folder_id: brand.driveFolderId,
@@ -82,12 +92,18 @@ export async function syncDriveQueue(brand: { id: string; slug: string; driveFol
  * to copy a folder ID out of a Drive URL. Best-effort like everything else
  * here — an empty array just means the form falls back to the manual field.
  */
-export async function listDriveFolders(brandSlug: string): Promise<{ id: string; name: string }[]> {
+export async function listDriveFolders(
+  brandSlug: string,
+  connectedAccountId: string,
+): Promise<{ id: string; name: string }[]> {
   const apiKey = process.env.COMPOSIO_API_KEY;
   if (!apiKey) return [];
   try {
     const composio = new Composio({ apiKey });
-    const session = await composio.create(brandSlug, { toolkits: ['googledrive'] });
+    const session = await composio.create(brandSlug, {
+      toolkits: ['googledrive'],
+      connectedAccounts: { googledrive: connectedAccountId },
+    });
     const result = await withTimeout(
       session.execute('GOOGLEDRIVE_FIND_FILE', {
         q: "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
@@ -322,12 +338,19 @@ export async function claimNextDriveClip(brandId: string): Promise<{ driveFileId
 }
 
 /** Downloads one claimed clip's real bytes. */
-export async function downloadDriveClip(brandSlug: string, driveFileId: string): Promise<Buffer | null> {
+export async function downloadDriveClip(
+  brandSlug: string,
+  driveFileId: string,
+  connectedAccountId: string,
+): Promise<Buffer | null> {
   const apiKey = process.env.COMPOSIO_API_KEY;
   if (!apiKey) return null;
   try {
     const composio = new Composio({ apiKey });
-    const session = await composio.create(brandSlug, { toolkits: ['googledrive'] });
+    const session = await composio.create(brandSlug, {
+      toolkits: ['googledrive'],
+      connectedAccounts: { googledrive: connectedAccountId },
+    });
     const result = await withTimeout(
       session.execute('GOOGLEDRIVE_DOWNLOAD_FILE', { fileId: driveFileId }),
       DOWNLOAD_TIMEOUT_MS,

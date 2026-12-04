@@ -33,6 +33,15 @@ export interface ComposioYouTubePublisherOptions {
   apiKey: string;
   /** Composio user id whose connected YouTube account should be used. */
   userId: string;
+  /**
+   * The brand's connected YouTube account id (SocialConnection.
+   * composioConnectedAccountId). Composio's session auto-discovery by
+   * userId doesn't reliably find an existing connected account — confirmed
+   * empirically on the Drive toolkit, where it threw "No active connection
+   * found" for a genuinely ACTIVE account — so it has to be wired in
+   * explicitly via connectedAccounts.
+   */
+  connectedAccountId: string;
   categoryId?: string;
   privacyStatus?: 'public' | 'private' | 'unlisted';
 }
@@ -71,7 +80,10 @@ export class ComposioYouTubePublisher implements Publisher {
     assetPath: string;
     madeForKids: boolean;
   }): Promise<PublishResult> {
-    const session = await this.composio.create(this.opts.userId, { toolkits: ['youtube'] });
+    const session = await this.composio.create(this.opts.userId, {
+      toolkits: ['youtube'],
+      connectedAccounts: { youtube: this.opts.connectedAccountId },
+    });
 
     const { path: localVideoPath, cleanup } = await resolveLocalVideoPath(args.assetPath);
     let uploadResult;

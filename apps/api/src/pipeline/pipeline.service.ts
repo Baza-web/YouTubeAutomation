@@ -23,6 +23,7 @@ export class ContentPipelineService {
     private readonly brandRenderStyle: string | null,
     private readonly brandUseAiBackground: boolean,
     private readonly brandDriveFolderId: string | null,
+    private readonly brandDriveConnectedAccountId: string | null,
     private readonly scriptWriter: ScriptWriter,
     private readonly videoRenderer: VideoRenderer,
     private readonly publisher: Publisher,
@@ -84,9 +85,15 @@ export class ContentPipelineService {
     // own best-effort step so a slow/missing Drive file never blocks the
     // render, it just falls through to the next background source.
     let driveClipBuffer: Buffer | null = null;
-    if (this.brandDriveFolderId) {
+    if (this.brandDriveFolderId && this.brandDriveConnectedAccountId) {
       const claimed = await claimNextDriveClip(this.brandId);
-      if (claimed) driveClipBuffer = await downloadDriveClip(this.brandSlug, claimed.driveFileId);
+      if (claimed) {
+        driveClipBuffer = await downloadDriveClip(
+          this.brandSlug,
+          claimed.driveFileId,
+          this.brandDriveConnectedAccountId,
+        );
+      }
     }
 
     const assetPath = await this.videoRenderer.render(

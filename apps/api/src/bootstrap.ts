@@ -82,6 +82,7 @@ export function buildPipelineForBrand(brand: {
     brand.renderStyle ?? null,
     brand.useAiBackground ?? false,
     brand.driveFolderId ?? null,
+    null,
     new MockScriptWriter(),
     new MockVideoRenderer(),
     new MockYouTubePublisher(),
@@ -146,11 +147,16 @@ export async function buildAgentPipelineForBrand(brand: {
     publisher = new ComposioYouTubePublisher({
       apiKey: process.env.COMPOSIO_API_KEY!,
       userId: brand.slug,
+      connectedAccountId: connected.composioConnectedAccountId,
     });
   } else {
     console.warn(`[agent] Brand "${brand.slug}" has no CONNECTED YouTube account — falling back to MockYouTubePublisher (no real upload).`);
     publisher = new MockYouTubePublisher();
   }
+
+  const driveConnected = socialConnectionService.isConfigured
+    ? await socialConnectionService.getConnectedAccount(brand.id, 'GOOGLE_DRIVE')
+    : null;
 
   const pipeline = new ContentPipelineService(
     contentRepo,
@@ -161,6 +167,7 @@ export async function buildAgentPipelineForBrand(brand: {
     brand.renderStyle ?? null,
     brand.useAiBackground ?? false,
     brand.driveFolderId ?? null,
+    driveConnected?.composioConnectedAccountId ?? null,
     scriptWriter,
     videoRenderer,
     publisher,
