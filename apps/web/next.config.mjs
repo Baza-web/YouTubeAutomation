@@ -37,6 +37,10 @@ const nextConfig = {
       '../../node_modules/text2wav/**',
       '../api/assets/fonts/**',
     ],
+    // Temporary: the debug route below also calls into ffmpeg-static (for
+    // Edge TTS's mp3->wav step) to verify it from Vercel's real network.
+    // Remove this entry when that route is removed.
+    '/api/debug/edge-tts': ['../../node_modules/ffmpeg-static/**'],
   },
   webpack(config) {
     // @baza/api's source uses NodeNext-style ".js" import specifiers that
