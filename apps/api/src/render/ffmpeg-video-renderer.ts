@@ -24,6 +24,18 @@ const WRAP_COLUMNS = 22;
 // all look identical. Saturated, legible-with-white-text, kids-safe tones.
 const PALETTE = ['0x2B6CB0', '0xB83280', '0x2F855A', '0xC05621', '0x6B46C1', '0x2C7A7B'];
 
+// A skill pack's renderStyle (see skills/skill-packs.ts) picks a fixed,
+// on-brand color instead of the slug-hash fallback — so choosing a skill
+// pack visibly changes the rendered reel, not just the written tone.
+const STYLE_COLORS: Record<string, string> = {
+  'kids-bright': '0xC05621',
+  'elegant-jewel': '0x6B46C1',
+  'comedy-pop': '0xB83280',
+  'finance-trust': '0x2B6CB0',
+  'fitness-energy': '0x2F855A',
+  'cozy-recipe': '0x2C7A7B',
+};
+
 interface Card {
   text: string;
   kind: 'hook' | 'caption' | 'cta';
@@ -179,10 +191,10 @@ async function resolveFfmpegPath(): Promise<string> {
 export class FfmpegVideoRenderer implements VideoRenderer {
   constructor(private readonly outputRoot = join(tmpdir(), 'baza-output')) {}
 
-  async render(scriptText: string, brandSlug: string, contentItemId: string, _renderStyle: string | null): Promise<string> {
+  async render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null): Promise<string> {
     const cards = parseBeats(scriptText);
     const { ass, totalSeconds: rawTotalSeconds } = buildAss(cards, brandSlug);
-    const color = brandColor(brandSlug);
+    const color = (renderStyle && STYLE_COLORS[renderStyle]) || brandColor(brandSlug);
 
     const workDir = await mkdtemp(join(tmpdir(), 'baza-render-'));
     const assPath = join(workDir, 'captions.ass');

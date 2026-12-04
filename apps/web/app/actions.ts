@@ -11,6 +11,7 @@ import {
   buildAgentPipelineForBrand,
   socialConnectionService,
   CONNECTABLE_PLATFORMS,
+  SKILL_PACKS,
 } from '@baza/api';
 import type { ConnectablePlatform, MoodboardContext } from '@baza/api';
 
@@ -111,6 +112,43 @@ export async function saveMoodboard(formData: FormData) {
   const referenceImageUrls = splitLines(formData.get('referenceImageUrls'));
 
   await moodboardService.upsert(brandId, { toneNotes, contentPillars, competitorLinks, referenceImageUrls });
+  revalidatePath('/');
+}
+
+/**
+ * One-click studio starting point: overwrites the brand's tone/content
+ * pillars and its renderStyle (which the real ffmpeg renderer maps to a
+ * matching accent color — see ffmpeg-video-renderer.ts) from a named skill
+ * pack. Existing competitor links / reference images are preserved; this
+ * is a starting point for the moodboard form below it, not a lock — any
+ * field can still be hand-edited afterward.
+ */
+export async function applySkillPack(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const skillPackId = String(formData.get('skillPackId') ?? '');
+  if (!brandId || !skillPackId) redirect(`/?error=${encodeURIComponent('Missing brand or skill pack')}`);
+
+  const pack = SKILL_PACKS.find((p) => p.id === skillPackId);
+  if (!pack) redirect(`/?error=${encodeURIComponent(`Unknown skill pack "${skillPackId}"`)}`);
+
+  const brand = await brandService.getById(brandId);
+  const existing = await moodboardService.get(brandId);
+
+  await moodboardService.upsert(brandId, {
+    toneNotes: pack!.toneNotes,
+    contentPillars: pack!.contentPillars,
+    competitorLinks: existing ? (JSON.parse(existing.competitorLinks) as string[]) : [],
+    referenceImageUrls: existing ? (JSON.parse(existing.referenceImageUrls) as string[]) : [],
+  });
+
+  await brandService.update(brandId, {
+    name: brand.name,
+    niche: brand.niche,
+    audience: brand.audience as Audience,
+    renderStyle: pack!.renderStyle,
+    enabledPlatforms: JSON.parse(brand.enabledPlatforms) as Platform[],
+  });
+
   revalidatePath('/');
 }
 

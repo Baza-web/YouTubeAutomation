@@ -1,4 +1,5 @@
 import type { ConnectablePlatform, SocialConnectionView } from '@baza/api';
+import { SKILL_PACKS } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
 import type { Brand, ContentItem, Moodboard } from '@prisma/client';
@@ -11,6 +12,7 @@ import {
   disconnectSocialConnection,
   saveMoodboard,
   brainstormIdeas,
+  applySkillPack,
 } from './actions';
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 
@@ -94,61 +96,7 @@ export function BrandEngine({
         </form>
       </details>
 
-      <section className="card">
-        <h2>Moodboard &amp; AI brainstorm</h2>
-        <p className="section-hint">
-          Set the brand&apos;s tone and topics once — the AI uses them to write new scripts, captions, and a free
-          animated reel automatically. Competitor links are used as <strong>style and topic inspiration only</strong> —
-          the AI never copies or reposts a competitor&apos;s actual content.
-        </p>
-
-        <form action={saveMoodboard} className="form-grid">
-          <input type="hidden" name="brandId" value={brand.id} />
-          <div>
-            <label htmlFor="mb-tone">Tone notes</label>
-            <input
-              type="text"
-              name="toneNotes"
-              id="mb-tone"
-              defaultValue={moodboard?.toneNotes ?? ''}
-              placeholder="e.g. warm, playful, short punchy sentences"
-            />
-          </div>
-          <div>
-            <label htmlFor="mb-pillars">Content pillars (one per line)</label>
-            <textarea name="contentPillars" id="mb-pillars" rows={3} defaultValue={pillars.join('\n')} placeholder={'e.g. morning routines\nbefore/after transformations'} />
-          </div>
-          <div>
-            <label htmlFor="mb-competitors">Competitors to draw inspiration from (one link per line)</label>
-            <textarea
-              name="competitorLinks"
-              id="mb-competitors"
-              rows={3}
-              defaultValue={competitors.join('\n')}
-              placeholder={'https://youtube.com/@someaccount\nhttps://instagram.com/someaccount'}
-            />
-          </div>
-          <div>
-            <label htmlFor="mb-images">Reference image URLs (one per line)</label>
-            <textarea name="referenceImageUrls" id="mb-images" rows={3} defaultValue={images.join('\n')} />
-          </div>
-          <button type="submit" style={{ justifySelf: 'start' }}>
-            Save moodboard
-          </button>
-        </form>
-
-        <form action={brainstormIdeas} className="brainstorm-bar">
-          <input type="hidden" name="brandId" value={brand.id} />
-          <div>
-            <label htmlFor="mb-count">Ideas to generate</label>
-            <input type="number" name="count" id="mb-count" defaultValue={2} min={1} max={10} style={{ width: 70 }} />
-          </div>
-          <button type="submit">Brainstorm ideas now</button>
-          <span className="section-hint" style={{ margin: 0 }}>
-            Each idea runs all the way to a rendered reel, waiting in &quot;Pending your approval&quot; below.
-          </span>
-        </form>
-      </section>
+      <StudioSection brand={brand} moodboard={moodboard} pillars={pillars} competitors={competitors} images={images} pending={pending.length} />
 
       <section className="card">
         <h2>Connected accounts</h2>
@@ -205,6 +153,155 @@ export function BrandEngine({
         <ContentItemCard key={item.id} item={item} />
       ))}
     </>
+  );
+}
+
+const PIPELINE_STAGES: { icon: string; label: string }[] = [
+  { icon: '🧠', label: 'Skill pack' },
+  { icon: '💡', label: 'Idea' },
+  { icon: '✍️', label: 'Script' },
+  { icon: '🎬', label: 'Render' },
+  { icon: '✅', label: 'Your approval' },
+];
+
+/**
+ * Each brand's own AI Studio: pick a skill pack (sets tone + pillars + a
+ * matching video accent color in one click), see the automated pipeline
+ * at a glance, then run it. Everything from "Brainstorm" through a
+ * rendered, captioned reel happens with no further input — the only
+ * manual step left anywhere on this page is Approve/Reject below.
+ */
+function StudioSection({
+  brand,
+  moodboard,
+  pillars,
+  competitors,
+  images,
+  pending,
+}: {
+  brand: Brand & { contentItems: ContentItem[] };
+  moodboard: Moodboard | null;
+  pillars: string[];
+  competitors: string[];
+  images: string[];
+  pending: number;
+}) {
+  const approved = brand.contentItems.filter((item) => item.status === 'APPROVED').length;
+  const published = brand.contentItems.filter((item) => item.status === 'PUBLISHED').length;
+  const activePackId = SKILL_PACKS.find((pack) => pack.renderStyle === brand.renderStyle)?.id;
+
+  return (
+    <section className="card studio-card">
+      <h2>🎬 AI Studio</h2>
+      <p className="section-hint">
+        Fully automated: pick a skill pack below, hit brainstorm, and the AI writes the idea, the script, and renders
+        a free animated reel on its own. The only thing it ever waits on you for is the final approval.
+      </p>
+
+      <div className="studio-pipeline" aria-label="Automated pipeline">
+        {PIPELINE_STAGES.map((stage, i) => (
+          <span key={stage.label} className="studio-stage-wrap">
+            <span className="studio-stage">
+              <span aria-hidden="true">{stage.icon}</span> {stage.label}
+            </span>
+            {i < PIPELINE_STAGES.length - 1 && (
+              <span className="studio-stage-arrow" aria-hidden="true">
+                →
+              </span>
+            )}
+          </span>
+        ))}
+      </div>
+
+      <div className="studio-stats">
+        <div className="stat-tile">
+          <div className="stat-num">{pending}</div>
+          <div className="stat-label">Waiting on you</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-num">{approved}</div>
+          <div className="stat-label">Approved, ready</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-num">{published}</div>
+          <div className="stat-label">Published</div>
+        </div>
+      </div>
+
+      <div className="skillpack-grid">
+        {SKILL_PACKS.map((pack) => (
+          <form action={applySkillPack} key={pack.id}>
+            <input type="hidden" name="brandId" value={brand.id} />
+            <input type="hidden" name="skillPackId" value={pack.id} />
+            <button type="submit" className={`skillpack-card${pack.id === activePackId ? ' active' : ''}`}>
+              <span className="skillpack-icon" aria-hidden="true">
+                {pack.icon}
+              </span>
+              <span className="skillpack-name">{pack.name}</span>
+              <span className="skillpack-tagline">{pack.tagline}</span>
+              {pack.id === activePackId && <span className="skillpack-active-badge">Active</span>}
+            </button>
+          </form>
+        ))}
+      </div>
+
+      <form action={brainstormIdeas} className="brainstorm-bar">
+        <input type="hidden" name="brandId" value={brand.id} />
+        <div>
+          <label htmlFor="mb-count">Ideas to generate</label>
+          <input type="number" name="count" id="mb-count" defaultValue={2} min={1} max={10} style={{ width: 70 }} />
+        </div>
+        <button type="submit" className="brainstorm-cta">
+          ✨ Brainstorm ideas now
+        </button>
+        <span className="section-hint" style={{ margin: 0 }}>
+          Each idea runs all the way to a rendered reel, waiting in &quot;Pending your approval&quot; below.
+        </span>
+      </form>
+
+      <details className="studio-finetune">
+        <summary>Fine-tune manually</summary>
+        <p className="section-hint" style={{ marginTop: '0.6rem' }}>
+          A skill pack is just a starting point — edit anything here and it sticks until you pick another pack.
+          Competitor links are used as <strong>style and topic inspiration only</strong>; the AI never copies or
+          reposts a competitor&apos;s actual content.
+        </p>
+        <form action={saveMoodboard} className="form-grid">
+          <input type="hidden" name="brandId" value={brand.id} />
+          <div>
+            <label htmlFor="mb-tone">Tone notes</label>
+            <input
+              type="text"
+              name="toneNotes"
+              id="mb-tone"
+              defaultValue={moodboard?.toneNotes ?? ''}
+              placeholder="e.g. warm, playful, short punchy sentences"
+            />
+          </div>
+          <div>
+            <label htmlFor="mb-pillars">Content pillars (one per line)</label>
+            <textarea name="contentPillars" id="mb-pillars" rows={3} defaultValue={pillars.join('\n')} placeholder={'e.g. morning routines\nbefore/after transformations'} />
+          </div>
+          <div>
+            <label htmlFor="mb-competitors">Competitors to draw inspiration from (one link per line)</label>
+            <textarea
+              name="competitorLinks"
+              id="mb-competitors"
+              rows={3}
+              defaultValue={competitors.join('\n')}
+              placeholder={'https://youtube.com/@someaccount\nhttps://instagram.com/someaccount'}
+            />
+          </div>
+          <div>
+            <label htmlFor="mb-images">Reference image URLs (one per line)</label>
+            <textarea name="referenceImageUrls" id="mb-images" rows={3} defaultValue={images.join('\n')} />
+          </div>
+          <button type="submit" style={{ justifySelf: 'start' }}>
+            Save moodboard
+          </button>
+        </form>
+      </details>
+    </section>
   );
 }
 
