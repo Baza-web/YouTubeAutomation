@@ -10,6 +10,7 @@ import {
   moodboardService,
   buildAgentPipelineForBrand,
   socialConnectionService,
+  syncDriveQueue,
   CONNECTABLE_PLATFORMS,
   SKILL_PACKS,
 } from '@baza/api';
@@ -104,6 +105,43 @@ export async function deleteBrand(formData: FormData) {
 
   await brandService.delete(brandId);
   revalidatePath('/');
+}
+
+/**
+ * Manual "pull from Drive now" — the only other path that queues Drive
+ * clips is the hourly drive-sync cron (apps/web/app/api/cron/drive-sync),
+ * which can leave someone who just connected Drive and picked a folder
+ * waiting up to an hour before anything renders with their own footage.
+ * Same syncDriveQueue call the cron makes, just triggered on demand.
+ */
+export async function syncDriveNow(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
+
+  const brand = await brandService.getById(brandId);
+  if (!brand.driveFolderId) {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('Pick a Drive folder below first, then sync.')}`);
+  }
+
+  const connected = socialConnectionService.isConfigured
+    ? await socialConnectionService.getConnectedAccount(brandId, 'GOOGLE_DRIVE')
+    : null;
+  if (!connected) {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('Connect Google Drive first, then sync.')}`);
+  }
+
+  const added = await syncDriveQueue(
+    { id: brand.id, slug: brand.slug, driveFolderId: brand.driveFolderId! },
+    connected!.composioConnectedAccountId,
+  );
+
+  redirect(
+    `/brands/${brand.slug}?notice=${encodeURIComponent(
+      added > 0
+        ? `Found ${added} new video${added === 1 ? '' : 's'} in your Drive folder — queued for rendering.`
+        : 'No new videos found in that Drive folder (already queued, or none there yet).',
+    )}`,
+  );
 }
 
 function splitLines(raw: FormDataEntryValue | null): string[] {

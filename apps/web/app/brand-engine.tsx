@@ -15,6 +15,7 @@ import {
   applySkillPack,
   editContent,
   renderContent,
+  syncDriveNow,
 } from './actions';
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 
@@ -112,6 +113,19 @@ export function BrandEngine({
                 : 'Connect Google Drive below to pick a folder from a list, or paste its ID manually (the part of its Drive URL after /folders/).'}
             </div>
           </div>
+
+          {brand.driveFolderId && (
+            <div>
+              <label>&nbsp;</label>
+              <button type="submit" formAction={syncDriveNow} className="secondary">
+                📥 Sync Drive now
+              </button>
+              <div className="section-hint" style={{ marginTop: '0.2rem' }}>
+                Pulls new videos from that folder right away, instead of waiting for the hourly auto-sync. Save the
+                folder above first if you just changed it.
+              </div>
+            </div>
+          )}
           <div>
             <label>Platforms</label>
             <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', paddingBlock: '0.3rem' }}>

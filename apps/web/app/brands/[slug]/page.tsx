@@ -16,10 +16,10 @@ export default async function BrandEnginePage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
   const { slug } = await params;
-  const { error } = await searchParams;
+  const { error, notice } = await searchParams;
 
   const brand = await prisma.brand.findUnique({
     where: { slug },
@@ -55,6 +55,7 @@ export default async function BrandEnginePage({
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+      {notice && <div className="notice-banner">{notice}</div>}
       {!socialConnectionService.isConfigured && (
         <div className="info-banner">
           Social connections aren&apos;t live yet — set <code>COMPOSIO_API_KEY</code> on this deployment. Until
