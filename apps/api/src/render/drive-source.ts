@@ -56,7 +56,10 @@ export async function syncDriveQueue(brand: { id: string; slug: string; driveFol
       15_000,
       'Drive folder listing',
     );
-    if (result.resultType !== 'completed') return 0;
+    if (result.resultType !== 'completed') {
+      console.error('[drive-source] syncDriveQueue: tool call did not complete', brand.slug, result);
+      return 0;
+    }
     const files = (result.data as { files?: { id: string; name: string }[] } | undefined)?.files ?? [];
 
     let added = 0;
@@ -67,7 +70,8 @@ export async function syncDriveQueue(brand: { id: string; slug: string; driveFol
       if (inserted) added++;
     }
     return added;
-  } catch {
+  } catch (err) {
+    console.error('[drive-source] syncDriveQueue threw', brand.slug, err);
     return 0;
   }
 }
@@ -94,10 +98,14 @@ export async function listDriveFolders(brandSlug: string): Promise<{ id: string;
       15_000,
       'Drive folder list',
     );
-    if (result.resultType !== 'completed') return [];
+    if (result.resultType !== 'completed') {
+      console.error('[drive-source] listDriveFolders: tool call did not complete', brandSlug, result);
+      return [];
+    }
     const files = (result.data as { files?: { id: string; name: string }[] } | undefined)?.files ?? [];
     return files.map((f) => ({ id: f.id, name: f.name }));
-  } catch {
+  } catch (err) {
+    console.error('[drive-source] listDriveFolders threw', brandSlug, err);
     return [];
   }
 }
