@@ -27,6 +27,8 @@ export interface CreateContentItemInput {
   topic: string;
   /** Snapshotted from the brand's Audience at the moment of intake — see schema.prisma. */
   madeForKids: boolean;
+  /** Social-post caption text — set by the AI brainstorm step, absent for manually-typed topics. */
+  caption?: string;
 }
 
 export class BrandScopedContentRepository {
@@ -39,6 +41,7 @@ export class BrandScopedContentRepository {
         platform: input.platform,
         topic: input.topic,
         madeForKids: input.madeForKids,
+        caption: input.caption,
         status: 'IDEA',
       },
     });

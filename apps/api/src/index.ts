@@ -10,6 +10,7 @@ export {
 } from './common/tenancy/brand-scoped.repository.js';
 export {
   brandService,
+  moodboardService,
   seedBrands,
   buildPipelineForBrand,
   buildAgentPipelineForBrand,
@@ -24,3 +25,6 @@ export type {
   SocialConnectionStatus,
   SocialConnectionView,
 } from './integration/social-connection.service.js';
+export { MoodboardService } from './moodboard/moodboard.service.js';
+export type { UpsertMoodboardInput } from './moodboard/moodboard.service.js';
+export type { MoodboardContext, Idea } from './render/idea-generator.interface.js';

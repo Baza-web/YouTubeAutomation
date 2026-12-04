@@ -1,4 +1,4 @@
-import { prisma, socialConnectionService } from '@baza/api';
+import { prisma, socialConnectionService, moodboardService } from '@baza/api';
 import type { ConnectablePlatform } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
@@ -10,6 +10,8 @@ import {
   decideApproval,
   publishContent,
   disconnectSocialConnection,
+  saveMoodboard,
+  brainstormIdeas,
 } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -46,6 +48,9 @@ export default async function DashboardPage({
     await Promise.all(
       brands.map(async (brand) => [brand.id, await socialConnectionService.listForBrand(brand.id)] as const),
     ),
+  );
+  const moodboardByBrand = new Map(
+    await Promise.all(brands.map(async (brand) => [brand.id, await moodboardService.get(brand.id)] as const)),
   );
 
   return (
@@ -208,6 +213,71 @@ export default async function DashboardPage({
               </form>
             </details>
 
+            {(() => {
+              const moodboard = moodboardByBrand.get(brand.id);
+              const pillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
+              const competitors = moodboard ? (JSON.parse(moodboard.competitorLinks) as string[]) : [];
+              const images = moodboard ? (JSON.parse(moodboard.referenceImageUrls) as string[]) : [];
+              return (
+                <details className="brand-manage">
+                  <summary>Moodboard {moodboard ? '' : '(not set up yet)'}</summary>
+
+                  <form action={saveMoodboard} className="form-row" style={{ marginTop: '0.8rem', alignItems: 'flex-start' }}>
+                    <input type="hidden" name="brandId" value={brand.id} />
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <label htmlFor={`mb-tone-${brand.id}`}>Tone notes</label>
+                      <input
+                        type="text"
+                        name="toneNotes"
+                        id={`mb-tone-${brand.id}`}
+                        defaultValue={moodboard?.toneNotes ?? ''}
+                        placeholder="e.g. warm, playful, short punchy sentences"
+                      />
+                    </div>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <label htmlFor={`mb-pillars-${brand.id}`}>Content pillars (one per line)</label>
+                      <textarea
+                        name="contentPillars"
+                        id={`mb-pillars-${brand.id}`}
+                        rows={3}
+                        defaultValue={pillars.join('\n')}
+                        placeholder={'e.g. morning routines\nbefore/after transformations'}
+                      />
+                    </div>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <label htmlFor={`mb-competitors-${brand.id}`}>Competitor links (one per line)</label>
+                      <textarea
+                        name="competitorLinks"
+                        id={`mb-competitors-${brand.id}`}
+                        rows={3}
+                        defaultValue={competitors.join('\n')}
+                        placeholder={'https://youtube.com/@someaccount\nhttps://instagram.com/someaccount'}
+                      />
+                    </div>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <label htmlFor={`mb-images-${brand.id}`}>Reference image URLs (one per line)</label>
+                      <textarea
+                        name="referenceImageUrls"
+                        id={`mb-images-${brand.id}`}
+                        rows={3}
+                        defaultValue={images.join('\n')}
+                      />
+                    </div>
+                    <button type="submit">Save moodboard</button>
+                  </form>
+
+                  <form action={brainstormIdeas} className="form-row" style={{ marginTop: '0.6rem' }}>
+                    <input type="hidden" name="brandId" value={brand.id} />
+                    <div>
+                      <label htmlFor={`mb-count-${brand.id}`}>How many ideas</label>
+                      <input type="number" name="count" id={`mb-count-${brand.id}`} defaultValue={3} min={1} max={10} style={{ width: 70 }} />
+                    </div>
+                    <button type="submit">Brainstorm ideas now</button>
+                  </form>
+                </details>
+              );
+            })()}
+
             <div className="connections">
               {(connectionsByBrand.get(brand.id) ?? []).map((conn) => (
                 <div className="connection" key={conn.platform}>
@@ -265,6 +335,8 @@ export default async function DashboardPage({
                     </>
                   )}
                 </div>
+
+                {item.caption && <div className="item-detail">Caption: {item.caption}</div>}
 
                 {item.scriptText && (
                   <details>

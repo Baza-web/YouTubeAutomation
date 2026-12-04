@@ -9,10 +9,15 @@ import { MockVideoRenderer } from './render/mock-video-renderer.js';
 import { MockYouTubePublisher } from './integration/mock-youtube-publisher.js';
 import { ComposioYouTubePublisher } from './integration/composio-youtube-publisher.js';
 import { SocialConnectionService } from './integration/social-connection.service.js';
+import { MoodboardService } from './moodboard/moodboard.service.js';
+import { MockIdeaGenerator } from './render/mock-idea-generator.js';
+import { AIIdeaGenerator } from './render/ai-idea-generator.js';
 import type { ScriptWriter } from './render/renderer.interface.js';
 import type { Publisher } from './integration/publisher.interface.js';
+import type { IdeaGenerator } from './render/idea-generator.interface.js';
 
 export const brandService = new BrandService();
+export const moodboardService = new MoodboardService();
 
 /**
  * Shared across the web dashboard's connect/disconnect routes. Reports
@@ -73,6 +78,7 @@ export function buildPipelineForBrand(brand: {
     new MockScriptWriter(),
     new MockVideoRenderer(),
     new MockYouTubePublisher(),
+    new MockIdeaGenerator(),
   );
   const approval = new ApprovalService(contentRepo);
   return { contentRepo, pipeline, approval };
@@ -99,11 +105,14 @@ export async function buildAgentPipelineForBrand(brand: {
 
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   let scriptWriter: ScriptWriter;
+  let ideaGenerator: IdeaGenerator;
   if (anthropicKey) {
     scriptWriter = new AIScriptWriter({ apiKey: anthropicKey });
+    ideaGenerator = new AIIdeaGenerator({ apiKey: anthropicKey });
   } else {
     console.warn('[agent] ANTHROPIC_API_KEY not set — falling back to MockScriptWriter (deterministic placeholder script).');
     scriptWriter = new MockScriptWriter();
+    ideaGenerator = new MockIdeaGenerator();
   }
 
   // Rendering stays mocked until a session with real ffmpeg 7+ runs the
@@ -137,6 +146,7 @@ export async function buildAgentPipelineForBrand(brand: {
     scriptWriter,
     videoRenderer,
     publisher,
+    ideaGenerator,
   );
   const approval = new ApprovalService(contentRepo);
   return { contentRepo, pipeline, approval };

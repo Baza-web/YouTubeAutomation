@@ -346,11 +346,13 @@ Whoever set `COMPOSIO_API_KEY` on Vercel grabbed the wrong one. Fix is
 on the user: replace the Vercel env var value with the `ak_...` key
 from the project, then redeploy.
 
+**Fixed:** the user replaced `COMPOSIO_API_KEY` on Vercel with the real
+`ak_` project key (from the Project's own Settings → API Keys) and
+redeployed — confirmed via a direct Composio call reaching YouTube's
+real API (see Phase 3 below).
+
 ### What's still genuinely open
 
-- The `COMPOSIO_API_KEY` on Vercel needs replacing with a real `ak_`
-  project key (see diagnosis above) before any Connect button will
-  actually work.
 - Real per-brand publishing still only covers YouTube
   (`ComposioYouTubePublisher`) — Instagram/Facebook/TikTok publish
   real-adapters don't exist yet, only the Connect/Disconnect OAuth
@@ -365,3 +367,110 @@ from the project, then redeploy.
   Marketing plugin) were offered for *this chat's* content/strategy
   work — they don't touch the deployed app and aren't part of this
   phase's evidence.
+
+## Phase 3 — Moodboards + AI brainstorming + recurring automation: **in progress**
+
+**Scope decision, explicitly confirmed with the user:** build the
+moodboard/brainstorm/caption pipeline now; leave video rendering
+mocked until OpenAI's current video-gen pricing/availability is
+confirmed directly (this sandbox can't reach openai.com to verify it —
+that's a network restriction on this session, not on the deployed app,
+which can call OpenAI fine once a provider is chosen). The user also
+asked for heavy AI automation with humans only in the loop for
+approvals, and for competitor links to feed ongoing brainstorming
+("keep going") rather than one-off manual prompts.
+
+**Schema:** `Moodboard` (one per brand — tone notes, content pillars,
+competitor links, reference image URLs, all JSON-encoded string
+arrays except toneNotes) and `ContentItem.caption` (the social-post
+caption text, separate from `scriptText`, the film's internal beat
+structure). Migrated directly against the live Supabase project via
+`SUPABASE_BETA_RUN_SQL_QUERY` — this sandbox has no raw-TCP network
+access to Postgres (`prisma migrate`/`psql` both fail to resolve the
+DB host here), only HTTPS, so DDL went through Supabase's Management
+API instead. There's no tracked migration history in this repo (`db
+push`-style schema, matching how earlier phases set the DB up), so
+this followed the same convention rather than introducing one.
+
+**Idea generation:** new `IdeaGenerator` interface, `AIIdeaGenerator`
+(real — one Anthropic call per brainstorm batch, returns structured
+JSON: topic + ready-to-post caption + platform) and
+`MockIdeaGenerator` (deterministic fallback), chosen by
+`ANTHROPIC_API_KEY` presence exactly like `AIScriptWriter`/
+`MockScriptWriter` already were. Competitor links are passed to the
+model as plain-text inspiration context, not fetched or scraped —
+real competitor-content ingestion (e.g. pulling a competitor's actual
+recent YouTube titles) is a deliberate follow-up, not done here: the
+YouTube Data API's read calls share Composio's managed-app quota,
+which this session already hit once (`403 quotaExceeded`) just
+listing one channel's own details — doing that per-competitor on
+every brainstorm run would burn through it fast. Needs a dedicated
+custom Google OAuth app (see the Composio diagnostic note below)
+before that's worth building.
+
+**Automation shape — "less human, more AI, only approvals":**
+`ContentPipelineService.brainstorm(moodboard, count)` doesn't just
+create ideas; it pushes every one of them straight through
+`generateScript` → `render` → `submitForApproval` in the same call.
+A human only ever sees a PENDING_APPROVAL item with its caption and
+script already attached — Approve/Reject is the one manual step left,
+matching the approval gate that was already mandatory everywhere else
+in this app.
+
+**Dashboard:** a per-brand "Moodboard" section (tone notes + three
+one-URL/pillar-per-line textareas: content pillars, competitor links,
+reference images) plus a "Brainstorm ideas now" button with a count
+field. Content items now show their caption alongside the existing
+script preview.
+
+**Recurring automation ("keep going"):** `/api/cron/brainstorm`, a
+protected route (refuses every request unless `Authorization: Bearer
+<CRON_SECRET>` matches — Vercel sends that header automatically on
+scheduled invocations) that runs `brainstorm` for every brand that has
+a moodboard, 2 ideas each. `apps/web/vercel.json` schedules it daily
+(Hobby-plan Vercel cron jobs are capped at once/day). `CRON_SECRET`
+was generated here and set directly on Vercel (never shown in chat) —
+nothing else to configure for this to start running on its own once
+deployed.
+
+**Verified Composio actually works, separately from this feature:**
+walked the user through finding their real Composio *Platform* project
+(not "For You") to get the `ak_` key the app needs, confirmed the fix
+by making a real, read-only `YOUTUBE_LIST_CHANNELS` call through this
+session's own already-connected YouTube account — it reached Google's
+live API (proof: a `403 quotaExceeded` only happens *after* successful
+auth; an invalid key gives 401). Root cause of the quota hit: this
+connection uses Composio's shared/managed Google OAuth app by default,
+whose YouTube quota is shared across Composio's users. For 30 real
+channels at scale, a custom Google Cloud OAuth app registered in
+Composio's auth config (dedicated quota, independent of other users)
+will be worth doing before connecting all of them — not done yet,
+just diagnosed.
+
+**Also installed:** the official `composio` Claude Code skill
+(`ComposioHQ/composio`, via `npx skills add`) — For You vs. Platform
+routing, credential types, setup/debugging guidance. Lives at
+`.agents/skills/composio` (symlinked from `.claude/skills/composio`),
+reviewed in full before committing; pure documentation, no app code.
+
+**Declined, for the record:** `github.com/SegFault42/HeliosGen` — a
+standalone macOS desktop app (Tauri + kie.ai), not a Claude Code skill
+and not something with any social-publishing capability. Not
+installed; nothing from it is in this repo.
+
+### What's still genuinely open (Phase 3)
+
+- Real video rendering (replacing `MockVideoRenderer`) — deliberately
+  deferred until the user confirms a video-gen provider's actual
+  current pricing/availability themselves (see scope decision above).
+- Live competitor-content ingestion for brainstorming (see Idea
+  generation above) — needs a dedicated Composio YouTube auth config
+  first, to avoid sharing the already-exhausted managed quota.
+- `ANTHROPIC_API_KEY` still not set on Vercel — brainstorming and
+  script-writing both still fall back to their deterministic mocks in
+  production until it is.
+- The cron route is deployed and scheduled but hasn't fired yet at
+  time of writing — first real run is today's scheduled time
+  (`0 13 * * *` UTC); worth checking Vercel's cron logs after that to
+  confirm it actually ran and skipped brands with no moodboard set up
+  yet.

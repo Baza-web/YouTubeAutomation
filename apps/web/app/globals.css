@@ -153,6 +153,12 @@ input[type="text"] {
   flex: 1;
 }
 
+textarea {
+  width: 100%;
+  resize: vertical;
+  font-family: inherit;
+}
+
 button {
   background: var(--accent);
   color: var(--accent-fg);

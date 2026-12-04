@@ -3,6 +3,7 @@ import type { Audience, Platform } from '@baza/shared';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
 import type { ScriptWriter, VideoRenderer } from '../render/renderer.interface.js';
 import type { Publisher } from '../integration/publisher.interface.js';
+import type { IdeaGenerator, MoodboardContext } from '../render/idea-generator.interface.js';
 
 /**
  * Orchestrates one content item through the full lifecycle:
@@ -21,7 +22,33 @@ export class ContentPipelineService {
     private readonly scriptWriter: ScriptWriter,
     private readonly videoRenderer: VideoRenderer,
     private readonly publisher: Publisher,
+    private readonly ideaGenerator: IdeaGenerator,
   ) {}
+
+  /**
+   * Moodboard-driven automation: brainstorm N ideas, then push each one
+   * straight through script -> render -> pending-approval, same as a human
+   * would by calling intake/generateScript/render/submitForApproval one at
+   * a time. The only thing left for a human is the Approve/Reject decision
+   * — "less human, more AI, only approvals" is the point of this method.
+   */
+  async brainstorm(moodboard: MoodboardContext, count: number) {
+    const ideas = await this.ideaGenerator.brainstorm(moodboard, count);
+    const created = [];
+    for (const idea of ideas) {
+      let item = await this.contentRepo.create({
+        platform: idea.platform,
+        topic: idea.topic,
+        caption: idea.caption,
+        madeForKids: this.brandAudience === 'MADE_FOR_KIDS',
+      });
+      item = await this.generateScript(item.id);
+      item = await this.render(item.id);
+      item = await this.submitForApproval(item.id);
+      created.push(item);
+    }
+    return created;
+  }
 
   async intake(topic: string, platform: Platform) {
     return this.contentRepo.create({

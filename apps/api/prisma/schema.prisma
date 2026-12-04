@@ -30,6 +30,26 @@ model Brand {
 
   contentItems      ContentItem[]
   socialConnections SocialConnection[]
+  moodboard         Moodboard?
+}
+
+// One per brand. Feeds the AI brainstorm step (ContentPipelineService.brainstorm)
+// instead of a human typing a topic each time — tone/pillars steer what the
+// idea generator writes toward, competitorLinks are raw inspiration URLs the
+// model reasons about (no live scraping yet, see docs/phase1-publishing.md).
+model Moodboard {
+  id      String @id @default(cuid())
+  brandId String @unique
+  brand   Brand  @relation(fields: [brandId], references: [id])
+
+  toneNotes String?
+  // JSON-encoded string[] — same SQLite-compatible convention as Brand.enabledPlatforms
+  contentPillars      String @default("[]")
+  competitorLinks     String @default("[]")
+  referenceImageUrls  String @default("[]")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // Per-brand OAuth connection to a publishing platform, brokered through
@@ -61,6 +81,10 @@ model ContentItem {
   brand        Brand    @relation(fields: [brandId], references: [id])
   platform     String
   topic        String
+  // Social-post caption text, separate from scriptText (the film's internal
+  // beat structure) — set by the AI brainstorm step, or left null for
+  // manually-typed topics until someone fills one in.
+  caption      String?
   status       String   @default("IDEA")
   // Snapshotted from Brand.audience at intake, then immutable — the upload's
   // "made for kids" flag must trace back to what the item was actually

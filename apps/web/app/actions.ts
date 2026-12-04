@@ -4,8 +4,15 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { Platform, Audience } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
-import { prisma, brandService, buildAgentPipelineForBrand, socialConnectionService, CONNECTABLE_PLATFORMS } from '@baza/api';
-import type { ConnectablePlatform } from '@baza/api';
+import {
+  prisma,
+  brandService,
+  moodboardService,
+  buildAgentPipelineForBrand,
+  socialConnectionService,
+  CONNECTABLE_PLATFORMS,
+} from '@baza/api';
+import type { ConnectablePlatform, MoodboardContext } from '@baza/api';
 
 function brandArgs(brand: { id: string; slug: string; niche: string; audience: string; renderStyle: string | null }) {
   return {
@@ -83,6 +90,60 @@ export async function deleteBrand(formData: FormData) {
   }
 
   await brandService.delete(brandId);
+  revalidatePath('/');
+}
+
+function splitLines(raw: FormDataEntryValue | null): string[] {
+  return String(raw ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/** Upserts a brand's moodboard — the only input the brainstorm step needs besides the brand itself. */
+export async function saveMoodboard(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
+
+  const toneNotes = String(formData.get('toneNotes') ?? '').trim() || undefined;
+  const contentPillars = splitLines(formData.get('contentPillars'));
+  const competitorLinks = splitLines(formData.get('competitorLinks'));
+  const referenceImageUrls = splitLines(formData.get('referenceImageUrls'));
+
+  await moodboardService.upsert(brandId, { toneNotes, contentPillars, competitorLinks, referenceImageUrls });
+  revalidatePath('/');
+}
+
+/**
+ * Runs the brand's moodboard through the AI brainstorm step and pushes
+ * every idea straight to PENDING_APPROVAL — "less human, more AI, only
+ * approvals": the dashboard shows the human only an Approve/Reject
+ * decision for each one, never the brainstorming itself.
+ */
+export async function brainstormIdeas(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const count = Math.min(Math.max(Number(formData.get('count') ?? 3), 1), 10);
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
+
+  const brand = await brandService.getById(brandId);
+  const moodboard = await moodboardService.get(brandId);
+  const enabledPlatforms = JSON.parse(brand.enabledPlatforms) as MoodboardContext['enabledPlatforms'];
+
+  const context: MoodboardContext = {
+    niche: brand.niche,
+    audience: brand.audience as MoodboardContext['audience'],
+    enabledPlatforms,
+    toneNotes: moodboard?.toneNotes ?? null,
+    contentPillars: moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [],
+    competitorLinks: moodboard ? (JSON.parse(moodboard.competitorLinks) as string[]) : [],
+  };
+
+  const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
+  try {
+    await pipeline.brainstorm(context, count);
+  } catch (err) {
+    redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
   revalidatePath('/');
 }
 

@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/brainstorm",
+      "schedule": "0 13 * * *"
+    }
+  ]
+}
