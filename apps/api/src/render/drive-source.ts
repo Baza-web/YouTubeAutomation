@@ -267,6 +267,29 @@ export async function debugDriveAccess(brandSlug: string): Promise<Record<string
       anyFileResult = { threw: e instanceof Error ? e.message : String(e) };
     }
 
+    // Testing whether the session needs the connected account wired in
+    // explicitly rather than relying on auto-discovery by userId.
+    let explicitAccountResult: unknown;
+    try {
+      const connAcctId = (storedConnection as { composioConnectedAccountId?: string } | null)
+        ?.composioConnectedAccountId;
+      if (connAcctId) {
+        const explicitSession = await composio.create(brandSlug, {
+          toolkits: ['googledrive'],
+          connectedAccounts: { googledrive: connAcctId },
+        });
+        explicitAccountResult = await explicitSession.execute('GOOGLEDRIVE_FIND_FILE', {
+          q: 'trashed = false',
+          fields: 'files(id,name,mimeType)',
+          pageSize: 5,
+        });
+      } else {
+        explicitAccountResult = { skipped: 'no composioConnectedAccountId' };
+      }
+    } catch (e) {
+      explicitAccountResult = { threw: e instanceof Error ? e.message : String(e) };
+    }
+
     return {
       brandSlug,
       authConfigInfo,
@@ -276,6 +299,7 @@ export async function debugDriveAccess(brandSlug: string): Promise<Record<string
       allConnectedAccounts,
       folderResult,
       anyFileResult,
+      explicitAccountResult,
     };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
