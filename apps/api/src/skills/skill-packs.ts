@@ -83,4 +83,13 @@ export const SKILL_PACKS: SkillPack[] = [
     contentPillars: ['5-ingredient comfort meals', 'budget-friendly dinners', 'leftover makeovers', 'seasonal favorites'],
     renderStyle: 'cozy-recipe',
   },
+  {
+    id: 'lifestyle-vlog',
+    name: 'Lifestyle & Vlogs',
+    icon: '🎞️',
+    tagline: 'Real moments from your own footage, captioned and ready to post.',
+    toneNotes: 'warm, personal, conversational, first-person, down-to-earth',
+    contentPillars: ['day-in-the-life moments', 'behind-the-scenes clips', 'little wins & routines', 'things worth sharing'],
+    renderStyle: 'lifestyle-warm',
+  },
 ];

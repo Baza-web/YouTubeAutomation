@@ -60,6 +60,7 @@ const STYLE_COLORS: Record<string, string> = {
   'finance-trust': '0x2B6CB0',
   'fitness-energy': '0x2F855A',
   'cozy-recipe': '0x2C7A7B',
+  'lifestyle-warm': '0xC87F3C',
 };
 
 // Three-note chord beds (Hz) for the procedural, royalty-free music bed —
@@ -73,6 +74,7 @@ const STYLE_CHORDS: Record<string, [number, number, number]> = {
   'finance-trust': [196.0, 246.94, 293.66], // G major, steady
   'fitness-energy': [329.63, 415.3, 493.88], // E major, energetic
   'cozy-recipe': [174.61, 220.0, 261.63], // F major, warm
+  'lifestyle-warm': [207.65, 261.63, 311.13], // G#/Ab major-ish, warm and easy
 };
 const DEFAULT_CHORD: [number, number, number] = [220.0, 277.18, 329.63];
 
