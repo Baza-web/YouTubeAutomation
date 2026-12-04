@@ -1,8 +1,12 @@
-// Real (not mocked) text-to-speech voiceover, free and license-clean at
-// the API level: text2wav is a pure JS/WASM wrapper around espeak-ng, so
-// there's no per-call cost and no network dependency at render time. It
-// embeds GPL-3.0-licensed espeak-ng data, used here only as a server-side
-// runtime dependency (never distributed to end users).
+// Real (not mocked) text-to-speech voiceover. Microsoft Edge's free neural
+// voice (see edge-tts-speech.ts) is tried first — a dramatic quality step up
+// from the robotic espeak-ng fallback below — but it's an unofficial,
+// best-effort backend with no published contract, so any failure for ANY
+// card in the set falls back to text2wav (a pure JS/WASM wrapper around
+// espeak-ng: no per-call cost, no network dependency, GPL-3.0-licensed
+// espeak-ng data used only as a server-side runtime dependency, never
+// distributed to end users) for the WHOLE track, never a per-card mix —
+// every card in one track must share the same sample format to concatenate.
 const CARD_GAP_SECONDS = 0.35;
 
 interface WavFormat {
@@ -92,7 +96,7 @@ function pcmDurationSeconds(fmt: WavFormat, pcm: Buffer): number {
  * actual synthesized audio rather than a word-count guess, so burned-in
  * captions can stay in sync with what's actually spoken.
  */
-export async function synthesizeVoiceTrack(texts: string[]): Promise<VoiceTrack> {
+async function synthesizeWithEspeak(texts: string[]): Promise<ParsedWav[]> {
   const text2wav = (await import('text2wav')).default as (
     text: string,
     opts?: Record<string, unknown>,
@@ -102,6 +106,21 @@ export async function synthesizeVoiceTrack(texts: string[]): Promise<VoiceTrack>
   for (const text of texts) {
     const raw = await text2wav(text, { voice: 'en-us', speed: 160 });
     parsed.push(parseWav(Buffer.from(raw)));
+  }
+  return parsed;
+}
+
+export async function synthesizeVoiceTrack(texts: string[]): Promise<VoiceTrack> {
+  let parsed: ParsedWav[];
+  try {
+    const { synthesizeEdgeTtsWavs } = await import('./edge-tts-speech.js');
+    const wavs = await synthesizeEdgeTtsWavs(texts);
+    parsed = wavs.map(parseWav);
+  } catch {
+    // Edge TTS is an unofficial, best-effort backend (see edge-tts-speech.ts)
+    // — any failure anywhere in the set falls back to the whole track being
+    // synthesized with espeak-ng instead, never a per-card mix.
+    parsed = await synthesizeWithEspeak(texts);
   }
 
   const fmt = parsed[0]?.fmt;

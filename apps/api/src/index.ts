@@ -30,3 +30,4 @@ export type { UpsertMoodboardInput } from './moodboard/moodboard.service.js';
 export type { MoodboardContext, Idea } from './render/idea-generator.interface.js';
 export { SKILL_PACKS } from './skills/skill-packs.js';
 export type { SkillPack } from './skills/skill-packs.js';
+export { synthesizeEdgeTtsWavs } from './render/edge-tts-speech.js';

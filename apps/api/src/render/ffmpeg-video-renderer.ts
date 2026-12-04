@@ -1,13 +1,14 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { VideoRenderer } from './renderer.interface.js';
 import { synthesizeVoiceTrack, type CardTiming } from './speech.js';
 import { fetchStockFootage } from './pixabay-footage.js';
+import { resolveFfmpegPath } from './ffmpeg-path.js';
 
 const execFileAsync = promisify(execFile);
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
@@ -192,31 +193,6 @@ async function synthesizeWithinBudget(cards: Card[]): Promise<{ cards: Card[]; t
     track = await synthesizeVoiceTrack(working.map((c) => c.text));
   }
   return { cards: working, track };
-}
-
-async function resolveFfmpegPath(): Promise<string> {
-  try {
-    const mod = await import('ffmpeg-static');
-    const path = (mod as { default?: unknown }).default ?? mod;
-    if (typeof path === 'string' && path.length > 0) {
-      // Serverless packaging (Vercel's file tracing included this binary
-      // via outputFileTracingIncludes) doesn't reliably preserve the
-      // executable bit from node_modules, which makes execFile fail with
-      // EACCES even though the file is right there. Cheap and safe to
-      // force on every cold start; a failure here (e.g. read-only mount)
-      // is ignored and the exec attempt below surfaces the real error.
-      try {
-        await chmod(path, 0o755);
-      } catch {
-        // ignore — see comment above
-      }
-      return path;
-    }
-  } catch {
-    // ffmpeg-static not installed in this environment (e.g. a lean CLI
-    // checkout) — fall back to whatever "ffmpeg" the system PATH has.
-  }
-  return 'ffmpeg';
 }
 
 /**
