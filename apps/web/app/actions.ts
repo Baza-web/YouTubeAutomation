@@ -215,6 +215,39 @@ export async function createContent(formData: FormData) {
   revalidatePath('/');
 }
 
+/**
+ * Human edits a pending item before deciding — topic/caption always save;
+ * if the script text actually changed, the video is re-rendered from the
+ * edited script (real TTS + captions + music again, still free) and the
+ * item goes back through submitForApproval so it stays in the pending list.
+ */
+export async function editContent(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  const topic = String(formData.get('topic') ?? '').trim();
+  const caption = String(formData.get('caption') ?? '').trim();
+  const scriptText = String(formData.get('scriptText') ?? '').trim();
+  if (!id || !topic) redirect(`/?error=${encodeURIComponent('Topic is required')}`);
+
+  const contentItem = await prisma.contentItem.findUnique({ where: { id } });
+  if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
+
+  const brand = await brandService.getById(contentItem!.brandId);
+  const { contentRepo, pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
+  const scriptChanged = scriptText.length > 0 && scriptText !== (contentItem!.scriptText ?? '');
+
+  try {
+    await contentRepo.update(id, { topic, caption, ...(scriptChanged ? { scriptText } : {}) });
+    if (scriptChanged) {
+      await pipeline.render(id);
+      await pipeline.submitForApproval(id);
+    }
+  } catch (err) {
+    redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  revalidatePath('/');
+}
+
 /** Disconnects a brand's platform account — revokes upstream via Composio, then clears the local row. */
 export async function disconnectSocialConnection(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');

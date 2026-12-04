@@ -67,4 +67,10 @@ export class BrandScopedContentRepository {
     await this.findById(id); // enforces scoping before any mutation is allowed
     return prisma.contentItem.update({ where: { id }, data: { status, ...extra } });
   }
+
+  /** Human edits before approval (topic/caption/script) — status is untouched here; the caller re-renders separately if the script changed. */
+  async update(id: string, fields: Partial<{ topic: string; caption: string; scriptText: string }>) {
+    await this.findById(id); // enforces scoping before any mutation is allowed
+    return prisma.contentItem.update({ where: { id }, data: fields });
+  }
 }

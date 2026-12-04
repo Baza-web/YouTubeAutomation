@@ -13,6 +13,7 @@ import {
   saveMoodboard,
   brainstormIdeas,
   applySkillPack,
+  editContent,
 } from './actions';
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 
@@ -343,6 +344,34 @@ function ContentItemCard({ item }: { item: ContentItem }) {
         <details>
           <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: 'var(--muted)' }}>Script</summary>
           <div className="script-preview">{item.scriptText}</div>
+        </details>
+      )}
+
+      {item.status === 'PENDING_APPROVAL' && (
+        <details style={{ marginTop: '0.5rem' }}>
+          <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: 'var(--muted)' }}>
+            Make changes before you decide
+          </summary>
+          <form action={editContent} className="form-grid" style={{ marginTop: '0.6rem' }}>
+            <input type="hidden" name="id" value={item.id} />
+            <div>
+              <label htmlFor={`edit-topic-${item.id}`}>Topic</label>
+              <input type="text" id={`edit-topic-${item.id}`} name="topic" defaultValue={item.topic} required />
+            </div>
+            <div>
+              <label htmlFor={`edit-caption-${item.id}`}>Caption (AI-generated — edit freely)</label>
+              <textarea id={`edit-caption-${item.id}`} name="caption" rows={2} defaultValue={item.caption ?? ''} />
+            </div>
+            <div>
+              <label htmlFor={`edit-script-${item.id}`}>
+                Script {item.scriptText ? '(changing this re-renders the video)' : ''}
+              </label>
+              <textarea id={`edit-script-${item.id}`} name="scriptText" rows={5} defaultValue={item.scriptText ?? ''} />
+            </div>
+            <button type="submit" style={{ justifySelf: 'start' }}>
+              Save changes
+            </button>
+          </form>
         </details>
       )}
 
