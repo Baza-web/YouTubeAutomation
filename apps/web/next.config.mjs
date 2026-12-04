@@ -9,24 +9,32 @@ const nextConfig = {
   // it external means it's require()'d at runtime with its real
   // node_modules path intact, which outputFileTracingIncludes below
   // ensures actually exists in the deployed function.
-  serverExternalPackages: ['@prisma/client', 'ffmpeg-static'],
-  // FfmpegVideoRenderer shells out to the ffmpeg-static binary and reads a
-  // bundled font directory directly from disk (not via `require`/`import`
-  // or `fs.readFile` on a static path), so Next's automatic file tracing
-  // never discovers either — they have to be included explicitly or the
-  // deployed function is missing them at runtime.
+  // text2wav's WASM glue code mounts a Node filesystem passthrough at
+  // `path.join(__dirname, "..")` to find its ~11MB espeak-ng-data
+  // directory — the exact same __dirname-based resolution that broke
+  // ffmpeg-static above under webpack bundling. Externalizing it
+  // preemptively avoids repeating that bug in production.
+  serverExternalPackages: ['@prisma/client', 'ffmpeg-static', 'text2wav'],
+  // FfmpegVideoRenderer shells out to the ffmpeg-static binary, reads a
+  // bundled font directory directly from disk, and (via text2wav) mounts
+  // espeak-ng's data/wasm directly from disk — none of that goes through
+  // `require`/`import`/`fs.readFile` on a static path, so Next's automatic
+  // file tracing never discovers any of it; it has to be included
+  // explicitly or the deployed function is missing it at runtime.
   outputFileTracingIncludes: {
     // Only the two routes that actually call FfmpegVideoRenderer need
     // these bundled — every other function would otherwise carry the
-    // ~80MB ffmpeg binary for no reason.
+    // ~80MB ffmpeg binary and ~11MB speech data for no reason.
     '/api/cron/brainstorm': [
       '../../node_modules/ffmpeg-static/**',
       '../../node_modules/@vercel/blob/**',
+      '../../node_modules/text2wav/**',
       '../api/assets/fonts/**',
     ],
     '/brands/[slug]': [
       '../../node_modules/ffmpeg-static/**',
       '../../node_modules/@vercel/blob/**',
+      '../../node_modules/text2wav/**',
       '../api/assets/fonts/**',
     ],
   },

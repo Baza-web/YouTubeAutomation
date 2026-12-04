@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { VideoRenderer } from './renderer.interface.js';
+import { synthesizeVoiceTrack, type CardTiming } from './speech.js';
 
 const execFileAsync = promisify(execFile);
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
@@ -13,10 +14,12 @@ const FONTS_DIR = join(MODULE_DIR, '..', '..', 'assets', 'fonts');
 const WIDTH = 720;
 const HEIGHT = 1280;
 const FPS = 30;
-const MAX_TOTAL_SECONDS = 45;
-const WORDS_PER_SECOND = 2.3;
-const MIN_CARD_SECONDS = 2.4;
-const MAX_CARD_SECONDS = 6;
+// Real speech, not a word-count guess, now sets each card's and the whole
+// reel's length — this is a budget to keep the final video short-form,
+// not an estimate; cards get dropped (see synthesizeWithinBudget) if the
+// real voiceover runs long.
+const MAX_TOTAL_SECONDS = 48;
+const OUTRO_PAD_SECONDS = 1.2;
 const WRAP_COLUMNS = 22;
 
 // A small fixed palette, picked per brand from a hash of its slug so the
@@ -35,6 +38,27 @@ const STYLE_COLORS: Record<string, string> = {
   'fitness-energy': '0x2F855A',
   'cozy-recipe': '0x2C7A7B',
 };
+
+// Three-note chord beds (Hz) for the procedural, royalty-free music bed —
+// picked per skill pack so the background music's mood roughly matches
+// the brand's tone (bright major triad vs. a mellower one) without
+// needing any sourced/licensed audio file.
+const STYLE_CHORDS: Record<string, [number, number, number]> = {
+  'kids-bright': [261.63, 329.63, 392.0], // C major — bright, playful
+  'elegant-jewel': [220.0, 277.18, 329.63], // A minor-ish, mellow
+  'comedy-pop': [293.66, 369.99, 440.0], // D major, upbeat
+  'finance-trust': [196.0, 246.94, 293.66], // G major, steady
+  'fitness-energy': [329.63, 415.3, 493.88], // E major, energetic
+  'cozy-recipe': [174.61, 220.0, 261.63], // F major, warm
+};
+const DEFAULT_CHORD: [number, number, number] = [220.0, 277.18, 329.63];
+
+function darken(colorHex: string, factor: number): string {
+  const hex = colorHex.replace(/^0x/, '');
+  const channel = (start: number) => Math.round(parseInt(hex.slice(start, start + 2), 16) * factor);
+  const toHex = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
+  return `0x${toHex(channel(0))}${toHex(channel(2))}${toHex(channel(4))}`;
+}
 
 interface Card {
   text: string;
@@ -100,14 +124,7 @@ function toAssTimestamp(seconds: number): string {
   return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 }
 
-function buildAss(cards: Card[], brandSlug: string): { ass: string; totalSeconds: number } {
-  const durations = cards.map((card) => {
-    const words = card.text.split(/\s+/).length;
-    return Math.min(MAX_CARD_SECONDS, Math.max(MIN_CARD_SECONDS, words / WORDS_PER_SECOND));
-  });
-  const rawTotal = durations.reduce((a, b) => a + b, 0);
-  const scale = rawTotal > MAX_TOTAL_SECONDS ? MAX_TOTAL_SECONDS / rawTotal : 1;
-
+function buildAss(cards: Card[], timings: CardTiming[], brandSlug: string, totalSeconds: number): string {
   const header = `[Script Info]
 ScriptType: v4.00+
 PlayResX: ${WIDTH}
@@ -126,22 +143,34 @@ Style: Brand,DejaVu Sans,30,&H00CCCCCC,&H000000FF,&H00000000,&H00000000,0,0,0,0,
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 `;
 
-  let t = 0;
   const events: string[] = [];
   for (let i = 0; i < cards.length; i++) {
     const card = cards[i];
-    const dur = durations[i] * scale;
-    const start = t;
-    const end = t + dur;
+    const { start, end } = timings[i];
     const style = card.kind === 'hook' ? 'Hook' : card.kind === 'cta' ? 'CTA' : 'Caption';
     const wrapped = wordWrap(escapeAss(card.text), WRAP_COLUMNS);
     events.push(`Dialogue: 0,${toAssTimestamp(start)},${toAssTimestamp(end)},${style},,0,0,0,,{\\fad(250,250)}${wrapped}`);
-    t = end;
   }
-  const totalSeconds = Math.max(t, 1);
   events.push(`Dialogue: 0,0:00:00.00,${toAssTimestamp(totalSeconds)},Brand,,0,0,0,,@${escapeAss(brandSlug)}`);
 
-  return { ass: header + events.join('\n') + '\n', totalSeconds };
+  return header + events.join('\n') + '\n';
+}
+
+/**
+ * Synthesizes the whole voiceover up front, then — only if the real
+ * speech runs longer than the short-form budget — drops caption cards
+ * (never the hook or the CTA) and re-synthesizes, until it fits.
+ */
+async function synthesizeWithinBudget(cards: Card[]): Promise<{ cards: Card[]; track: Awaited<ReturnType<typeof synthesizeVoiceTrack>> }> {
+  let working = cards;
+  let track = await synthesizeVoiceTrack(working.map((c) => c.text));
+  while (track.totalSeconds > MAX_TOTAL_SECONDS && working.length > 2) {
+    const dropIndex = working.findIndex((c) => c.kind === 'caption');
+    if (dropIndex === -1) break;
+    working = working.filter((_, i) => i !== dropIndex);
+    track = await synthesizeVoiceTrack(working.map((c) => c.text));
+  }
+  return { cards: working, track };
 }
 
 async function resolveFfmpegPath(): Promise<string> {
@@ -172,12 +201,21 @@ async function resolveFfmpegPath(): Promise<string> {
 /**
  * Real, free VideoRenderer: no headless browser, no per-video API cost.
  * Turns the AI script-writer's lemo-opuscar beat sheet (HOOK/SETUP/TURN/
- * ENDING/CTA) directly into a vertical, captioned "text reel" — the same
- * faceless-short format the beat structure was already written for —
- * using ffmpeg's libass-based `subtitles` filter (not `drawtext`, which
- * the static ffmpeg binary bundled for serverless doesn't include) with a
- * font shipped in this repo (apps/api/assets/fonts) so rendering never
- * depends on fonts happening to exist on whatever machine runs it.
+ * ENDING/CTA) into a vertical, captioned, narrated reel — the same
+ * faceless-short format the beat structure was already written for:
+ *   - Real speech (text2wav/espeak-ng, free, no API) narrates each card;
+ *     each card's actual on-screen time comes from its own synthesized
+ *     clip's real length, so captions stay in sync with what's spoken.
+ *   - A procedural, royalty-free music bed (a soft sine-wave chord pad,
+ *     no sourced/licensed audio) plays low under the voice.
+ *   - The background is an animated gradient with a slow Ken Burns-style
+ *     zoom (ffmpeg's `gradients`+`zoompan` lavfi filters) instead of a
+ *     flat color, so the reel has motion even with no stock footage.
+ *   - Captions still burn in via ffmpeg's libass-based `subtitles` filter
+ *     (not `drawtext`, which the static ffmpeg binary bundled for
+ *     serverless doesn't include) with a font shipped in this repo
+ *     (apps/api/assets/fonts) so rendering never depends on fonts
+ *     happening to exist on whatever machine runs it.
  *
  * Output persistence: a real file on disk is useless across separate
  * serverless invocations (render now, publish later), so when
@@ -192,30 +230,44 @@ export class FfmpegVideoRenderer implements VideoRenderer {
   constructor(private readonly outputRoot = join(tmpdir(), 'baza-output')) {}
 
   async render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null): Promise<string> {
-    const cards = parseBeats(scriptText);
-    const { ass, totalSeconds: rawTotalSeconds } = buildAss(cards, brandSlug);
-    const color = (renderStyle && STYLE_COLORS[renderStyle]) || brandColor(brandSlug);
+    const parsedCards = parseBeats(scriptText);
+    const { cards, track } = await synthesizeWithinBudget(parsedCards);
+    const totalSeconds = Math.ceil(track.totalSeconds + OUTRO_PAD_SECONDS);
+    const ass = buildAss(cards, track.timings, brandSlug, totalSeconds);
+
+    const primaryColor = (renderStyle && STYLE_COLORS[renderStyle]) || brandColor(brandSlug);
+    const secondaryColor = darken(primaryColor, 0.35);
+    const [f1, f2, f3] = (renderStyle && STYLE_CHORDS[renderStyle]) || DEFAULT_CHORD;
 
     const workDir = await mkdtemp(join(tmpdir(), 'baza-render-'));
     const assPath = join(workDir, 'captions.ass');
+    const voicePath = join(workDir, 'voice.wav');
     const outPath = join(workDir, 'out.mp4');
     await writeFile(assPath, ass, 'utf8');
+    await writeFile(voicePath, track.wav);
 
     try {
       const ffmpegPath = await resolveFfmpegPath();
-      const totalSeconds = Math.ceil(rawTotalSeconds) + 1;
+      const musicFadeOutStart = Math.max(0, totalSeconds - 2);
       await execFileAsync(
         ffmpegPath,
         [
           '-y',
-          '-f', 'lavfi', '-i', `color=c=${color}:s=${WIDTH}x${HEIGHT}:d=${totalSeconds}:r=${FPS}`,
-          '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono',
-          '-vf', `subtitles=${assPath}:fontsdir=${FONTS_DIR}`,
+          '-f', 'lavfi', '-i', `gradients=s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${totalSeconds}:c0=${primaryColor}:c1=${secondaryColor}:speed=0.02`,
+          '-i', voicePath,
+          '-f', 'lavfi', '-i', `sine=frequency=${f1}:duration=${totalSeconds}`,
+          '-f', 'lavfi', '-i', `sine=frequency=${f2}:duration=${totalSeconds}`,
+          '-f', 'lavfi', '-i', `sine=frequency=${f3}:duration=${totalSeconds}`,
+          '-filter_complex',
+          `[0:v]zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS},subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout];` +
+            `[2:a][3:a][4:a]amix=inputs=3:duration=longest:dropout_transition=0,volume=0.12,afade=t=in:d=1.5,afade=t=out:st=${musicFadeOutStart}:d=2[music];` +
+            `[1:a][music]amix=inputs=2:duration=longest:dropout_transition=0:weights='1 1'[aout]`,
+          '-map', '[vout]', '-map', '[aout]',
           '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
-          '-c:a', 'aac', '-shortest', '-movflags', '+faststart',
+          '-c:a', 'aac', '-movflags', '+faststart',
           outPath,
         ],
-        { timeout: 60_000, maxBuffer: 1024 * 1024 * 16 },
+        { timeout: 55_000, maxBuffer: 1024 * 1024 * 16 },
       );
 
       const bytes = await readFile(outPath);

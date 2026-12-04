@@ -671,3 +671,63 @@ manually" panel underneath — still there, just no longer the first
 thing a brand owner sees. Verified live: applying a skill pack marks
 it Active and updates the brand's render style, and a subsequent
 brainstorm run produces real rendered videos visible inline.
+
+## Phase 3e — Real voiceover, procedural music, and an animated background
+
+The "text reel" renderer from Phase 3c/3d had no audio and a flat
+solid-colour background. This phase adds all three things the AI
+Studio was missing — voice, music, animation — while keeping the
+render genuinely free (no paid TTS/API, no sourced/licensed audio or
+footage):
+
+**Real voiceover (`apps/api/src/render/speech.ts`):** `text2wav`
+(MIT wrapper around espeak-ng compiled to WASM) synthesizes one WAV
+clip per script card, entirely offline, no network call and no
+per-video cost. (It embeds GPL-3.0-licensed espeak-ng engine/voice
+data — a server-side-only runtime dependency, never distributed to
+end users; the user chose this over cloud TTS or paid APIs to keep
+rendering free.) The clips are concatenated (with a short silence gap
+between cards) into one continuous voice track by parsing each WAV's
+own `fmt`/`data` chunks and writing a fresh header — no ffmpeg
+subprocess needed for this step. Each card's **real** synthesized
+duration now drives its caption's on-screen start/end time, replacing
+the old word-count-per-second guess, so burned-in captions stay in
+sync with what's actually spoken. If the real voiceover runs longer
+than the short-form budget (48s), caption cards (never the hook or
+CTA) are dropped and the track re-synthesized until it fits.
+
+Before writing any integration code, `text2wav`'s own source
+(`lib/espeak-ng.js`) was read directly and found to mount its ~11MB
+`espeak-ng-data` directory via `FS.mount(NODEFS, { root:
+path.join(__dirname, "..") }, ...)` — the exact same `__dirname`-based
+resolution that broke `ffmpeg-static` under webpack bundling in Phase
+3d. `text2wav` was added to `serverExternalPackages` and
+`outputFileTracingIncludes` (scoped to the same two routes as
+`ffmpeg-static`) pre-emptively, so this feature doesn't repeat that
+production bug. Verified after building `apps/web`: the two routes'
+`.nft.json` trace files include all ~405 of `text2wav`'s files
+(`espeak-ng.wasm`, every per-language dictionary), while every other
+route only carries its 3 tiny manifest files — the heavy data stays
+scoped to the routes that actually render video.
+
+**Procedural music bed:** three `sine` lavfi sources (a simple
+three-note chord, `STYLE_CHORDS` picked per skill pack so a brand's
+music mood roughly matches its tone) mixed together, faded in/out, and
+played quietly under the voice track via `amix`/`volume` — no sourced
+or licensed audio file, so no royalty-free library needed and no
+licensing risk.
+
+**Animated background:** the flat `color=` source is replaced with
+ffmpeg's `gradients` lavfi filter (an animated multi-colour gradient,
+using the skill pack's accent colour plus a darkened second colour)
+chained into `zoompan` for a slow Ken Burns-style zoom — both verified
+directly against the production `ffmpeg-static` binary's `-filters`
+list before use.
+
+All three were prototyped and inspected frame-by-frame/waveform in the
+sandbox — real synthesized speech, a chord pad, and a zooming gradient
+muxed together into one mp4 with burned-in synced captions — before
+touching `ffmpeg-video-renderer.ts`, then verified again end-to-end
+through the actual `FfmpegVideoRenderer` class with a 5-beat script,
+producing a real 15-second narrated, scored, animated mp4 (confirmed
+via `ffprobe`/`volumedetect`, not just "it didn't throw").
