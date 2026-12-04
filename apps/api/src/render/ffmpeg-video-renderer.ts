@@ -252,13 +252,25 @@ export class FfmpegVideoRenderer implements VideoRenderer {
       // DIAGNOSTIC — remove after reading. Surfaces the real font-dir
       // layout in the dashboard's error banner (log tooling can't reliably
       // show runtime logs for this project).
-      let fontsListing: string;
-      try {
-        fontsListing = (await readdir(FONTS_DIR)).join(',');
-      } catch (e) {
-        fontsListing = `READDIR_FAILED: ${e instanceof Error ? e.message : String(e)}`;
-      }
-      throw new Error(`DIAG MODULE_DIR=${MODULE_DIR} FONTS_DIR=${FONTS_DIR} listing=[${fontsListing}]`);
+      const tryList = async (p: string) => {
+        try {
+          return `${p} => [${(await readdir(p)).join(',')}]`;
+        } catch (e) {
+          return `${p} => FAIL: ${e instanceof Error ? e.message : String(e)}`;
+        }
+      };
+      const report = (
+        await Promise.all([
+          tryList('/vercel/path0'),
+          tryList('/vercel/path0/apps'),
+          tryList('/vercel/path0/apps/api'),
+          tryList(process.cwd()),
+          tryList(join(process.cwd(), '..')),
+          tryList(join(process.cwd(), 'apps', 'api', 'assets', 'fonts')),
+          tryList(join(process.cwd(), '..', 'api', 'assets', 'fonts')),
+        ])
+      ).join(' || ');
+      throw new Error(`DIAG cwd=${process.cwd()} MODULE_DIR=${MODULE_DIR} ${report}`);
       await execFileAsync(
         ffmpegPath,
         [
