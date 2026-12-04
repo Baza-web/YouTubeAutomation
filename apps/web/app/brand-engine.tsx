@@ -29,10 +29,12 @@ export function BrandEngine({
   brand,
   connections,
   moodboard,
+  driveFolders,
 }: {
   brand: Brand & { contentItems: ContentItem[] };
   connections: SocialConnectionView[];
   moodboard: Moodboard | null;
+  driveFolders: { id: string; name: string }[];
 }) {
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   const pillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
@@ -82,17 +84,32 @@ export function BrandEngine({
             </label>
           </div>
           <div style={{ flex: 1, minWidth: 220 }}>
-            <label htmlFor="edit-drive-folder">Drive folder ID (optional)</label>
-            <input
-              type="text"
-              name="driveFolderId"
-              id="edit-drive-folder"
-              defaultValue={brand.driveFolderId ?? ''}
-              placeholder="e.g. 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms"
-            />
+            <label htmlFor="edit-drive-folder">Drive folder (optional)</label>
+            {driveFolders.length > 0 ? (
+              <select name="driveFolderId" id="edit-drive-folder" defaultValue={brand.driveFolderId ?? ''}>
+                <option value="">— none (don&apos;t use Drive) —</option>
+                {driveFolders.map((folder) => (
+                  <option key={folder.id} value={folder.id}>
+                    {folder.name}
+                  </option>
+                ))}
+                {brand.driveFolderId && !driveFolders.some((f) => f.id === brand.driveFolderId) && (
+                  <option value={brand.driveFolderId}>Current ({brand.driveFolderId}) — not in list below</option>
+                )}
+              </select>
+            ) : (
+              <input
+                type="text"
+                name="driveFolderId"
+                id="edit-drive-folder"
+                defaultValue={brand.driveFolderId ?? ''}
+                placeholder="e.g. 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms"
+              />
+            )}
             <div className="section-hint" style={{ marginTop: '0.2rem' }}>
-              The ID from the folder&apos;s Drive URL (after <code>/folders/</code>) — takes priority over AI/stock
-              backgrounds once Google Drive is connected below.
+              {driveFolders.length > 0
+                ? "Pick the folder this brand's videos should come from — takes priority over AI/stock backgrounds."
+                : 'Connect Google Drive below to pick a folder from a list, or paste its ID manually (the part of its Drive URL after /folders/).'}
             </div>
           </div>
           <div>

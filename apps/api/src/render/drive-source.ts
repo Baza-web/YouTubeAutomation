@@ -72,6 +72,36 @@ export async function syncDriveQueue(brand: { id: string; slug: string; driveFol
   }
 }
 
+/**
+ * Lists the connected Drive account's folders (any depth, not just root) so
+ * the brand edit form can offer a real picker instead of asking the operator
+ * to copy a folder ID out of a Drive URL. Best-effort like everything else
+ * here — an empty array just means the form falls back to the manual field.
+ */
+export async function listDriveFolders(brandSlug: string): Promise<{ id: string; name: string }[]> {
+  const apiKey = process.env.COMPOSIO_API_KEY;
+  if (!apiKey) return [];
+  try {
+    const composio = new Composio({ apiKey });
+    const session = await composio.create(brandSlug, { toolkits: ['googledrive'] });
+    const result = await withTimeout(
+      session.execute('GOOGLEDRIVE_FIND_FILE', {
+        q: "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+        fields: 'files(id,name)',
+        pageSize: 100,
+        orderBy: 'name',
+      }),
+      15_000,
+      'Drive folder list',
+    );
+    if (result.resultType !== 'completed') return [];
+    const files = (result.data as { files?: { id: string; name: string }[] } | undefined)?.files ?? [];
+    return files.map((f) => ({ id: f.id, name: f.name }));
+  } catch {
+    return [];
+  }
+}
+
 /** FIFO-claims (marks USED) the oldest queued clip for this brand, or null if the queue is empty. */
 export async function claimNextDriveClip(brandId: string): Promise<{ driveFileId: string; fileName: string } | null> {
   try {

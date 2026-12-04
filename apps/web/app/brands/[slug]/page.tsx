@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { prisma, socialConnectionService, moodboardService } from '@baza/api';
+import { prisma, socialConnectionService, moodboardService, listDriveFolders } from '@baza/api';
 import { BrandEngine } from '../../brand-engine';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +32,11 @@ export default async function BrandEnginePage({
     moodboardService.get(brand.id),
   ]);
 
+  // Only worth the extra Composio round-trip once Drive is actually
+  // connected — otherwise the edit form just falls back to a manual field.
+  const driveConnected = connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED');
+  const driveFolders = driveConnected ? await listDriveFolders(brand.slug) : [];
+
   return (
     <div className="wrap">
       <header>
@@ -55,7 +60,7 @@ export default async function BrandEnginePage({
         </div>
       )}
 
-      <BrandEngine brand={brand} connections={connections} moodboard={moodboard} />
+      <BrandEngine brand={brand} connections={connections} moodboard={moodboard} driveFolders={driveFolders} />
 
       <footer>
         Rendering is real and free (ffmpeg, no per-video cost). Real vs. mock per run is logged server-side (script
