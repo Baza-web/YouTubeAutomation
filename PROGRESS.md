@@ -731,3 +731,25 @@ touching `ffmpeg-video-renderer.ts`, then verified again end-to-end
 through the actual `FfmpegVideoRenderer` class with a 5-beat script,
 producing a real 15-second narrated, scored, animated mp4 (confirmed
 via `ffprobe`/`volumedetect`, not just "it didn't throw").
+
+**Production bug found and fixed while verifying live:** the first
+deploy rendered real audio and the animated background correctly, but
+every caption was invisible — no error, no crash, just blank. A
+temporary diagnostic throw (same technique as Phase 3d) showed why:
+`FONTS_DIR` was computed from `import.meta.url`
+(`dirname(fileURLToPath(import.meta.url))`), which on Vercel bakes in
+the *build container's* absolute path (`/vercel/path0/...`) into the
+compiled output — a path that doesn't exist at runtime, where the
+deployed function's real root is `/var/task/...`. libass found no
+fonts at that nonexistent path and silently drew no glyphs instead of
+erroring. This was a **pre-existing bug**, not something this phase
+introduced — captions had likely been invisible in production since
+Phase 3c; nothing before this had specifically checked caption
+legibility (only that rendering succeeded and wasn't the mock
+fallback). Fixed by resolving `FONTS_DIR` from `process.cwd()` first
+(confirmed directly in production: `/var/task/apps/api/assets/fonts`
+exists and holds both font files), keeping the `import.meta.url`-based
+path as a fallback for plain `tsx`/CLI use where it's actually
+correct. Verified live afterward: captions, animated background, real
+speech, and music bed all render correctly together in one real,
+downloaded-and-inspected production mp4.
