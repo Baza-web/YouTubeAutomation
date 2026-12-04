@@ -173,7 +173,7 @@ unchanged.
 - The exact local-file-upload shape for `videoFile` is a documented
   best guess, untested against a real asset.
 
-## Phase 1.5 — Live dashboard at youtube.baza-boutique.com: **in progress**
+## Phase 1.5 — Live dashboard at youtube.baza-boutique.com: **done**
 
 Scope: turn the CLI into something you can actually use day to day —
 a web dashboard on a real Postgres database, deployed, on your own
@@ -268,13 +268,74 @@ Composio and persists it). Build verified locally
   `https://youtube.baza-boutique.com` serves the dashboard (HTTP 200,
   confirmed via curl) — it no longer needs the `*.vercel.app` URL or
   the deployment-protection bypass.
-- `ANTHROPIC_API_KEY` / `COMPOSIO_USER_ID` are not set on the Vercel
-  project yet, so the live dashboard's "create" and "publish" actions
-  currently fall back to the same mocks the CLI does — real
-  script-writing and real YouTube publishing from the dashboard need
-  those added once you're ready to publish for real from it. (Publish
-  still uses the single global `COMPOSIO_USER_ID`, not yet wired to
-  read the brand's own connected account from the new
-  `SocialConnection` table — a natural follow-up once the key above is
-  in place.)
+- `ANTHROPIC_API_KEY` is not set on the Vercel project yet, so the
+  live dashboard's "create" action still falls back to
+  `MockScriptWriter` — real script-writing needs that key added.
+  Publish, as of Phase 2 below, already reads the brand's own
+  connected account rather than a global env var.
 - Render is still mocked pending real ffmpeg (see Phase 0 above).
+
+## Phase 2 — Scale to many brands + TikTok + real per-brand publishing: **in progress**
+
+Scope: the user asked for unlimited brands, each with its own simple
+Instagram/Facebook/YouTube/TikTok login, switching between many
+connected accounts (e.g. 30 YouTube channels), AI-written content, and
+streamlined posting. Most of this was already true by construction —
+each brand's Composio connection is isolated by `brand.slug` as the
+Composio user id — so this phase closes the remaining gaps rather than
+rebuilding anything.
+
+### Evidence
+
+**Self-serve brand creation:** a collapsible "Add a brand" form on the
+dashboard (`createBrand` Server Action in `apps/web/app/actions.ts`)
+calling the existing `brandService.register()` — brand #3 through #30
+no longer need the CLI/seed script. Slug is derived from the name and
+checked for collisions before creating (register() itself is an
+upsert, which would silently overwrite an existing brand by slug
+instead of erroring, so the new brand-count check guards against
+that).
+
+**TikTok as a 4th connectable platform:** `CONNECTABLE_PLATFORMS` and
+`TOOLKIT_SLUG` in `social-connection.service.ts` now include `TIKTOK`
+(Composio toolkit slug `tiktok`) — the Connect/Disconnect UI, OAuth
+start/callback routes, and `SocialConnection` table all already took
+the platform as a type parameter, so this was a 2-line change plus a
+`CONNECTION_LABEL` entry in `page.tsx`. `Platform` in
+`packages/shared` already included `TIKTOK` from Phase 0.
+
+**Publish wired to the brand's own connected account:**
+`buildAgentPipelineForBrand` in `apps/api/src/bootstrap.ts` is now
+async and calls `socialConnectionService.getConnectedAccount(brand.id,
+'YOUTUBE')` instead of reading a single global `COMPOSIO_USER_ID` env
+var. A brand with a `CONNECTED` row gets a real
+`ComposioYouTubePublisher` using `userId: brand.slug` (the same
+identity its Connect button established); a brand with no connected
+account falls back to `MockYouTubePublisher` with a warning naming
+that brand specifically. All CLI (`agent-approve`, `agent-create`,
+`agent-publish`) and dashboard (`actions.ts`) call sites updated to
+`await` the now-async function. This is the piece that makes "switch
+between my 30 YouTube accounts" literally true at publish time, not
+just at Connect time — each brand always publishes through its own
+account, never another brand's, with no shared env var to misconfigure.
+
+**Brand-scale UX:** a brand-name jump nav (plain anchor links, no
+client JS) appears once there are more than 3 brands, and each
+brand section got a stable `#brand-<slug>` anchor.
+
+### What's still genuinely open
+
+- Real per-brand publishing still only covers YouTube
+  (`ComposioYouTubePublisher`) — Instagram/Facebook/TikTok publish
+  real-adapters don't exist yet, only the Connect/Disconnect OAuth
+  side. Content items can be created for those platforms, but
+  `pipeline.publish()` for them still needs a real adapter the same
+  shape as the YouTube one before it does anything beyond mock.
+- `ANTHROPIC_API_KEY` not set — see above.
+- No bulk/CSV brand import — each brand is still added one at a time
+  through the dashboard form (fine for human-paced onboarding of 30
+  brands; would need a different UI for hundreds).
+- Marketing-skill plugin suggestions (Hyper Marketing, Anthropic's own
+  Marketing plugin) were offered for *this chat's* content/strategy
+  work — they don't touch the deployed app and aren't part of this
+  phase's evidence.

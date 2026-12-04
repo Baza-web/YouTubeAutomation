@@ -87,7 +87,7 @@ export function buildPipelineForBrand(brand: {
  * never guessed: an agent run must tell you plainly which parts are real
  * and which are still mocked, not blur the two.
  */
-export function buildAgentPipelineForBrand(brand: {
+export async function buildAgentPipelineForBrand(brand: {
   id: string;
   slug: string;
   niche: string;
@@ -110,15 +110,21 @@ export function buildAgentPipelineForBrand(brand: {
   // lemo-opuscar skill for this content item — see docs/phase1-publishing.md.
   const videoRenderer = new MockVideoRenderer();
 
-  const composioUserId = process.env.COMPOSIO_USER_ID;
+  // This brand's own connected YouTube account (see SocialConnectionService),
+  // not a single global COMPOSIO_USER_ID — each brand publishes through the
+  // account it connected via the dashboard's Connect button, never another
+  // brand's.
+  const connected = socialConnectionService.isConfigured
+    ? await socialConnectionService.getConnectedAccount(brand.id, 'YOUTUBE')
+    : null;
   let publisher: Publisher;
-  if (composioUserId) {
+  if (connected) {
     publisher = new ComposioYouTubePublisher({
-      apiKey: process.env.COMPOSIO_API_KEY ?? 'proxy-injected',
-      userId: composioUserId,
+      apiKey: process.env.COMPOSIO_API_KEY!,
+      userId: brand.slug,
     });
   } else {
-    console.warn('[agent] COMPOSIO_USER_ID not set — falling back to MockYouTubePublisher (no real upload).');
+    console.warn(`[agent] Brand "${brand.slug}" has no CONNECTED YouTube account — falling back to MockYouTubePublisher (no real upload).`);
     publisher = new MockYouTubePublisher();
   }
 

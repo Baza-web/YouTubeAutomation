@@ -1,13 +1,14 @@
 import { Composio } from '@composio/core';
 import { prisma } from '../prisma/client.js';
 
-export const CONNECTABLE_PLATFORMS = ['YOUTUBE', 'INSTAGRAM', 'FACEBOOK'] as const;
+export const CONNECTABLE_PLATFORMS = ['YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'TIKTOK'] as const;
 export type ConnectablePlatform = (typeof CONNECTABLE_PLATFORMS)[number];
 
 const TOOLKIT_SLUG: Record<ConnectablePlatform, string> = {
   YOUTUBE: 'youtube',
   INSTAGRAM: 'instagram',
   FACEBOOK: 'facebook',
+  TIKTOK: 'tiktok',
 };
 
 export type SocialConnectionStatus = 'NOT_CONNECTED' | 'PENDING' | 'CONNECTED' | 'FAILED';
@@ -61,6 +62,18 @@ export class SocialConnectionService {
         connectedAt: row?.connectedAt ?? null,
       };
     });
+  }
+
+  /** The brand's own connected Composio account for a platform, or null if not CONNECTED. */
+  async getConnectedAccount(
+    brandId: string,
+    platform: ConnectablePlatform,
+  ): Promise<{ composioConnectedAccountId: string } | null> {
+    const row = await prisma.socialConnection.findUnique({
+      where: { brandId_platform: { brandId, platform } },
+    });
+    if (!row || row.status !== 'CONNECTED' || !row.composioConnectedAccountId) return null;
+    return { composioConnectedAccountId: row.composioConnectedAccountId };
   }
 
   private async resolveAuthConfigId(toolkit: string): Promise<string> {

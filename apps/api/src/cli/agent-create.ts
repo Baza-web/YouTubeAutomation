@@ -34,7 +34,7 @@ async function main() {
     throw new Error(`Brand "${brand.slug}" does not have "${platform}" enabled (enabled: ${enabledPlatforms.join(', ')})`);
   }
 
-  const { pipeline } = buildAgentPipelineForBrand({
+  const { pipeline } = await buildAgentPipelineForBrand({
     id: brand.id,
     slug: brand.slug,
     niche: brand.niche,

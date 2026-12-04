@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { Platform, Audience } from '@baza/shared';
+import { PLATFORMS } from '@baza/shared';
 import { prisma, brandService, buildAgentPipelineForBrand, socialConnectionService } from '@baza/api';
 import type { ConnectablePlatform } from '@baza/api';
 
@@ -14,6 +15,33 @@ function brandArgs(brand: { id: string; slug: string; niche: string; audience: s
     audience: brand.audience as Audience,
     renderStyle: brand.renderStyle,
   };
+}
+
+function slugify(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** Self-serve brand onboarding — the dashboard's own path to brand #3 through #30, no CLI/seed script needed. */
+export async function createBrand(formData: FormData) {
+  const name = String(formData.get('name') ?? '').trim();
+  const niche = String(formData.get('niche') ?? '').trim();
+  const audience = String(formData.get('audience') ?? 'GENERAL') as Audience;
+  const enabledPlatforms = PLATFORMS.filter((p) => formData.get(`platform-${p}`) === 'on');
+  if (!name || !niche) redirect(`/?error=${encodeURIComponent('Brand name and niche are required')}`);
+  if (enabledPlatforms.length === 0) redirect(`/?error=${encodeURIComponent('Pick at least one platform')}`);
+
+  const slug = slugify(name);
+  if (!slug) redirect(`/?error=${encodeURIComponent('Brand name must contain at least one letter or number')}`);
+
+  const existing = await prisma.brand.findUnique({ where: { slug } });
+  if (existing) redirect(`/?error=${encodeURIComponent(`A brand named "${name}" (slug "${slug}") already exists`)}`);
+
+  await brandService.register({ slug, name, niche, audience, enabledPlatforms });
+  revalidatePath('/');
 }
 
 /** Mirrors the agent:create CLI exactly — intake, script, render, submit-for-approval. */
@@ -32,7 +60,7 @@ export async function createContent(formData: FormData) {
     redirect(`/?error=${encodeURIComponent(`Brand "${brand.slug}" has no enabled platforms`)}`);
   }
 
-  const { pipeline } = buildAgentPipelineForBrand(brandArgs(brand));
+  const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {
     let item = await pipeline.intake(topic, platform);
@@ -73,7 +101,7 @@ export async function decideApproval(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
-  const { approval } = buildAgentPipelineForBrand(brandArgs(brand));
+  const { approval } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {
     await approval.decide(id, decision, decidedBy, note);
@@ -93,7 +121,7 @@ export async function publishContent(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
-  const { pipeline } = buildAgentPipelineForBrand(brandArgs(brand));
+  const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {
     await pipeline.publish(id);

@@ -114,6 +114,13 @@ header p {
   margin: 0 0 0.9rem;
 }
 
+.card summary {
+  font-size: 1.1rem;
+  font-weight: 700;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  cursor: pointer;
+}
+
 .form-row {
   display: flex;
   flex-wrap: wrap;
@@ -169,8 +176,25 @@ button.danger {
   border: 1px solid var(--crit);
 }
 
+.brand-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.6rem;
+  margin-bottom: 1.5rem;
+  font-size: 0.82rem;
+}
+
+.brand-jump a {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  text-decoration: none;
+}
+
 .brand-section {
   margin-bottom: 2rem;
+  scroll-margin-top: 1rem;
 }
 
 .brand-section h2 {

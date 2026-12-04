@@ -29,7 +29,7 @@ async function main() {
   if (!contentItem) throw new Error(`No content item "${values.id}"`);
   const brand = await brandService.getById(contentItem.brandId);
 
-  const { approval } = buildAgentPipelineForBrand({
+  const { approval } = await buildAgentPipelineForBrand({
     id: brand.id,
     slug: brand.slug,
     niche: brand.niche,

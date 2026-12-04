@@ -1,7 +1,8 @@
 import { prisma, socialConnectionService } from '@baza/api';
 import type { ConnectablePlatform } from '@baza/api';
 import type { Platform } from '@baza/shared';
-import { createContent, decideApproval, publishContent, disconnectSocialConnection } from './actions';
+import { PLATFORMS } from '@baza/shared';
+import { createBrand, createContent, decideApproval, publishContent, disconnectSocialConnection } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,6 +10,7 @@ const CONNECTION_LABEL: Record<ConnectablePlatform, string> = {
   YOUTUBE: 'YouTube',
   INSTAGRAM: 'Instagram',
   FACEBOOK: 'Facebook',
+  TIKTOK: 'TikTok',
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -54,6 +56,39 @@ export default async function DashboardPage({
         </div>
       )}
 
+      <details className="card">
+        <summary>Add a brand ({brands.length} so far)</summary>
+        <form action={createBrand} className="form-row" style={{ marginTop: '0.9rem' }}>
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <label htmlFor="brand-name">Name</label>
+            <input type="text" name="name" id="brand-name" placeholder="e.g. Cosmic Crafts Co" required />
+          </div>
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <label htmlFor="brand-niche">Niche</label>
+            <input type="text" name="niche" id="brand-niche" placeholder="e.g. DIY home decor" required />
+          </div>
+          <div>
+            <label htmlFor="brand-audience">Audience</label>
+            <select name="audience" id="brand-audience" defaultValue="GENERAL">
+              <option value="GENERAL">General audience</option>
+              <option value="MADE_FOR_KIDS">Made for kids</option>
+            </select>
+          </div>
+          <div>
+            <label>Platforms</label>
+            <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', paddingBlock: '0.3rem' }}>
+              {PLATFORMS.map((platform) => (
+                <label key={platform} style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', textTransform: 'none', fontWeight: 400 }}>
+                  <input type="checkbox" name={`platform-${platform}`} defaultChecked={platform === 'YOUTUBE'} />
+                  {platform}
+                </label>
+              ))}
+            </div>
+          </div>
+          <button type="submit">Add brand</button>
+        </form>
+      </details>
+
       <section className="card">
         <h2>New content</h2>
         <form action={createContent} className="form-row">
@@ -75,10 +110,20 @@ export default async function DashboardPage({
         </form>
       </section>
 
+      {brands.length > 3 && (
+        <nav className="brand-jump" aria-label="Jump to brand">
+          {brands.map((brand) => (
+            <a key={brand.id} href={`#brand-${brand.slug}`}>
+              {brand.name}
+            </a>
+          ))}
+        </nav>
+      )}
+
       {brands.map((brand) => {
         const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
         return (
-          <section className="brand-section" key={brand.id}>
+          <section className="brand-section" key={brand.id} id={`brand-${brand.slug}`}>
             <h2>
               {brand.name}
               <span className="pill" style={{ color: 'var(--muted)', background: 'var(--surface-2)' }}>
