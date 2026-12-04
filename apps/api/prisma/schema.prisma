@@ -124,6 +124,12 @@ model ContentItem {
   scriptText   String?
   assetPath    String?
   publishedUrl String?
+  // Set at approval time (ApprovalService.decide) when the approver picks a
+  // future publish time instead of publishing right away. Null means "no
+  // schedule" — the existing manual Publish button behavior, unchanged.
+  // The publish-scheduled cron (apps/web/app/api/cron/publish-scheduled)
+  // publishes any APPROVED item whose scheduledFor has passed.
+  scheduledFor DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

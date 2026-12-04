@@ -309,6 +309,15 @@ export async function decideApproval(formData: FormData) {
   const decision = formData.get('reject') === 'true' ? 'REJECTED' : 'APPROVED';
   const decidedBy = String(formData.get('decidedBy') ?? 'operator').trim() || 'operator';
   const note = String(formData.get('note') ?? '').trim() || undefined;
+  // From a <input type="datetime-local"> — "YYYY-MM-DDTHH:mm", no timezone.
+  // Treated as UTC (the field is labeled as such in the UI) so it's a
+  // deterministic, documented interpretation rather than silently depending
+  // on whatever timezone the server happens to run in.
+  const scheduledForRaw = String(formData.get('scheduledFor') ?? '').trim();
+  const scheduledFor = scheduledForRaw ? new Date(`${scheduledForRaw}:00Z`) : undefined;
+  if (scheduledFor && Number.isNaN(scheduledFor.getTime())) {
+    redirect(`/?error=${encodeURIComponent('Invalid scheduled publish time')}`);
+  }
   if (!id) redirect(`/?error=${encodeURIComponent('Missing content item id')}`);
 
   const contentItem = await prisma.contentItem.findUnique({ where: { id } });
@@ -318,7 +327,7 @@ export async function decideApproval(formData: FormData) {
   const { approval } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {
-    await approval.decide(id, decision, decidedBy, note);
+    await approval.decide(id, decision, decidedBy, note, scheduledFor);
   } catch (err) {
     redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
   }

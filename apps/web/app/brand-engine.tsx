@@ -1,5 +1,5 @@
 import type { ConnectablePlatform, SocialConnectionView } from '@baza/api';
-import { SKILL_PACKS } from '@baza/api';
+import { SKILL_PACKS, suggestPublishTime, toDatetimeLocalUtc } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
 import type { Brand, ContentItem, Moodboard } from '@prisma/client';
@@ -443,6 +443,19 @@ function ContentItemCard({ item }: { item: ContentItem }) {
                 required={item.madeForKids}
               />
             </div>
+            <div>
+              <label htmlFor={`schedule-${item.id}`}>Schedule publish for (UTC)</label>
+              <input
+                type="datetime-local"
+                id={`schedule-${item.id}`}
+                name="scheduledFor"
+                defaultValue={toDatetimeLocalUtc(suggestPublishTime(item.platform as Platform))}
+              />
+              <div className="section-hint" style={{ marginTop: '0.2rem' }}>
+                Prefilled with a general best-time-to-post default for {item.platform} — not your channel&apos;s own
+                analytics. Edit freely (e.g. next Monday 10:00), or clear it to publish manually instead.
+              </div>
+            </div>
             <button type="submit">Approve</button>
           </form>
           <form action={decideApproval}>
@@ -457,10 +470,15 @@ function ContentItemCard({ item }: { item: ContentItem }) {
       )}
 
       {item.status === 'APPROVED' && (
-        <div className="actions">
+        <div className="actions" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '0.4rem' }}>
+          {item.scheduledFor && (
+            <div className="item-detail">
+              ⏱ Scheduled to auto-publish at {item.scheduledFor.toISOString().replace('T', ' ').slice(0, 16)} UTC
+            </div>
+          )}
           <form action={publishContent}>
             <input type="hidden" name="id" value={item.id} />
-            <button type="submit">Publish</button>
+            <button type="submit">{item.scheduledFor ? 'Publish now instead' : 'Publish'}</button>
           </form>
         </div>
       )}

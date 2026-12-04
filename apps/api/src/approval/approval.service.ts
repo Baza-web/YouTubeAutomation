@@ -10,7 +10,21 @@ import type { BrandScopedContentRepository } from '../common/tenancy/brand-scope
 export class ApprovalService {
   constructor(private readonly contentRepo: BrandScopedContentRepository) {}
 
-  async decide(contentItemId: string, decision: 'APPROVED' | 'REJECTED', decidedBy: string, note?: string) {
+  /**
+   * `scheduledFor`, when given on an APPROVED decision, defers publishing
+   * to that future time instead of leaving it for a manual Publish click —
+   * the publish-scheduled cron (apps/web/app/api/cron/publish-scheduled)
+   * picks it up once it's due. A past/omitted time behaves exactly as
+   * before: APPROVED and published only when someone (or that same cron,
+   * for nothing — it only acts on non-null scheduledFor) triggers it.
+   */
+  async decide(
+    contentItemId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    decidedBy: string,
+    note?: string,
+    scheduledFor?: Date,
+  ) {
     const item = await this.contentRepo.findById(contentItemId); // enforces brand scoping
     if (item.status !== 'PENDING_APPROVAL') {
       throw new Error(`Content item ${contentItemId} is "${item.status}", not awaiting approval`);
@@ -28,6 +42,8 @@ export class ApprovalService {
       data: { contentItemId, decision, decidedBy, note },
     });
 
-    return this.contentRepo.setStatus(contentItemId, decision);
+    return this.contentRepo.setStatus(contentItemId, decision, {
+      scheduledFor: decision === 'APPROVED' ? scheduledFor ?? null : null,
+    });
   }
 }
