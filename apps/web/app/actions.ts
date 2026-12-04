@@ -263,6 +263,32 @@ export async function disconnectSocialConnection(formData: FormData) {
   revalidatePath('/');
 }
 
+/**
+ * Renders a script-ready item's video and queues it for approval — its own
+ * request, so its own time budget (brainstorm() stops at SCRIPT_READY on
+ * purpose; see pipeline.service.ts). No human input needed, just kept as
+ * its own step so one slow real TTS+ffmpeg render can't jeopardize the
+ * idea/script calls that produced it.
+ */
+export async function renderContent(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  if (!id) redirect(`/?error=${encodeURIComponent('Missing content item id')}`);
+
+  const contentItem = await prisma.contentItem.findUnique({ where: { id } });
+  if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
+
+  const brand = await brandService.getById(contentItem!.brandId);
+  const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
+
+  try {
+    await pipeline.renderAndSubmit(id);
+  } catch (err) {
+    redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  revalidatePath('/');
+}
+
 /** Mirrors agent:approve — the one mandatory human gate. */
 export async function decideApproval(formData: FormData) {
   const id = String(formData.get('id') ?? '');

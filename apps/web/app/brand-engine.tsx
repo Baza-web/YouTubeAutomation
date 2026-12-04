@@ -14,6 +14,7 @@ import {
   brainstormIdeas,
   applySkillPack,
   editContent,
+  renderContent,
 } from './actions';
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 
@@ -37,8 +38,11 @@ export function BrandEngine({
   const pillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
   const competitors = moodboard ? (JSON.parse(moodboard.competitorLinks) as string[]) : [];
   const images = moodboard ? (JSON.parse(moodboard.referenceImageUrls) as string[]) : [];
+  const awaitingRender = brand.contentItems.filter((item) => item.status === 'SCRIPT_READY' || item.status === 'IDEA');
   const pending = brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL');
-  const rest = brand.contentItems.filter((item) => item.status !== 'PENDING_APPROVAL');
+  const rest = brand.contentItems.filter(
+    (item) => item.status !== 'PENDING_APPROVAL' && item.status !== 'SCRIPT_READY' && item.status !== 'IDEA',
+  );
 
   return (
     <>
@@ -141,6 +145,19 @@ export function BrandEngine({
           <button type="submit">Create</button>
         </form>
       </section>
+
+      {awaitingRender.length > 0 && (
+        <>
+          <h3 className="section-title">Scripts ready to render ({awaitingRender.length})</h3>
+          <p className="section-hint">
+            Idea and script are written — rendering (real voice, captions, music) is its own quick step so it
+            never blocks the next brainstorm.
+          </p>
+          {awaitingRender.map((item) => (
+            <ContentItemCard key={item.id} item={item} />
+          ))}
+        </>
+      )}
 
       <h3 className="section-title">Pending your approval ({pending.length})</h3>
       {pending.length === 0 && <div className="item-detail">Nothing waiting on you right now.</div>}
@@ -345,6 +362,19 @@ function ContentItemCard({ item }: { item: ContentItem }) {
           <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: 'var(--muted)' }}>Script</summary>
           <div className="script-preview">{item.scriptText}</div>
         </details>
+      )}
+
+      {item.status === 'SCRIPT_READY' && (
+        <div className="actions">
+          <form action={renderContent}>
+            <input type="hidden" name="id" value={item.id} />
+            <button type="submit">🎬 Render video</button>
+          </form>
+        </div>
+      )}
+
+      {item.status === 'IDEA' && (
+        <div className="item-detail">Script generation didn&apos;t finish — try brainstorming again.</div>
       )}
 
       {item.status === 'PENDING_APPROVAL' && (

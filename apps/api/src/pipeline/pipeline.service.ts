@@ -27,10 +27,13 @@ export class ContentPipelineService {
 
   /**
    * Moodboard-driven automation: brainstorm N ideas, then push each one
-   * straight through script -> render -> pending-approval, same as a human
-   * would by calling intake/generateScript/render/submitForApproval one at
-   * a time. The only thing left for a human is the Approve/Reject decision
-   * — "less human, more AI, only approvals" is the point of this method.
+   * through script-writing only (stops at SCRIPT_READY). Rendering (real
+   * TTS + ffmpeg) is deliberately a separate step — see renderAndSubmit —
+   * because idea+script calls to a real LLM plus a real render in one
+   * request risked exceeding the serverless function's time budget,
+   * leaving items stuck with no visible error. "Less human, more AI, only
+   * approvals" still holds: rendering itself needs no human input, it's
+   * just kicked off as its own fast, independently-timed step.
    */
   async brainstorm(moodboard: MoodboardContext, count: number) {
     const ideas = await this.ideaGenerator.brainstorm(moodboard, count);
@@ -43,11 +46,15 @@ export class ContentPipelineService {
         madeForKids: this.brandAudience === 'MADE_FOR_KIDS',
       });
       item = await this.generateScript(item.id);
-      item = await this.render(item.id);
-      item = await this.submitForApproval(item.id);
       created.push(item);
     }
     return created;
+  }
+
+  /** The render half of what brainstorm() used to do inline — its own request, so its own time budget. */
+  async renderAndSubmit(contentItemId: string) {
+    await this.render(contentItemId);
+    return this.submitForApproval(contentItemId);
   }
 
   async intake(topic: string, platform: Platform) {

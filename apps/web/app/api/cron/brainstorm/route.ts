@@ -58,7 +58,23 @@ export async function GET(request: NextRequest) {
           renderStyle: full.renderStyle,
         });
         const created = await pipeline.brainstorm(context, IDEAS_PER_BRAND_PER_RUN);
-        return { brand: brand.slug, created: created.length };
+
+        // Rendering is its own step (see pipeline.service.ts) so brainstorm
+        // itself stays fast and reliable. Catch up on the backlog here too,
+        // one item at a time so a slow real render never risks this whole
+        // cron tick's time budget — the next tick picks up wherever this
+        // one left off.
+        const oldestScriptReady = await prisma.contentItem.findFirst({
+          where: { brandId: brand.id, status: 'SCRIPT_READY' },
+          orderBy: { createdAt: 'asc' },
+        });
+        let rendered = 0;
+        if (oldestScriptReady) {
+          await pipeline.renderAndSubmit(oldestScriptReady.id);
+          rendered = 1;
+        }
+
+        return { brand: brand.slug, created: created.length, rendered };
       } catch (err) {
         return { brand: brand.slug, error: err instanceof Error ? err.message : String(err) };
       }
