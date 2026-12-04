@@ -125,7 +125,7 @@ export async function buildAgentPipelineForBrand(brand: {
   // script's own beat sheet via ffmpeg (no headless browser, no per-video
   // API cost) — see ffmpeg-video-renderer.ts. Falls back to the mock if a
   // render ever throws, so one bad script doesn't break a whole batch.
-  const videoRenderer = new FallbackVideoRenderer(new FfmpegVideoRenderer(), new MockVideoRenderer());
+  const videoRenderer = new FfmpegVideoRenderer(); void FallbackVideoRenderer; void MockVideoRenderer;
 
   // This brand's own connected YouTube account (see SocialConnectionService),
   // not a single global COMPOSIO_USER_ID — each brand publishes through the
