@@ -323,8 +323,34 @@ account, never another brand's, with no shared env var to misconfigure.
 client JS) appears once there are more than 3 brands, and each
 brand section got a stable `#brand-<slug>` anchor.
 
+**Edit/delete a brand:** a collapsed "Edit / delete this brand"
+section per brand. Edit (`updateBrand` action → `BrandService.update`)
+covers name/niche/audience/render style/platforms — slug is
+deliberately immutable, since it's the Composio user id every existing
+connection is already keyed under; renaming it would orphan those
+connections rather than move them. Delete (`deleteBrand` action →
+`BrandService.delete`) best-effort revokes the brand's upstream
+Composio connections first, then cascades the local rows
+(`ApprovalDecision` → `PublishLog` → `ContentItem` →
+`SocialConnection` → `Brand`) in one transaction. Guarded by typing
+the brand's own slug back into a confirm field — irreversible, so no
+one-click delete.
+
+**Diagnosed (not yet fixed): wrong Composio key type on Vercel.** The
+live dashboard's Connect button returned `401 Invalid API key:
+ck_**kyHY`. Root cause: `ck_` is a Composio *consumer* key (personal
+"For You" session key, sent as `x-consumer-api-key`) — the SDK this
+app uses needs a *project* API key instead (`ak_` prefix, from inside
+a Composio Project's own Settings → API Keys, sent as `x-api-key`).
+Whoever set `COMPOSIO_API_KEY` on Vercel grabbed the wrong one. Fix is
+on the user: replace the Vercel env var value with the `ak_...` key
+from the project, then redeploy.
+
 ### What's still genuinely open
 
+- The `COMPOSIO_API_KEY` on Vercel needs replacing with a real `ak_`
+  project key (see diagnosis above) before any Connect button will
+  actually work.
 - Real per-brand publishing still only covers YouTube
   (`ComposioYouTubePublisher`) — Instagram/Facebook/TikTok publish
   real-adapters don't exist yet, only the Connect/Disconnect OAuth

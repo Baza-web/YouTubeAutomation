@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { Platform, Audience } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
-import { prisma, brandService, buildAgentPipelineForBrand, socialConnectionService } from '@baza/api';
+import { prisma, brandService, buildAgentPipelineForBrand, socialConnectionService, CONNECTABLE_PLATFORMS } from '@baza/api';
 import type { ConnectablePlatform } from '@baza/api';
 
 function brandArgs(brand: { id: string; slug: string; niche: string; audience: string; renderStyle: string | null }) {
@@ -41,6 +41,48 @@ export async function createBrand(formData: FormData) {
   if (existing) redirect(`/?error=${encodeURIComponent(`A brand named "${name}" (slug "${slug}") already exists`)}`);
 
   await brandService.register({ slug, name, niche, audience, enabledPlatforms });
+  revalidatePath('/');
+}
+
+/** Edits a brand's details. Slug is immutable — see UpdateBrandInput's doc comment for why. */
+export async function updateBrand(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const name = String(formData.get('name') ?? '').trim();
+  const niche = String(formData.get('niche') ?? '').trim();
+  const audience = String(formData.get('audience') ?? 'GENERAL') as Audience;
+  const renderStyle = String(formData.get('renderStyle') ?? '').trim() || undefined;
+  const enabledPlatforms = PLATFORMS.filter((p) => formData.get(`platform-${p}`) === 'on');
+  if (!brandId || !name || !niche) redirect(`/?error=${encodeURIComponent('Brand name and niche are required')}`);
+  if (enabledPlatforms.length === 0) redirect(`/?error=${encodeURIComponent('Pick at least one platform')}`);
+
+  await brandService.update(brandId, { name, niche, audience, renderStyle, enabledPlatforms });
+  revalidatePath('/');
+}
+
+/**
+ * Deletes a brand: best-effort revokes its upstream Composio connections,
+ * then removes the brand and everything scoped to it (content items,
+ * approval/publish history, social connections). Irreversible, so the form
+ * requires typing the brand's slug back to confirm before this runs.
+ */
+export async function deleteBrand(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const confirmSlug = String(formData.get('confirmSlug') ?? '').trim();
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
+
+  const brand = await prisma.brand.findUnique({ where: { id: brandId } });
+  if (!brand) redirect(`/?error=${encodeURIComponent('Brand not found')}`);
+  if (confirmSlug !== brand!.slug) {
+    redirect(`/?error=${encodeURIComponent(`Type "${brand!.slug}" exactly to confirm deleting "${brand!.name}"`)}`);
+  }
+
+  if (socialConnectionService.isConfigured) {
+    for (const platform of CONNECTABLE_PLATFORMS) {
+      await socialConnectionService.disconnect(brandId, platform).catch(() => undefined);
+    }
+  }
+
+  await brandService.delete(brandId);
   revalidatePath('/');
 }
 

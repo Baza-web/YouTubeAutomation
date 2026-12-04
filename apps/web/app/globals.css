@@ -197,6 +197,16 @@ button.danger {
   scroll-margin-top: 1rem;
 }
 
+.brand-manage {
+  margin-bottom: 0.9rem;
+}
+
+.brand-manage summary {
+  font-size: 0.8rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
 .brand-section h2 {
   font-size: 1.05rem;
   display: flex;

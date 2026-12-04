@@ -12,6 +12,20 @@ export interface RegisterBrandInput {
 }
 
 /**
+ * Slug is deliberately not editable here: it's the Composio "user id" every
+ * existing connected account for this brand is already keyed under
+ * (SocialConnectionService), so renaming it would silently orphan those
+ * connections rather than actually move them.
+ */
+export interface UpdateBrandInput {
+  name: string;
+  niche: string;
+  audience: Audience;
+  renderStyle?: string;
+  enabledPlatforms: Platform[];
+}
+
+/**
  * Brand registry — the tenant table. Not brand-scoped itself (nothing to
  * scope: a caller either administers brands or doesn't), unlike every
  * other module which is scoped to one brand's data.
@@ -49,5 +63,39 @@ export class BrandService {
     const brand = await prisma.brand.findUnique({ where: { id } });
     if (!brand) throw new Error(`No brand registered with id "${id}"`);
     return brand;
+  }
+
+  async update(id: string, input: UpdateBrandInput) {
+    return prisma.brand.update({
+      where: { id },
+      data: {
+        name: input.name,
+        niche: input.niche,
+        audience: input.audience,
+        renderStyle: input.renderStyle,
+        enabledPlatforms: JSON.stringify(input.enabledPlatforms),
+      },
+    });
+  }
+
+  /**
+   * Removes a brand and everything scoped to it: content items (and their
+   * approval/publish history) and social connection rows. Callers should
+   * disconnect the brand's upstream Composio connections first (see
+   * SocialConnectionService.disconnect) — this only clears the local rows,
+   * it doesn't revoke anything with the provider itself.
+   */
+  async delete(id: string) {
+    const contentItemIds = (
+      await prisma.contentItem.findMany({ where: { brandId: id }, select: { id: true } })
+    ).map((item) => item.id);
+
+    await prisma.$transaction([
+      prisma.approvalDecision.deleteMany({ where: { contentItemId: { in: contentItemIds } } }),
+      prisma.publishLog.deleteMany({ where: { contentItemId: { in: contentItemIds } } }),
+      prisma.contentItem.deleteMany({ where: { brandId: id } }),
+      prisma.socialConnection.deleteMany({ where: { brandId: id } }),
+      prisma.brand.delete({ where: { id } }),
+    ]);
   }
 }

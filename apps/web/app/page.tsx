@@ -2,7 +2,15 @@ import { prisma, socialConnectionService } from '@baza/api';
 import type { ConnectablePlatform } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
-import { createBrand, createContent, decideApproval, publishContent, disconnectSocialConnection } from './actions';
+import {
+  createBrand,
+  updateBrand,
+  deleteBrand,
+  createContent,
+  decideApproval,
+  publishContent,
+  disconnectSocialConnection,
+} from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -134,6 +142,71 @@ export default async function DashboardPage({
               {brand.niche} · {enabledPlatforms.join(', ')}
               {brand.renderStyle ? ` · render style: ${brand.renderStyle}` : ''}
             </div>
+
+            <details className="brand-manage">
+              <summary>Edit / delete this brand</summary>
+
+              <form action={updateBrand} className="form-row" style={{ marginTop: '0.8rem' }}>
+                <input type="hidden" name="brandId" value={brand.id} />
+                <div style={{ flex: 1, minWidth: 180 }}>
+                  <label htmlFor={`edit-name-${brand.id}`}>Name</label>
+                  <input type="text" name="name" id={`edit-name-${brand.id}`} defaultValue={brand.name} required />
+                </div>
+                <div style={{ flex: 1, minWidth: 180 }}>
+                  <label htmlFor={`edit-niche-${brand.id}`}>Niche</label>
+                  <input type="text" name="niche" id={`edit-niche-${brand.id}`} defaultValue={brand.niche} required />
+                </div>
+                <div>
+                  <label htmlFor={`edit-audience-${brand.id}`}>Audience</label>
+                  <select name="audience" id={`edit-audience-${brand.id}`} defaultValue={brand.audience}>
+                    <option value="GENERAL">General audience</option>
+                    <option value="MADE_FOR_KIDS">Made for kids</option>
+                  </select>
+                </div>
+                <div style={{ flex: 1, minWidth: 160 }}>
+                  <label htmlFor={`edit-render-${brand.id}`}>Render style</label>
+                  <input
+                    type="text"
+                    name="renderStyle"
+                    id={`edit-render-${brand.id}`}
+                    defaultValue={brand.renderStyle ?? ''}
+                    placeholder="e.g. paper-popup"
+                  />
+                </div>
+                <div>
+                  <label>Platforms</label>
+                  <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', paddingBlock: '0.3rem' }}>
+                    {PLATFORMS.map((platform) => (
+                      <label
+                        key={platform}
+                        style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', textTransform: 'none', fontWeight: 400 }}
+                      >
+                        <input
+                          type="checkbox"
+                          name={`platform-${platform}`}
+                          defaultChecked={enabledPlatforms.includes(platform)}
+                        />
+                        {platform}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <button type="submit">Save changes</button>
+              </form>
+
+              <form action={deleteBrand} className="form-row" style={{ marginTop: '0.6rem' }}>
+                <input type="hidden" name="brandId" value={brand.id} />
+                <div style={{ flex: 1, minWidth: 220 }}>
+                  <label htmlFor={`delete-confirm-${brand.id}`}>
+                    Type &quot;{brand.slug}&quot; to permanently delete this brand and all its content
+                  </label>
+                  <input type="text" name="confirmSlug" id={`delete-confirm-${brand.id}`} placeholder={brand.slug} />
+                </div>
+                <button type="submit" className="danger">
+                  Delete brand
+                </button>
+              </form>
+            </details>
 
             <div className="connections">
               {(connectionsByBrand.get(brand.id) ?? []).map((conn) => (
