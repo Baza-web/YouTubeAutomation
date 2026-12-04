@@ -16,6 +16,18 @@ const TOOLKIT_SLUG: Record<ConnectablePlatform, string> = {
   GOOGLE_DRIVE: 'googledrive',
 };
 
+// Composio defaults a freshly-created (or never-explicitly-granted) managed
+// auth config's toolAccessConfig.toolsAvailableForExecution to an empty
+// array, which silently blocks every execute() call against accounts under
+// it even though the connected account itself shows ACTIVE. Only toolkits
+// this app actually calls tools against (drive-source.ts,
+// composio-youtube-publisher.ts) need an entry here — Instagram/Facebook/
+// TikTok aren't wired to any publisher yet.
+const EXECUTABLE_TOOLS: Partial<Record<ConnectablePlatform, string[]>> = {
+  YOUTUBE: ['YOUTUBE_MULTIPART_UPLOAD_VIDEO'],
+  GOOGLE_DRIVE: ['GOOGLEDRIVE_FIND_FILE', 'GOOGLEDRIVE_DOWNLOAD_FILE'],
+};
+
 export type SocialConnectionStatus = 'NOT_CONNECTED' | 'PENDING' | 'CONNECTED' | 'FAILED';
 
 export interface SocialConnectionView {
@@ -81,12 +93,23 @@ export class SocialConnectionService {
     return { composioConnectedAccountId: row.composioConnectedAccountId };
   }
 
-  private async resolveAuthConfigId(toolkit: string): Promise<string> {
+  private async resolveAuthConfigId(platform: ConnectablePlatform, toolkit: string): Promise<string> {
     const composio = this.requireComposio();
     const existing = await composio.authConfigs.list({ toolkit });
-    if (existing.items.length > 0) return existing.items[0].id;
-    const created = await composio.authConfigs.create(toolkit);
-    return created.id;
+    const id = existing.items.length > 0 ? existing.items[0].id : (await composio.authConfigs.create(toolkit)).id;
+
+    // Explicitly grant execution for this toolkit's tools every time — not
+    // just on create — since an existing auth config (e.g. recreated after
+    // an API key rotation) can carry the same empty-by-default restriction.
+    const executableTools = EXECUTABLE_TOOLS[platform];
+    if (executableTools) {
+      await composio.authConfigs.update(id, {
+        type: 'default',
+        toolAccessConfig: { toolsAvailableForExecution: executableTools },
+      });
+    }
+
+    return id;
   }
 
   /** Starts (or restarts) an OAuth connection; returns the URL to send the browser to. */
@@ -97,7 +120,7 @@ export class SocialConnectionService {
   ): Promise<string> {
     const composio = this.requireComposio();
     const toolkit = TOOLKIT_SLUG[platform];
-    const authConfigId = await this.resolveAuthConfigId(toolkit);
+    const authConfigId = await this.resolveAuthConfigId(platform, toolkit);
     const request = await composio.connectedAccounts.link(brand.slug, authConfigId, {
       callbackUrl,
       allowMultiple: true,

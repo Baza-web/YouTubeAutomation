@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { debugDriveAccess, debugAllConnections } from '@baza/api';
+import { debugDriveAccess, debugAllConnections, fixGoogleDriveAuthConfig } from '@baza/api';
 
 // TEMPORARY diagnostic route — not part of the product. Guarded by
 // DEBUG_API_SECRET (separate from CRON_SECRET on purpose). Delete this file
-// and debugDriveAccess()/debugAllConnections() once diagnosed.
+// and debugDriveAccess()/debugAllConnections()/fixGoogleDriveAuthConfig()
+// once diagnosed and repaired.
 export async function GET(request: NextRequest) {
   const debugSecret = process.env.DEBUG_API_SECRET;
   if (!debugSecret) {
@@ -16,6 +17,10 @@ export async function GET(request: NextRequest) {
   const slug = request.nextUrl.searchParams.get('slug');
   if (slug === 'ALL_CONNECTIONS') {
     const result = await debugAllConnections();
+    return NextResponse.json(result);
+  }
+  if (slug === 'FIX_GOOGLEDRIVE_AUTHCONFIG') {
+    const result = await fixGoogleDriveAuthConfig();
     return NextResponse.json(result);
   }
   if (!slug) {

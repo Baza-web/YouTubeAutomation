@@ -111,6 +111,39 @@ export async function listDriveFolders(brandSlug: string): Promise<{ id: string;
 }
 
 /**
+ * TEMPORARY one-off repair — not part of the product. Composio defaults a
+ * freshly-created managed auth config's
+ * toolAccessConfig.toolsAvailableForExecution to an empty array, which
+ * silently blocks every tool call against accounts under it (this is the
+ * confirmed cause of the "No active connection found for toolkit(s)
+ * 'googledrive'" error even though the connected account itself is
+ * ACTIVE). Explicitly grants execution for the two Drive tools this app
+ * actually calls. Delete alongside the other debug helpers once run.
+ */
+export async function fixGoogleDriveAuthConfig(): Promise<Record<string, unknown>> {
+  const apiKey = process.env.COMPOSIO_API_KEY;
+  if (!apiKey) return { error: 'COMPOSIO_API_KEY not set' };
+  try {
+    const composio = new Composio({ apiKey });
+    const authConfigs = await composio.authConfigs.list({ toolkit: 'googledrive' });
+    if (authConfigs.items.length === 0) return { error: 'no googledrive auth config found' };
+    const results = [];
+    for (const config of authConfigs.items) {
+      const updated = await composio.authConfigs.update(config.id, {
+        type: 'default',
+        toolAccessConfig: {
+          toolsAvailableForExecution: ['GOOGLEDRIVE_FIND_FILE', 'GOOGLEDRIVE_DOWNLOAD_FILE'],
+        },
+      });
+      results.push({ id: config.id, updated });
+    }
+    return { results };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
  * TEMPORARY diagnostic helper — not part of the product. Checks every
  * stored SocialConnection row (any brand, any platform) against the
  * *current* COMPOSIO_API_KEY, to see which ones still resolve after a key
