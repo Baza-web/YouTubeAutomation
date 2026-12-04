@@ -1,7 +1,11 @@
 import { Composio } from '@composio/core';
 import { prisma } from '../prisma/client.js';
 
-export const CONNECTABLE_PLATFORMS = ['YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'TIKTOK'] as const;
+// GOOGLE_DRIVE isn't a publish target like the other three — it's a content
+// *source* (see drive-source.ts) — but it goes through the exact same
+// Composio OAuth connect/disconnect flow, so it reuses this list and the
+// generic /api/connections/* routes rather than duplicating them.
+export const CONNECTABLE_PLATFORMS = ['YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'GOOGLE_DRIVE'] as const;
 export type ConnectablePlatform = (typeof CONNECTABLE_PLATFORMS)[number];
 
 const TOOLKIT_SLUG: Record<ConnectablePlatform, string> = {
@@ -9,6 +13,7 @@ const TOOLKIT_SLUG: Record<ConnectablePlatform, string> = {
   INSTAGRAM: 'instagram',
   FACEBOOK: 'facebook',
   TIKTOK: 'tiktok',
+  GOOGLE_DRIVE: 'googledrive',
 };
 
 export type SocialConnectionStatus = 'NOT_CONNECTED' | 'PENDING' | 'CONNECTED' | 'FAILED';

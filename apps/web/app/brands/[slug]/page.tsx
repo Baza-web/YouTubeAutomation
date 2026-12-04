@@ -3,11 +3,13 @@ import { prisma, socialConnectionService, moodboardService } from '@baza/api';
 import { BrandEngine } from '../../brand-engine';
 
 export const dynamic = 'force-dynamic';
-// The "Brainstorm ideas now" server action (brainstormIdeas) runs on this
-// same function and does a full script-write + ffmpeg render per idea —
-// well past the platform's default serverless timeout. 60s is the max
-// allowed on every Vercel plan including Hobby.
-export const maxDuration = 60;
+// The "Brainstorm ideas now" and "Render" server actions run a full
+// script-write + (optional Drive-clip download) + ffmpeg render — well
+// past the platform's default serverless timeout. 60s was the max allowed
+// on Vercel Hobby; now that this project is on Vercel Pro (up to 300s),
+// raised to give the new Drive-clip download step (drive-source.ts) real
+// headroom alongside everything else already in that one render step.
+export const maxDuration = 180;
 
 export default async function BrandEnginePage({
   params,

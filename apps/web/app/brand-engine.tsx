@@ -81,6 +81,20 @@ export function BrandEngine({
               AI-generated background art (Gemini, ~$0.03/video — off uses free stock footage)
             </label>
           </div>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label htmlFor="edit-drive-folder">Drive folder ID (optional)</label>
+            <input
+              type="text"
+              name="driveFolderId"
+              id="edit-drive-folder"
+              defaultValue={brand.driveFolderId ?? ''}
+              placeholder="e.g. 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms"
+            />
+            <div className="section-hint" style={{ marginTop: '0.2rem' }}>
+              The ID from the folder&apos;s Drive URL (after <code>/folders/</code>) — takes priority over AI/stock
+              backgrounds once Google Drive is connected below.
+            </div>
+          </div>
           <div>
             <label>Platforms</label>
             <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', paddingBlock: '0.3rem' }}>

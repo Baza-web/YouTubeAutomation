@@ -753,3 +753,49 @@ path as a fallback for plain `tsx`/CLI use where it's actually
 correct. Verified live afterward: captions, animated background, real
 speech, and music bed all render correctly together in one real,
 downloaded-and-inspected production mp4.
+
+## Phase 3f — Opt-in AI backgrounds + brand-supplied video from Google Drive
+
+Two more per-brand, opt-in background sources, both slotted into the
+same priority chain in `ffmpeg-video-renderer.ts` ahead of the
+Phase 3e gradient fallback, and both best-effort (any failure returns
+null and falls through — a flaky call never fails a render):
+
+**AI-generated background art (`gemini-image-background.ts`):**
+`Brand.useAiBackground`, off by default since it costs real money
+(~$0.03/image) unlike the free Pixabay path it replaces when enabled.
+Uses Composio's `gemini` toolkit (`GEMINI_GENERATE_IMAGE`) — no new API
+key, billed to the project's existing Composio wallet.
+
+**Brand-supplied video from Google Drive (`drive-source.ts`):** the
+brand connects a Google Drive account (GOOGLE_DRIVE joins
+YouTube/Instagram/Facebook/TikTok as a fifth `ConnectablePlatform` —
+same generic Composio OAuth connect/disconnect flow, reused as-is
+rather than duplicated) and sets `Brand.driveFolderId` to one Drive
+folder. An hourly cron (`/api/cron/drive-sync`) lists that folder's
+video files and queues new ones (`DriveSourceClip`, FIFO); the render
+step claims the oldest queued clip and downloads it, and — when
+present — it outranks even the AI image, since it's the brand's own
+footage, not generated. This is the mapping the user chose for "auto-
+post different concepts to different YouTube accounts from a Drive
+folder": **one Drive subfolder per brand/channel**, not a shared folder
+round-robined across brands — each brand already brainstorms its own
+AI-written concept/script/narration/captions independently (nothing
+new there), this just lets a brand supply the visual instead of
+Pixabay/Gemini generating one.
+
+Also fixed in passing: the brainstorm cron (`/api/cron/brainstorm`)
+was constructing its pipeline without passing `useAiBackground` (or
+now `driveFolderId`) at all — cron-triggered renders were silently
+ignoring both opt-ins regardless of what the brand had configured,
+always falling back to Pixabay/gradient. Only the dashboard's manual
+"Render" button was passing it correctly.
+
+**Render time budget raised:** the user upgraded Vercel to Pro this
+phase (confirmed via `VERCEL_GET_TEAM` before relying on it), which
+raises the function timeout ceiling from Hobby's 60s to up to 300s.
+The render route's `maxDuration` and the ffmpeg subprocess's own
+timeout were both raised (60s→180s route, 55s→150s ffmpeg) to give the
+new Drive-clip download step real headroom alongside TTS synthesis and
+encoding, rather than tightening an already-tight Hobby-era budget
+further.

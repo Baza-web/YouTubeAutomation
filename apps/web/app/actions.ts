@@ -22,6 +22,7 @@ function brandArgs(brand: {
   audience: string;
   renderStyle: string | null;
   useAiBackground: boolean;
+  driveFolderId: string | null;
 }) {
   return {
     id: brand.id,
@@ -30,6 +31,7 @@ function brandArgs(brand: {
     audience: brand.audience as Audience,
     renderStyle: brand.renderStyle,
     useAiBackground: brand.useAiBackground,
+    driveFolderId: brand.driveFolderId,
   };
 }
 
@@ -68,11 +70,12 @@ export async function updateBrand(formData: FormData) {
   const audience = String(formData.get('audience') ?? 'GENERAL') as Audience;
   const renderStyle = String(formData.get('renderStyle') ?? '').trim() || undefined;
   const useAiBackground = formData.get('useAiBackground') === 'on';
+  const driveFolderId = String(formData.get('driveFolderId') ?? '').trim() || undefined;
   const enabledPlatforms = PLATFORMS.filter((p) => formData.get(`platform-${p}`) === 'on');
   if (!brandId || !name || !niche) redirect(`/?error=${encodeURIComponent('Brand name and niche are required')}`);
   if (enabledPlatforms.length === 0) redirect(`/?error=${encodeURIComponent('Pick at least one platform')}`);
 
-  await brandService.update(brandId, { name, niche, audience, renderStyle, useAiBackground, enabledPlatforms });
+  await brandService.update(brandId, { name, niche, audience, renderStyle, useAiBackground, driveFolderId, enabledPlatforms });
   revalidatePath('/');
 }
 
@@ -156,6 +159,7 @@ export async function applySkillPack(formData: FormData) {
     audience: brand.audience as Audience,
     renderStyle: pack!.renderStyle,
     useAiBackground: brand.useAiBackground,
+    driveFolderId: brand.driveFolderId,
     enabledPlatforms: JSON.parse(brand.enabledPlatforms) as Platform[],
   });
 

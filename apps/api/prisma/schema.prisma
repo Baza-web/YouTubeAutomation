@@ -30,12 +30,19 @@ model Brand {
   // by default — it costs real money per render, unlike the free Pixabay
   // path — see gemini-image-background.ts.
   useAiBackground Boolean  @default(false)
+  // Opt-in per brand: the Google Drive folder (its file ID, not a full URL)
+  // this brand pulls ready-made video clips from instead of generating a
+  // background — see drive-source.ts. Null until the brand sets one; the
+  // brand must also connect GOOGLE_DRIVE (SocialConnection) for it to do
+  // anything.
+  driveFolderId   String?
   enabledPlatforms String  // JSON-encoded Platform[] — SQLite has no native array type
   createdAt       DateTime @default(now())
 
   contentItems      ContentItem[]
   socialConnections SocialConnection[]
   moodboard         Moodboard?
+  driveSourceClips  DriveSourceClip[]
 }
 
 // One per brand. Feeds the AI brainstorm step (ContentPipelineService.brainstorm)
@@ -78,6 +85,25 @@ model SocialConnection {
   updatedAt     DateTime  @updatedAt
 
   @@unique([brandId, platform])
+}
+
+// One row per Drive file this brand has been queued to use as a render
+// background (see drive-source.ts) — tracks what's already been claimed so
+// the same clip isn't reused on the next brainstorm/render cycle. Populated
+// by the drive-sync cron (QUEUED), consumed FIFO by the render step (USED).
+model DriveSourceClip {
+  id          String    @id @default(cuid())
+  brandId     String
+  brand       Brand     @relation(fields: [brandId], references: [id])
+  driveFileId String
+  fileName    String
+  // QUEUED | USED
+  status      String    @default("QUEUED")
+  createdAt   DateTime  @default(now())
+  usedAt      DateTime?
+
+  @@unique([brandId, driveFileId])
+  @@index([brandId, status])
 }
 
 model ContentItem {

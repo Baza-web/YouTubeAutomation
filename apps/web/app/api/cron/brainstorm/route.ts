@@ -5,11 +5,11 @@ import type { Audience } from '@baza/shared';
 
 const IDEAS_PER_BRAND_PER_RUN = 2;
 
-// Each idea runs a full script-write + ffmpeg render; the platform's
-// default serverless timeout (far under a minute) isn't enough once a
-// couple of brands/ideas are in play. Allowed up to 60s on every Vercel
-// plan, including Hobby.
-export const maxDuration = 60;
+// Each idea runs a full script-write + (optional Drive-clip download) +
+// ffmpeg render; the platform's default serverless timeout (far under a
+// minute) isn't enough once a couple of brands/ideas are in play. Matches
+// the brands/[slug] page's own render-step budget — see its comment.
+export const maxDuration = 180;
 
 /**
  * Vercel Cron hits this on a schedule (see vercel.json) so ideas keep
@@ -56,6 +56,11 @@ export async function GET(request: NextRequest) {
           niche: full.niche,
           audience: full.audience as Audience,
           renderStyle: full.renderStyle,
+          // Previously omitted here — cron-triggered renders were silently
+          // ignoring both opt-ins and always falling back to Pixabay/gradient
+          // regardless of what the brand actually has configured.
+          useAiBackground: full.useAiBackground,
+          driveFolderId: full.driveFolderId,
         });
         const created = await pipeline.brainstorm(context, IDEAS_PER_BRAND_PER_RUN);
 

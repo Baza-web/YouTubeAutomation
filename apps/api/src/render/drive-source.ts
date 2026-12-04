@@ -1,0 +1,119 @@
+import { Composio } from '@composio/core';
+import { prisma } from '../prisma/client.js';
+
+const LIST_PAGE_SIZE = 25;
+const DOWNLOAD_TIMEOUT_MS = 20_000;
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer!);
+  }
+}
+
+/**
+ * Brand-supplied video clips from Google Drive (Composio's `googledrive`
+ * toolkit, same `@composio/core` client already used for YouTube/Gemini —
+ * no separate API key). Opt-in per brand (Brand.driveFolderId) and only
+ * does anything once the brand has also connected GOOGLE_DRIVE
+ * (SocialConnectionService) — same per-brand Composio "user" convention
+ * (brand.slug) everything else in this app uses.
+ *
+ * Split into three steps so each can be bounded/best-effort on its own:
+ *  - syncDriveQueue: lists the folder and queues new files. Listing can be
+ *    slow/paginated, so it's called from its own cron tick (drive-sync),
+ *    never from inside a render.
+ *  - claimNextDriveClip: FIFO-claims one already-queued row — a fast,
+ *    Prisma-only read+update, cheap enough to call from inside render().
+ *  - downloadDriveClip: fetches the claimed file's real bytes — the one
+ *    step with real network/time cost inside the render step itself.
+ *
+ * Like gemini-image-background.ts and pixabay-footage.ts, every function
+ * here is best-effort: any failure (no key, no connection, bad folder,
+ * timeout) returns null/0 rather than throwing, so a flaky Drive call
+ * never fails a render — the renderer just falls through to its next
+ * background source instead.
+ */
+export async function syncDriveQueue(brand: { id: string; slug: string; driveFolderId: string }): Promise<number> {
+  const apiKey = process.env.COMPOSIO_API_KEY;
+  if (!apiKey) return 0;
+  try {
+    const composio = new Composio({ apiKey });
+    const session = await composio.create(brand.slug, { toolkits: ['googledrive'] });
+    const result = await withTimeout(
+      session.execute('GOOGLEDRIVE_FIND_FILE', {
+        folder_id: brand.driveFolderId,
+        q: "mimeType contains 'video/' and trashed = false",
+        fields: 'files(id,name)',
+        pageSize: LIST_PAGE_SIZE,
+        orderBy: 'createdTime',
+      }),
+      15_000,
+      'Drive folder listing',
+    );
+    if (result.resultType !== 'completed') return 0;
+    const files = (result.data as { files?: { id: string; name: string }[] } | undefined)?.files ?? [];
+
+    let added = 0;
+    for (const file of files) {
+      const inserted = await prisma.driveSourceClip
+        .create({ data: { brandId: brand.id, driveFileId: file.id, fileName: file.name, status: 'QUEUED' } })
+        .catch(() => null); // unique(brandId, driveFileId) — already-queued/used files just no-op
+      if (inserted) added++;
+    }
+    return added;
+  } catch {
+    return 0;
+  }
+}
+
+/** FIFO-claims (marks USED) the oldest queued clip for this brand, or null if the queue is empty. */
+export async function claimNextDriveClip(brandId: string): Promise<{ driveFileId: string; fileName: string } | null> {
+  try {
+    const next = await prisma.driveSourceClip.findFirst({
+      where: { brandId, status: 'QUEUED' },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!next) return null;
+    await prisma.driveSourceClip.update({ where: { id: next.id }, data: { status: 'USED', usedAt: new Date() } });
+    return { driveFileId: next.driveFileId, fileName: next.fileName };
+  } catch {
+    return null;
+  }
+}
+
+/** Downloads one claimed clip's real bytes. */
+export async function downloadDriveClip(brandSlug: string, driveFileId: string): Promise<Buffer | null> {
+  const apiKey = process.env.COMPOSIO_API_KEY;
+  if (!apiKey) return null;
+  try {
+    const composio = new Composio({ apiKey });
+    const session = await composio.create(brandSlug, { toolkits: ['googledrive'] });
+    const result = await withTimeout(
+      session.execute('GOOGLEDRIVE_DOWNLOAD_FILE', { fileId: driveFileId }),
+      DOWNLOAD_TIMEOUT_MS,
+      'Drive clip download',
+    );
+    if (result.resultType !== 'completed') return null;
+    const fileUrl = (result.data as { downloaded_file_content?: { s3url?: string } } | undefined)
+      ?.downloaded_file_content?.s3url;
+    if (!fileUrl) return null;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
+    try {
+      const res = await fetch(fileUrl, { signal: controller.signal });
+      if (!res.ok) return null;
+      return Buffer.from(await res.arrayBuffer());
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}

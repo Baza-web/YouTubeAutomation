@@ -31,3 +31,4 @@ export type { MoodboardContext, Idea } from './render/idea-generator.interface.j
 export { SKILL_PACKS } from './skills/skill-packs.js';
 export type { SkillPack } from './skills/skill-packs.js';
 export { synthesizeEdgeTtsWavs } from './render/edge-tts-speech.js';
+export { syncDriveQueue } from './render/drive-source.js';

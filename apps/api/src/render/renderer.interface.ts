@@ -26,7 +26,10 @@ export interface VideoRenderer {
    * matching real stock footage instead of a plain animated background.
    * `useAiBackground`, when true, generates a one-off Gemini image instead
    * of searching Pixabay — a brand's opt-in since it costs real money
-   * (see gemini-image-background.ts), off by default.
+   * (see gemini-image-background.ts), off by default. `driveClipBuffer`,
+   * when present, is a brand-supplied video clip (pulled from the brand's
+   * connected Drive folder — see drive-source.ts) to use as the background
+   * instead of any of the above; it takes priority over both.
    */
   render(
     scriptText: string,
@@ -35,5 +38,6 @@ export interface VideoRenderer {
     renderStyle: string | null,
     topic?: string,
     useAiBackground?: boolean,
+    driveClipBuffer?: Buffer | null,
   ): Promise<string>;
 }

@@ -27,6 +27,7 @@ export class MockVideoRenderer implements VideoRenderer {
     renderStyle: string | null,
     _topic?: string,
     _useAiBackground?: boolean,
+    _driveClipBuffer?: Buffer | null,
   ): Promise<string> {
     const assetPath = join(this.outputRoot, brandSlug, `${contentItemId}.mp4.stub`);
     await mkdir(dirname(assetPath), { recursive: true });

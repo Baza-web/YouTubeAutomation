@@ -4,6 +4,7 @@ import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.rep
 import type { ScriptWriter, VideoRenderer } from '../render/renderer.interface.js';
 import type { Publisher } from '../integration/publisher.interface.js';
 import type { IdeaGenerator, MoodboardContext } from '../render/idea-generator.interface.js';
+import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js';
 
 /**
  * Orchestrates one content item through the full lifecycle:
@@ -15,11 +16,13 @@ import type { IdeaGenerator, MoodboardContext } from '../render/idea-generator.i
 export class ContentPipelineService {
   constructor(
     private readonly contentRepo: BrandScopedContentRepository,
+    private readonly brandId: string,
     private readonly brandSlug: string,
     private readonly brandNiche: string,
     private readonly brandAudience: Audience,
     private readonly brandRenderStyle: string | null,
     private readonly brandUseAiBackground: boolean,
+    private readonly brandDriveFolderId: string | null,
     private readonly scriptWriter: ScriptWriter,
     private readonly videoRenderer: VideoRenderer,
     private readonly publisher: Publisher,
@@ -75,6 +78,17 @@ export class ContentPipelineService {
   async render(contentItemId: string) {
     const item = await this.contentRepo.findById(contentItemId);
     if (!item.scriptText) throw new Error(`Content item ${contentItemId} has no script yet`);
+
+    // A brand-supplied Drive clip takes priority over any generated
+    // background (see ffmpeg-video-renderer.ts) — claim+download is its
+    // own best-effort step so a slow/missing Drive file never blocks the
+    // render, it just falls through to the next background source.
+    let driveClipBuffer: Buffer | null = null;
+    if (this.brandDriveFolderId) {
+      const claimed = await claimNextDriveClip(this.brandId);
+      if (claimed) driveClipBuffer = await downloadDriveClip(this.brandSlug, claimed.driveFileId);
+    }
+
     const assetPath = await this.videoRenderer.render(
       item.scriptText,
       this.brandSlug,
@@ -82,6 +96,7 @@ export class ContentPipelineService {
       this.brandRenderStyle,
       item.topic,
       this.brandUseAiBackground,
+      driveClipBuffer,
     );
     return this.contentRepo.setStatus(contentItemId, 'RENDERED', { assetPath });
   }

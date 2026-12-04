@@ -69,16 +69,19 @@ export function buildPipelineForBrand(brand: {
   audience: Audience;
   renderStyle?: string | null;
   useAiBackground?: boolean;
+  driveFolderId?: string | null;
 }) {
   const ctx = new BrandContext(brand.id);
   const contentRepo = new BrandScopedContentRepository(ctx);
   const pipeline = new ContentPipelineService(
     contentRepo,
+    brand.id,
     brand.slug,
     brand.niche,
     brand.audience,
     brand.renderStyle ?? null,
     brand.useAiBackground ?? false,
+    brand.driveFolderId ?? null,
     new MockScriptWriter(),
     new MockVideoRenderer(),
     new MockYouTubePublisher(),
@@ -104,6 +107,7 @@ export async function buildAgentPipelineForBrand(brand: {
   audience: Audience;
   renderStyle?: string | null;
   useAiBackground?: boolean;
+  driveFolderId?: string | null;
 }) {
   const ctx = new BrandContext(brand.id);
   const contentRepo = new BrandScopedContentRepository(ctx);
@@ -150,11 +154,13 @@ export async function buildAgentPipelineForBrand(brand: {
 
   const pipeline = new ContentPipelineService(
     contentRepo,
+    brand.id,
     brand.slug,
     brand.niche,
     brand.audience,
     brand.renderStyle ?? null,
     brand.useAiBackground ?? false,
+    brand.driveFolderId ?? null,
     scriptWriter,
     videoRenderer,
     publisher,

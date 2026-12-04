@@ -234,6 +234,7 @@ export class FfmpegVideoRenderer implements VideoRenderer {
     renderStyle: string | null,
     topic?: string,
     useAiBackground?: boolean,
+    driveClipBuffer?: Buffer | null,
   ): Promise<string> {
     const parsedCards = parseBeats(scriptText);
     const { cards, track } = await synthesizeWithinBudget(parsedCards);
@@ -251,14 +252,20 @@ export class FfmpegVideoRenderer implements VideoRenderer {
     await writeFile(assPath, ass, 'utf8');
     await writeFile(voicePath, track.wav);
 
-    // Background priority: an opt-in, one-off Gemini image (useAiBackground,
+    // Background priority: a brand-supplied Drive clip (driveClipBuffer,
+    // see drive-source.ts) > an opt-in, one-off Gemini image (useAiBackground,
     // costs real money — see gemini-image-background.ts) > real stock
     // footage (pixabay-footage.ts, free) > an animated gradient. Each step
     // is best-effort and bounded well under the ffmpeg timeout below, so a
     // slow/missing call at any step never turns into a failed render — it
     // just falls through to the next one.
+    let driveClipPath: string | null = null;
+    if (driveClipBuffer) {
+      driveClipPath = join(workDir, 'drive-clip.mp4');
+      await writeFile(driveClipPath, driveClipBuffer);
+    }
     let aiImagePath: string | null = null;
-    if (useAiBackground) {
+    if (!driveClipPath && useAiBackground) {
       const aiBytes = await generateAiBackgroundImage(topic ?? brandSlug, brandSlug);
       if (aiBytes) {
         const ext = aiBytes.length >= 2 && aiBytes[0] === 0x89 && aiBytes[1] === 0x50 ? 'png' : 'jpg';
@@ -266,21 +273,25 @@ export class FfmpegVideoRenderer implements VideoRenderer {
         await writeFile(aiImagePath, aiBytes);
       }
     }
-    const footage = aiImagePath ? null : await fetchStockFootage(topic ?? brandSlug);
+    const footage = driveClipPath || aiImagePath ? null : await fetchStockFootage(topic ?? brandSlug);
     const footagePath = footage ? join(workDir, 'footage.mp4') : null;
     if (footage && footagePath) await writeFile(footagePath, footage);
+    // Drive clip and Pixabay footage are both full-motion video, so they
+    // get identical ffmpeg treatment (loop if short, trim if long) —
+    // only which file feeds it differs.
+    const videoBackgroundPath = driveClipPath ?? footagePath;
 
     try {
       const ffmpegPath = await resolveFfmpegPath();
       const musicFadeOutStart = Math.max(0, totalSeconds - 2);
       const backgroundInputArgs = aiImagePath
         ? ['-loop', '1', '-i', aiImagePath]
-        : footagePath
-          ? ['-stream_loop', '-1', '-i', footagePath]
+        : videoBackgroundPath
+          ? ['-stream_loop', '-1', '-i', videoBackgroundPath]
           : ['-f', 'lavfi', '-i', `gradients=s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${totalSeconds}:c0=${primaryColor}:c1=${secondaryColor}:speed=0.02`];
       const backgroundFilter = aiImagePath
         ? `[0:v]scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS}`
-        : footagePath
+        : videoBackgroundPath
           ? `[0:v]scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,trim=duration=${totalSeconds},fps=${FPS}`
           : `[0:v]zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS}`;
       await execFileAsync(
@@ -302,7 +313,13 @@ export class FfmpegVideoRenderer implements VideoRenderer {
           '-c:a', 'aac', '-movflags', '+faststart',
           outPath,
         ],
-        { timeout: 55_000, maxBuffer: 1024 * 1024 * 16 },
+        // Was 55s (just under Vercel Hobby's 60s route ceiling). Now on
+        // Vercel Pro (180s route budget, see brands/[slug]/page.tsx),
+        // raised to leave real headroom for everything that now runs
+        // before this call (TTS synth, and optionally a Drive clip
+        // download — see drive-source.ts) while still finishing well
+        // inside the route's own ceiling.
+        { timeout: 150_000, maxBuffer: 1024 * 1024 * 16 },
       );
 
       const bytes = await readFile(outPath);

@@ -10,6 +10,8 @@ export interface RegisterBrandInput {
   renderStyle?: string;
   /** Opt-in AI-generated (Gemini) render background instead of free Pixabay stock footage — costs real money per render. */
   useAiBackground?: boolean;
+  /** Google Drive folder ID this brand pulls ready-made video clips from — see drive-source.ts. Null/omitted until set. */
+  driveFolderId?: string | null;
   enabledPlatforms: Platform[];
 }
 
@@ -25,6 +27,7 @@ export interface UpdateBrandInput {
   audience: Audience;
   renderStyle?: string;
   useAiBackground?: boolean;
+  driveFolderId?: string | null;
   enabledPlatforms: Platform[];
 }
 
@@ -44,6 +47,7 @@ export class BrandService {
         audience: input.audience,
         renderStyle: input.renderStyle,
         useAiBackground: input.useAiBackground ?? false,
+        driveFolderId: input.driveFolderId,
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
       },
       update: {
@@ -52,6 +56,7 @@ export class BrandService {
         audience: input.audience,
         renderStyle: input.renderStyle,
         useAiBackground: input.useAiBackground ?? false,
+        driveFolderId: input.driveFolderId,
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
       },
     });
@@ -79,6 +84,7 @@ export class BrandService {
         audience: input.audience,
         renderStyle: input.renderStyle,
         useAiBackground: input.useAiBackground ?? false,
+        driveFolderId: input.driveFolderId,
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
       },
     });
