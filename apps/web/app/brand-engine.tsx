@@ -1,0 +1,275 @@
+import type { ConnectablePlatform, SocialConnectionView } from '@baza/api';
+import type { Platform } from '@baza/shared';
+import { PLATFORMS } from '@baza/shared';
+import type { Brand, ContentItem, Moodboard } from '@prisma/client';
+import {
+  updateBrand,
+  deleteBrand,
+  createContent,
+  decideApproval,
+  publishContent,
+  disconnectSocialConnection,
+  saveMoodboard,
+  brainstormIdeas,
+} from './actions';
+import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
+
+/**
+ * One brand's whole "engine" — edit/delete, moodboard + brainstorm,
+ * platform connections, manual content creation, and its own pending
+ * approvals/content — rendered on its own page (/brands/[slug]) instead
+ * of as a section of one giant shared dashboard. Each brand works this
+ * the same way whether it's brand #1 or #30.
+ */
+export function BrandEngine({
+  brand,
+  connections,
+  moodboard,
+}: {
+  brand: Brand & { contentItems: ContentItem[] };
+  connections: SocialConnectionView[];
+  moodboard: Moodboard | null;
+}) {
+  const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
+  const pillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
+  const competitors = moodboard ? (JSON.parse(moodboard.competitorLinks) as string[]) : [];
+  const images = moodboard ? (JSON.parse(moodboard.referenceImageUrls) as string[]) : [];
+  const pending = brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL');
+  const rest = brand.contentItems.filter((item) => item.status !== 'PENDING_APPROVAL');
+
+  return (
+    <>
+      <div className="brand-meta">
+        {brand.niche} · {enabledPlatforms.join(', ')}
+        {brand.renderStyle ? ` · render style: ${brand.renderStyle}` : ''}
+      </div>
+
+      <details className="brand-manage">
+        <summary>Edit / delete this brand</summary>
+
+        <form action={updateBrand} className="form-row" style={{ marginTop: '0.8rem' }}>
+          <input type="hidden" name="brandId" value={brand.id} />
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <label htmlFor="edit-name">Name</label>
+            <input type="text" name="name" id="edit-name" defaultValue={brand.name} required />
+          </div>
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <label htmlFor="edit-niche">Niche</label>
+            <input type="text" name="niche" id="edit-niche" defaultValue={brand.niche} required />
+          </div>
+          <div>
+            <label htmlFor="edit-audience">Audience</label>
+            <select name="audience" id="edit-audience" defaultValue={brand.audience}>
+              <option value="GENERAL">General audience</option>
+              <option value="MADE_FOR_KIDS">Made for kids</option>
+            </select>
+          </div>
+          <div style={{ flex: 1, minWidth: 160 }}>
+            <label htmlFor="edit-render">Render style</label>
+            <input type="text" name="renderStyle" id="edit-render" defaultValue={brand.renderStyle ?? ''} placeholder="e.g. paper-popup" />
+          </div>
+          <div>
+            <label>Platforms</label>
+            <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', paddingBlock: '0.3rem' }}>
+              {PLATFORMS.map((platform) => (
+                <label key={platform} style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', textTransform: 'none', fontWeight: 400 }}>
+                  <input type="checkbox" name={`platform-${platform}`} defaultChecked={enabledPlatforms.includes(platform)} />
+                  {platform}
+                </label>
+              ))}
+            </div>
+          </div>
+          <button type="submit">Save changes</button>
+        </form>
+
+        <form action={deleteBrand} className="form-row" style={{ marginTop: '0.6rem' }}>
+          <input type="hidden" name="brandId" value={brand.id} />
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label htmlFor="delete-confirm">Type &quot;{brand.slug}&quot; to permanently delete this brand and all its content</label>
+            <input type="text" name="confirmSlug" id="delete-confirm" placeholder={brand.slug} />
+          </div>
+          <button type="submit" className="danger">
+            Delete brand
+          </button>
+        </form>
+      </details>
+
+      <details className="brand-manage">
+        <summary>Moodboard {moodboard ? '' : '(not set up yet)'}</summary>
+
+        <form action={saveMoodboard} className="form-row" style={{ marginTop: '0.8rem', alignItems: 'flex-start' }}>
+          <input type="hidden" name="brandId" value={brand.id} />
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label htmlFor="mb-tone">Tone notes</label>
+            <input
+              type="text"
+              name="toneNotes"
+              id="mb-tone"
+              defaultValue={moodboard?.toneNotes ?? ''}
+              placeholder="e.g. warm, playful, short punchy sentences"
+            />
+          </div>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label htmlFor="mb-pillars">Content pillars (one per line)</label>
+            <textarea name="contentPillars" id="mb-pillars" rows={3} defaultValue={pillars.join('\n')} placeholder={'e.g. morning routines\nbefore/after transformations'} />
+          </div>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label htmlFor="mb-competitors">Competitor links (one per line)</label>
+            <textarea
+              name="competitorLinks"
+              id="mb-competitors"
+              rows={3}
+              defaultValue={competitors.join('\n')}
+              placeholder={'https://youtube.com/@someaccount\nhttps://instagram.com/someaccount'}
+            />
+          </div>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label htmlFor="mb-images">Reference image URLs (one per line)</label>
+            <textarea name="referenceImageUrls" id="mb-images" rows={3} defaultValue={images.join('\n')} />
+          </div>
+          <button type="submit">Save moodboard</button>
+        </form>
+
+        <form action={brainstormIdeas} className="form-row" style={{ marginTop: '0.6rem' }}>
+          <input type="hidden" name="brandId" value={brand.id} />
+          <div>
+            <label htmlFor="mb-count">How many ideas</label>
+            <input type="number" name="count" id="mb-count" defaultValue={2} min={1} max={10} style={{ width: 70 }} />
+          </div>
+          <button type="submit">Brainstorm ideas now</button>
+        </form>
+      </details>
+
+      <div className="connections">
+        {connections.map((conn) => (
+          <div className="connection" key={conn.platform}>
+            <span className={`pill conn-${conn.status}`}>
+              {CONNECTION_LABEL[conn.platform as ConnectablePlatform]}
+              {conn.status === 'CONNECTED' && ` · ${conn.externalLabel ?? 'connected'}`}
+              {conn.status === 'PENDING' && ' · connecting…'}
+              {conn.status === 'FAILED' && ' · failed'}
+              {conn.status === 'NOT_CONNECTED' && ' · not connected'}
+            </span>
+            {conn.status === 'CONNECTED' ? (
+              <form action={disconnectSocialConnection}>
+                <input type="hidden" name="brandId" value={brand.id} />
+                <input type="hidden" name="platform" value={conn.platform} />
+                <button type="submit" className="secondary">
+                  Disconnect
+                </button>
+              </form>
+            ) : (
+              <form action="/api/connections/start" method="GET">
+                <input type="hidden" name="brandSlug" value={brand.slug} />
+                <input type="hidden" name="platform" value={conn.platform} />
+                <button type="submit" className="secondary">
+                  {conn.status === 'FAILED' ? 'Retry' : conn.status === 'PENDING' ? 'Reconnect' : 'Connect'}
+                </button>
+              </form>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <section className="card">
+        <h2>New content</h2>
+        <form action={createContent} className="form-row">
+          <input type="hidden" name="brandSlug" value={brand.slug} />
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <label htmlFor="topic">Topic</label>
+            <input type="text" name="topic" id="topic" placeholder="e.g. Five Little Ducks — counting song" required />
+          </div>
+          <button type="submit">Create</button>
+        </form>
+      </section>
+
+      <h3 style={{ marginTop: '1.5rem' }}>Pending your approval ({pending.length})</h3>
+      {pending.length === 0 && <div className="item-detail">Nothing waiting on you right now.</div>}
+      {pending.map((item) => (
+        <ContentItemCard key={item.id} item={item} />
+      ))}
+
+      <h3 style={{ marginTop: '1.5rem' }}>Schedule &amp; history</h3>
+      {rest.length === 0 && <div className="item-detail">No other content yet for this brand.</div>}
+      {rest.map((item) => (
+        <ContentItemCard key={item.id} item={item} />
+      ))}
+    </>
+  );
+}
+
+function ContentItemCard({ item }: { item: ContentItem }) {
+  return (
+    <article className="item">
+      <div className="item-top">
+        <h3>{item.topic}</h3>
+        <div style={{ display: 'flex', gap: '0.4rem' }}>
+          {item.madeForKids && <span className="pill kids">Kids</span>}
+          <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status] ?? item.status}</span>
+        </div>
+      </div>
+      <div className="item-detail">
+        {item.platform} · created {item.createdAt.toLocaleString()}
+        {item.assetPath && <> · asset: {item.assetPath}</>}
+        {item.publishedUrl && (
+          <>
+            {' '}
+            ·{' '}
+            <a href={item.publishedUrl} target="_blank" rel="noreferrer">
+              view published
+            </a>
+          </>
+        )}
+      </div>
+
+      {item.caption && <div className="item-detail">Caption: {item.caption}</div>}
+
+      {item.scriptText && (
+        <details>
+          <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: 'var(--muted)' }}>Script</summary>
+          <div className="script-preview">{item.scriptText}</div>
+        </details>
+      )}
+
+      {item.status === 'PENDING_APPROVAL' && (
+        <div className="actions">
+          <form action={decideApproval}>
+            <input type="hidden" name="id" value={item.id} />
+            <div>
+              <label htmlFor={`by-${item.id}`}>Decided by</label>
+              <input type="text" id={`by-${item.id}`} name="decidedBy" placeholder="your name" required />
+            </div>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <label htmlFor={`note-${item.id}`}>Compliance note{item.madeForKids ? ' (required — made for kids)' : ' (optional)'}</label>
+              <input
+                type="text"
+                id={`note-${item.id}`}
+                name="note"
+                placeholder="Reviewed kids checklist, no ads/comments/cards."
+                required={item.madeForKids}
+              />
+            </div>
+            <button type="submit">Approve</button>
+          </form>
+          <form action={decideApproval}>
+            <input type="hidden" name="id" value={item.id} />
+            <input type="hidden" name="reject" value="true" />
+            <input type="hidden" name="decidedBy" value="operator" />
+            <button type="submit" className="danger">
+              Reject
+            </button>
+          </form>
+        </div>
+      )}
+
+      {item.status === 'APPROVED' && (
+        <div className="actions">
+          <form action={publishContent}>
+            <input type="hidden" name="id" value={item.id} />
+            <button type="submit">Publish</button>
+          </form>
+        </div>
+      )}
+    </article>
+  );
+}

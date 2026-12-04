@@ -474,3 +474,41 @@ installed; nothing from it is in this repo.
   (`0 13 * * *` UTC); worth checking Vercel's cron logs after that to
   confirm it actually ran and skipped brands with no moodboard set up
   yet.
+
+## Phase 3b — Each brand gets its own engine page
+
+Researched `github.com/kushalsamani/social-media-ai-agent` per the
+user's request first — a small, unmaintained CrewAI content-drafting
+tool with no scheduling, posting, or approval features (out of scope
+by its own README). Declined to install anything from it, same as
+HeliosGen earlier; nothing from it is in this repo.
+
+The actual, actionable ask underneath it: "Each brand will have its
+own platform when we click and see the pendings and schedules... so
+every brand will have its own engine working." The dashboard's old
+shape was one page with every brand's full management UI (edit form,
+moodboard, connections, content list) all rendered inline and
+scrolled through — it didn't scale past a handful of brands and had
+no dedicated "this brand's queue" view.
+
+**What changed:**
+- `/` is now a lightweight brand list: name, niche, platforms, a
+  pending-approval count badge, linking into each brand.
+- `/brands/[slug]` is new — one brand's full engine: its moodboard +
+  brainstorm controls, its platform connections, its "New content"
+  form, and its content split into two sections: **Pending your
+  approval (N)** first, then **Schedule & history** below. This is
+  the literal "pendings and schedules" split the user asked for.
+- The shared brand-management UI (previously duplicated inline in
+  `page.tsx`) is now one component, `BrandEngine`
+  (`apps/web/app/brand-engine.tsx`), used only by the per-brand page.
+  `CONNECTION_LABEL`/`STATUS_LABEL` moved to `apps/web/app/labels.ts`
+  so both files can share them.
+- Default brainstorm count on the per-brand page is now 2, matching
+  "Per day 2 reels" (the cron job already ran 2/brand/day — this just
+  makes the manual "brainstorm now" button match).
+
+No schema or backend changes were needed — every brand already ran
+through the same isolated `BrandScopedRepository`/pipeline underneath;
+this was purely a dashboard information-architecture fix to make that
+per-brand isolation visible and navigable as brand count grows.
