@@ -21,7 +21,9 @@ export interface VideoRenderer {
    * Returns a local path (or URL) to the finished asset. `renderStyle` is
    * a lemo-opuscar style slug (e.g. "paper-popup") or null if the brand
    * hasn't chosen one yet — a real adapter maps this straight onto
-   * "make a film in the <style> style about <topic>."
+   * "make a film in the <style> style about <topic>." `topic` is the
+   * content item's own idea text, used (when present) to search for
+   * matching real stock footage instead of a plain animated background.
    */
-  render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null): Promise<string>;
+  render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null, topic?: string): Promise<string>;
 }

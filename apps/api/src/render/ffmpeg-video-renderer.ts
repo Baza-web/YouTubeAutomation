@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { VideoRenderer } from './renderer.interface.js';
 import { synthesizeVoiceTrack, type CardTiming } from './speech.js';
+import { fetchStockFootage } from './pexels-footage.js';
 
 const execFileAsync = promisify(execFile);
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
@@ -249,7 +250,7 @@ async function resolveFfmpegPath(): Promise<string> {
 export class FfmpegVideoRenderer implements VideoRenderer {
   constructor(private readonly outputRoot = join(tmpdir(), 'baza-output')) {}
 
-  async render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null): Promise<string> {
+  async render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null, topic?: string): Promise<string> {
     const parsedCards = parseBeats(scriptText);
     const { cards, track } = await synthesizeWithinBudget(parsedCards);
     const totalSeconds = Math.ceil(track.totalSeconds + OUTRO_PAD_SECONDS);
@@ -266,23 +267,38 @@ export class FfmpegVideoRenderer implements VideoRenderer {
     await writeFile(assPath, ass, 'utf8');
     await writeFile(voicePath, track.wav);
 
+    // Real stock footage (see pexels-footage.ts) instead of a flat animated
+    // gradient, when a PEXELS_API_KEY is configured and a match is found in
+    // time — best-effort and bounded well under the ffmpeg timeout below, so
+    // a slow/missing Pexels call never turns into a failed render.
+    const footage = await fetchStockFootage(topic ?? brandSlug);
+    const footagePath = footage ? join(workDir, 'footage.mp4') : null;
+    if (footage && footagePath) await writeFile(footagePath, footage);
+
     try {
       const ffmpegPath = await resolveFfmpegPath();
       const musicFadeOutStart = Math.max(0, totalSeconds - 2);
+      const backgroundInputArgs = footagePath
+        ? ['-stream_loop', '-1', '-i', footagePath]
+        : ['-f', 'lavfi', '-i', `gradients=s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${totalSeconds}:c0=${primaryColor}:c1=${secondaryColor}:speed=0.02`];
+      const backgroundFilter = footagePath
+        ? `[0:v]scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,trim=duration=${totalSeconds},fps=${FPS}`
+        : `[0:v]zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS}`;
       await execFileAsync(
         ffmpegPath,
         [
           '-y',
-          '-f', 'lavfi', '-i', `gradients=s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${totalSeconds}:c0=${primaryColor}:c1=${secondaryColor}:speed=0.02`,
+          ...backgroundInputArgs,
           '-i', voicePath,
           '-f', 'lavfi', '-i', `sine=frequency=${f1}:duration=${totalSeconds}`,
           '-f', 'lavfi', '-i', `sine=frequency=${f2}:duration=${totalSeconds}`,
           '-f', 'lavfi', '-i', `sine=frequency=${f3}:duration=${totalSeconds}`,
           '-filter_complex',
-          `[0:v]zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS},subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout];` +
+          `${backgroundFilter},subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout];` +
             `[2:a][3:a][4:a]amix=inputs=3:duration=longest:dropout_transition=0,volume=0.12,afade=t=in:d=1.5,afade=t=out:st=${musicFadeOutStart}:d=2[music];` +
             `[1:a][music]amix=inputs=2:duration=longest:dropout_transition=0:weights='1 1'[aout]`,
           '-map', '[vout]', '-map', '[aout]',
+          '-t', String(totalSeconds),
           '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
           '-c:a', 'aac', '-movflags', '+faststart',
           outPath,

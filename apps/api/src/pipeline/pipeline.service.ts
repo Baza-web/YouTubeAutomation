@@ -74,7 +74,7 @@ export class ContentPipelineService {
   async render(contentItemId: string) {
     const item = await this.contentRepo.findById(contentItemId);
     if (!item.scriptText) throw new Error(`Content item ${contentItemId} has no script yet`);
-    const assetPath = await this.videoRenderer.render(item.scriptText, this.brandSlug, contentItemId, this.brandRenderStyle);
+    const assetPath = await this.videoRenderer.render(item.scriptText, this.brandSlug, contentItemId, this.brandRenderStyle, item.topic);
     return this.contentRepo.setStatus(contentItemId, 'RENDERED', { assetPath });
   }
 
