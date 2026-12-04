@@ -110,6 +110,59 @@ export async function listDriveFolders(brandSlug: string): Promise<{ id: string;
   }
 }
 
+/**
+ * TEMPORARY diagnostic helper — not part of the product. Returns the raw
+ * Composio result (including thrown errors) for a brand's googledrive
+ * session, so a silent failure that listDriveFolders/syncDriveQueue
+ * deliberately swallow can actually be inspected. Called from a
+ * debug-only route; delete both once the empty-folder-list issue is
+ * diagnosed.
+ */
+export async function debugDriveAccess(brandSlug: string): Promise<Record<string, unknown>> {
+  const apiKey = process.env.COMPOSIO_API_KEY;
+  if (!apiKey) return { error: 'COMPOSIO_API_KEY not set' };
+  try {
+    const composio = new Composio({ apiKey });
+
+    let authConfigInfo: unknown = null;
+    try {
+      const authConfigs = await composio.authConfigs.list({ toolkit: 'googledrive' });
+      authConfigInfo = authConfigs.items.map((c) => ({ id: c.id, toolkit: c.toolkit, raw: c }));
+    } catch (e) {
+      authConfigInfo = { error: e instanceof Error ? e.message : String(e) };
+    }
+
+    const session = await composio.create(brandSlug, { toolkits: ['googledrive'] });
+
+    let folderResult: unknown;
+    try {
+      folderResult = await session.execute('GOOGLEDRIVE_FIND_FILE', {
+        q: "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+        fields: 'files(id,name)',
+        pageSize: 20,
+        orderBy: 'name',
+      });
+    } catch (e) {
+      folderResult = { threw: e instanceof Error ? e.message : String(e) };
+    }
+
+    let anyFileResult: unknown;
+    try {
+      anyFileResult = await session.execute('GOOGLEDRIVE_FIND_FILE', {
+        q: 'trashed = false',
+        fields: 'files(id,name,mimeType)',
+        pageSize: 5,
+      });
+    } catch (e) {
+      anyFileResult = { threw: e instanceof Error ? e.message : String(e) };
+    }
+
+    return { brandSlug, authConfigInfo, folderResult, anyFileResult };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 /** FIFO-claims (marks USED) the oldest queued clip for this brand, or null if the queue is empty. */
 export async function claimNextDriveClip(brandId: string): Promise<{ driveFileId: string; fileName: string } | null> {
   try {
