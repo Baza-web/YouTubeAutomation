@@ -76,6 +76,12 @@ export function BrandEngine({
             <input type="text" name="renderStyle" id="edit-render" defaultValue={brand.renderStyle ?? ''} placeholder="e.g. paper-popup" />
           </div>
           <div>
+            <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', textTransform: 'none', fontWeight: 400 }}>
+              <input type="checkbox" name="useAiBackground" defaultChecked={brand.useAiBackground} />
+              AI-generated background art (Gemini, ~$0.03/video — off uses free stock footage)
+            </label>
+          </div>
+          <div>
             <label>Platforms</label>
             <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', paddingBlock: '0.3rem' }}>
               {PLATFORMS.map((platform) => (

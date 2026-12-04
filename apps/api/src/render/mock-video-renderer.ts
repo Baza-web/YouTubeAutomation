@@ -20,7 +20,14 @@ import type { VideoRenderer } from './renderer.interface.js';
 export class MockVideoRenderer implements VideoRenderer {
   constructor(private readonly outputRoot = join(tmpdir(), 'baza-output')) {}
 
-  async render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null, _topic?: string): Promise<string> {
+  async render(
+    scriptText: string,
+    brandSlug: string,
+    contentItemId: string,
+    renderStyle: string | null,
+    _topic?: string,
+    _useAiBackground?: boolean,
+  ): Promise<string> {
     const assetPath = join(this.outputRoot, brandSlug, `${contentItemId}.mp4.stub`);
     await mkdir(dirname(assetPath), { recursive: true });
     await writeFile(

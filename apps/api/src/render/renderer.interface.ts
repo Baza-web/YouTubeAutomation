@@ -24,6 +24,16 @@ export interface VideoRenderer {
    * "make a film in the <style> style about <topic>." `topic` is the
    * content item's own idea text, used (when present) to search for
    * matching real stock footage instead of a plain animated background.
+   * `useAiBackground`, when true, generates a one-off Gemini image instead
+   * of searching Pixabay — a brand's opt-in since it costs real money
+   * (see gemini-image-background.ts), off by default.
    */
-  render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null, topic?: string): Promise<string>;
+  render(
+    scriptText: string,
+    brandSlug: string,
+    contentItemId: string,
+    renderStyle: string | null,
+    topic?: string,
+    useAiBackground?: boolean,
+  ): Promise<string>;
 }

@@ -19,6 +19,7 @@ export class ContentPipelineService {
     private readonly brandNiche: string,
     private readonly brandAudience: Audience,
     private readonly brandRenderStyle: string | null,
+    private readonly brandUseAiBackground: boolean,
     private readonly scriptWriter: ScriptWriter,
     private readonly videoRenderer: VideoRenderer,
     private readonly publisher: Publisher,
@@ -74,7 +75,14 @@ export class ContentPipelineService {
   async render(contentItemId: string) {
     const item = await this.contentRepo.findById(contentItemId);
     if (!item.scriptText) throw new Error(`Content item ${contentItemId} has no script yet`);
-    const assetPath = await this.videoRenderer.render(item.scriptText, this.brandSlug, contentItemId, this.brandRenderStyle, item.topic);
+    const assetPath = await this.videoRenderer.render(
+      item.scriptText,
+      this.brandSlug,
+      contentItemId,
+      this.brandRenderStyle,
+      item.topic,
+      this.brandUseAiBackground,
+    );
     return this.contentRepo.setStatus(contentItemId, 'RENDERED', { assetPath });
   }
 

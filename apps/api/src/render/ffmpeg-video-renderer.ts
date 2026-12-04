@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { VideoRenderer } from './renderer.interface.js';
 import { synthesizeVoiceTrack, type CardTiming } from './speech.js';
 import { fetchStockFootage } from './pixabay-footage.js';
+import { generateAiBackgroundImage } from './gemini-image-background.js';
 import { resolveFfmpegPath } from './ffmpeg-path.js';
 
 const execFileAsync = promisify(execFile);
@@ -226,7 +227,14 @@ async function synthesizeWithinBudget(cards: Card[]): Promise<{ cards: Card[]; t
 export class FfmpegVideoRenderer implements VideoRenderer {
   constructor(private readonly outputRoot = join(tmpdir(), 'baza-output')) {}
 
-  async render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null, topic?: string): Promise<string> {
+  async render(
+    scriptText: string,
+    brandSlug: string,
+    contentItemId: string,
+    renderStyle: string | null,
+    topic?: string,
+    useAiBackground?: boolean,
+  ): Promise<string> {
     const parsedCards = parseBeats(scriptText);
     const { cards, track } = await synthesizeWithinBudget(parsedCards);
     const totalSeconds = Math.ceil(track.totalSeconds + OUTRO_PAD_SECONDS);
@@ -243,23 +251,38 @@ export class FfmpegVideoRenderer implements VideoRenderer {
     await writeFile(assPath, ass, 'utf8');
     await writeFile(voicePath, track.wav);
 
-    // Real stock footage (see pixabay-footage.ts) instead of a flat animated
-    // gradient, when a PIXABAY_API_KEY is configured and a match is found in
-    // time — best-effort and bounded well under the ffmpeg timeout below, so
-    // a slow/missing Pixabay call never turns into a failed render.
-    const footage = await fetchStockFootage(topic ?? brandSlug);
+    // Background priority: an opt-in, one-off Gemini image (useAiBackground,
+    // costs real money — see gemini-image-background.ts) > real stock
+    // footage (pixabay-footage.ts, free) > an animated gradient. Each step
+    // is best-effort and bounded well under the ffmpeg timeout below, so a
+    // slow/missing call at any step never turns into a failed render — it
+    // just falls through to the next one.
+    let aiImagePath: string | null = null;
+    if (useAiBackground) {
+      const aiBytes = await generateAiBackgroundImage(topic ?? brandSlug, brandSlug);
+      if (aiBytes) {
+        const ext = aiBytes.length >= 2 && aiBytes[0] === 0x89 && aiBytes[1] === 0x50 ? 'png' : 'jpg';
+        aiImagePath = join(workDir, `ai-background.${ext}`);
+        await writeFile(aiImagePath, aiBytes);
+      }
+    }
+    const footage = aiImagePath ? null : await fetchStockFootage(topic ?? brandSlug);
     const footagePath = footage ? join(workDir, 'footage.mp4') : null;
     if (footage && footagePath) await writeFile(footagePath, footage);
 
     try {
       const ffmpegPath = await resolveFfmpegPath();
       const musicFadeOutStart = Math.max(0, totalSeconds - 2);
-      const backgroundInputArgs = footagePath
-        ? ['-stream_loop', '-1', '-i', footagePath]
-        : ['-f', 'lavfi', '-i', `gradients=s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${totalSeconds}:c0=${primaryColor}:c1=${secondaryColor}:speed=0.02`];
-      const backgroundFilter = footagePath
-        ? `[0:v]scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,trim=duration=${totalSeconds},fps=${FPS}`
-        : `[0:v]zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS}`;
+      const backgroundInputArgs = aiImagePath
+        ? ['-loop', '1', '-i', aiImagePath]
+        : footagePath
+          ? ['-stream_loop', '-1', '-i', footagePath]
+          : ['-f', 'lavfi', '-i', `gradients=s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${totalSeconds}:c0=${primaryColor}:c1=${secondaryColor}:speed=0.02`];
+      const backgroundFilter = aiImagePath
+        ? `[0:v]scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS}`
+        : footagePath
+          ? `[0:v]scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,trim=duration=${totalSeconds},fps=${FPS}`
+          : `[0:v]zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS}`;
       await execFileAsync(
         ffmpegPath,
         [

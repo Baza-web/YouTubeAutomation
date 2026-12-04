@@ -68,6 +68,7 @@ export function buildPipelineForBrand(brand: {
   niche: string;
   audience: Audience;
   renderStyle?: string | null;
+  useAiBackground?: boolean;
 }) {
   const ctx = new BrandContext(brand.id);
   const contentRepo = new BrandScopedContentRepository(ctx);
@@ -77,6 +78,7 @@ export function buildPipelineForBrand(brand: {
     brand.niche,
     brand.audience,
     brand.renderStyle ?? null,
+    brand.useAiBackground ?? false,
     new MockScriptWriter(),
     new MockVideoRenderer(),
     new MockYouTubePublisher(),
@@ -101,6 +103,7 @@ export async function buildAgentPipelineForBrand(brand: {
   niche: string;
   audience: Audience;
   renderStyle?: string | null;
+  useAiBackground?: boolean;
 }) {
   const ctx = new BrandContext(brand.id);
   const contentRepo = new BrandScopedContentRepository(ctx);
@@ -151,6 +154,7 @@ export async function buildAgentPipelineForBrand(brand: {
     brand.niche,
     brand.audience,
     brand.renderStyle ?? null,
+    brand.useAiBackground ?? false,
     scriptWriter,
     videoRenderer,
     publisher,

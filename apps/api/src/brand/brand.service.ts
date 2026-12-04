@@ -8,6 +8,8 @@ export interface RegisterBrandInput {
   audience: Audience;
   /** lemo-opuscar style slug, e.g. "paper-popup". Omit until chosen. */
   renderStyle?: string;
+  /** Opt-in AI-generated (Gemini) render background instead of free Pixabay stock footage — costs real money per render. */
+  useAiBackground?: boolean;
   enabledPlatforms: Platform[];
 }
 
@@ -22,6 +24,7 @@ export interface UpdateBrandInput {
   niche: string;
   audience: Audience;
   renderStyle?: string;
+  useAiBackground?: boolean;
   enabledPlatforms: Platform[];
 }
 
@@ -40,6 +43,7 @@ export class BrandService {
         niche: input.niche,
         audience: input.audience,
         renderStyle: input.renderStyle,
+        useAiBackground: input.useAiBackground ?? false,
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
       },
       update: {
@@ -47,6 +51,7 @@ export class BrandService {
         niche: input.niche,
         audience: input.audience,
         renderStyle: input.renderStyle,
+        useAiBackground: input.useAiBackground ?? false,
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
       },
     });
@@ -73,6 +78,7 @@ export class BrandService {
         niche: input.niche,
         audience: input.audience,
         renderStyle: input.renderStyle,
+        useAiBackground: input.useAiBackground ?? false,
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
       },
     });

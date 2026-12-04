@@ -25,6 +25,11 @@ model Brand {
   // lemo-opuscar style slug this brand's films render in (e.g. "paper-popup").
   // Null until a style is actually chosen for the brand.
   renderStyle     String?
+  // Opt-in per brand: generate a one-off AI image (Gemini, via Composio) as
+  // the render background instead of searching Pixabay stock footage. Off
+  // by default — it costs real money per render, unlike the free Pixabay
+  // path — see gemini-image-background.ts.
+  useAiBackground Boolean  @default(false)
   enabledPlatforms String  // JSON-encoded Platform[] — SQLite has no native array type
   createdAt       DateTime @default(now())
 

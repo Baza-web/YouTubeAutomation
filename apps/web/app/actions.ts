@@ -15,13 +15,21 @@ import {
 } from '@baza/api';
 import type { ConnectablePlatform, MoodboardContext } from '@baza/api';
 
-function brandArgs(brand: { id: string; slug: string; niche: string; audience: string; renderStyle: string | null }) {
+function brandArgs(brand: {
+  id: string;
+  slug: string;
+  niche: string;
+  audience: string;
+  renderStyle: string | null;
+  useAiBackground: boolean;
+}) {
   return {
     id: brand.id,
     slug: brand.slug,
     niche: brand.niche,
     audience: brand.audience as Audience,
     renderStyle: brand.renderStyle,
+    useAiBackground: brand.useAiBackground,
   };
 }
 
@@ -59,11 +67,12 @@ export async function updateBrand(formData: FormData) {
   const niche = String(formData.get('niche') ?? '').trim();
   const audience = String(formData.get('audience') ?? 'GENERAL') as Audience;
   const renderStyle = String(formData.get('renderStyle') ?? '').trim() || undefined;
+  const useAiBackground = formData.get('useAiBackground') === 'on';
   const enabledPlatforms = PLATFORMS.filter((p) => formData.get(`platform-${p}`) === 'on');
   if (!brandId || !name || !niche) redirect(`/?error=${encodeURIComponent('Brand name and niche are required')}`);
   if (enabledPlatforms.length === 0) redirect(`/?error=${encodeURIComponent('Pick at least one platform')}`);
 
-  await brandService.update(brandId, { name, niche, audience, renderStyle, enabledPlatforms });
+  await brandService.update(brandId, { name, niche, audience, renderStyle, useAiBackground, enabledPlatforms });
   revalidatePath('/');
 }
 
@@ -146,6 +155,7 @@ export async function applySkillPack(formData: FormData) {
     niche: brand.niche,
     audience: brand.audience as Audience,
     renderStyle: pack!.renderStyle,
+    useAiBackground: brand.useAiBackground,
     enabledPlatforms: JSON.parse(brand.enabledPlatforms) as Platform[],
   });
 
