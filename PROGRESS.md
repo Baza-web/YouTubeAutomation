@@ -615,3 +615,59 @@ production — the real renderer works against whatever script text it
 gets, mock or real, but the mock's generic beat-template text is not
 real content. Audio is currently silent (no voiceover/music) — adding
 either is a deliberate future step, not done here.
+
+## Phase 3d — Fixed the real renderer in production + skill packs + AI Studio UI
+
+Phase 3c's real renderer shipped broken in production despite working
+in this sandbox against the same `ffmpeg-static` binary — two separate
+bugs, found and fixed one at a time by deploying, reproducing against
+the live dashboard with Playwright, and reading the actual error each
+time rather than guessing:
+
+1. First error: `ENOENT: no such file or directory, mkdir
+   '/var/task/apps/web/output'`. This was `FallbackVideoRenderer`'s
+   mock fallback failing — both `MockVideoRenderer` and
+   `FfmpegVideoRenderer`'s local-path fallback defaulted to
+   `process.cwd()/output`, which doesn't exist and can't be created on
+   Vercel's read-only-outside-`/tmp` filesystem. It was masking
+   whatever made the *real* renderer fail first. Fixed both to default
+   under the OS temp dir instead, and made `FallbackVideoRenderer`
+   preserve the primary error's message even if the fallback also
+   fails, instead of only ever showing the fallback's.
+2. With that masking gone, the real error surfaced: `spawn
+   .../.next/server/chunks/ffmpeg ENOENT`. `ffmpeg-static` resolves
+   its binary's path from `__dirname` at require time; webpack bundles
+   it into `.next/server/chunks/` and rewrites `__dirname` to that
+   fake build-output location instead of the real
+   `node_modules/ffmpeg-static` path. Fixed by adding `ffmpeg-static`
+   to `serverExternalPackages` in `next.config.mjs`, which keeps it
+   `require()`'d at runtime with its real path intact (the file is
+   still present there — `outputFileTracingIncludes` from Phase 3c
+   already copies it in). Also chmod the resolved binary to `0o755` on
+   every cold start defensively, since serverless packaging isn't
+   guaranteed to preserve `node_modules`' executable bit. Verified
+   live afterward: a real mp4 renders, uploads to Blob, and plays back
+   in the dashboard — no more `.mp4.stub` mock fallback.
+
+**Skill packs:** six one-click starting points (Kids & Nursery Rhymes,
+Beauty & Jewelry, Comedy Shorts, Finance & Money Tips, Fitness &
+Energy, Cozy Recipes), each a plain data object (`apps/api/src/skills/
+skill-packs.ts`) with a tone, content pillars, and a `renderStyle` key.
+Applying one (`applySkillPack` action) overwrites the brand's
+moodboard tone/pillars and its `renderStyle` field — a starting point,
+not a lock; the moodboard form underneath still edits freely after.
+`renderStyle` was previously an accepted-but-unused parameter in
+`FfmpegVideoRenderer` (`_renderStyle`); it now maps to a fixed accent
+color (`STYLE_COLORS`), so picking a skill pack visibly changes the
+rendered reel's look, not just the written tone.
+
+**AI Studio UI:** the brand page's old "Moodboard & AI brainstorm"
+card is now "🎬 AI Studio" — a skill-pack picker (cards, current pack
+marked Active), a static pipeline visual (Skill pack → Idea → Script →
+Render → Your approval), and three live stat tiles (waiting on you /
+approved / published) pulled from the brand's actual content items.
+The existing moodboard form moved into a collapsed "Fine-tune
+manually" panel underneath — still there, just no longer the first
+thing a brand owner sees. Verified live: applying a skill pack marks
+it Active and updates the brand's render style, and a subsequent
+brainstorm run produces real rendered videos visible inline.
