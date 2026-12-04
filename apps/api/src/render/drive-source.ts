@@ -132,6 +132,31 @@ export async function debugDriveAccess(brandSlug: string): Promise<Record<string
       authConfigInfo = { error: e instanceof Error ? e.message : String(e) };
     }
 
+    const brand = await prisma.brand.findUnique({ where: { slug: brandSlug } });
+    let storedConnection: unknown = null;
+    let connectedAccountRaw: unknown = null;
+    if (brand) {
+      const row = await prisma.socialConnection.findUnique({
+        where: { brandId_platform: { brandId: brand.id, platform: 'GOOGLE_DRIVE' } },
+      });
+      storedConnection = row;
+      if (row?.composioConnectedAccountId) {
+        try {
+          connectedAccountRaw = await composio.connectedAccounts.get(row.composioConnectedAccountId);
+        } catch (e) {
+          connectedAccountRaw = { error: e instanceof Error ? e.message : String(e) };
+        }
+      }
+    }
+
+    let allConnectedAccounts: unknown = null;
+    try {
+      const list = await composio.connectedAccounts.list({ toolkitSlugs: ['googledrive'] });
+      allConnectedAccounts = list.items;
+    } catch (e) {
+      allConnectedAccounts = { error: e instanceof Error ? e.message : String(e) };
+    }
+
     const session = await composio.create(brandSlug, { toolkits: ['googledrive'] });
 
     let folderResult: unknown;
@@ -157,7 +182,7 @@ export async function debugDriveAccess(brandSlug: string): Promise<Record<string
       anyFileResult = { threw: e instanceof Error ? e.message : String(e) };
     }
 
-    return { brandSlug, authConfigInfo, folderResult, anyFileResult };
+    return { brandSlug, authConfigInfo, storedConnection, connectedAccountRaw, allConnectedAccounts, folderResult, anyFileResult };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
