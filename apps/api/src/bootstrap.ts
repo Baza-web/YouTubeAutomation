@@ -121,13 +121,11 @@ export async function buildAgentPipelineForBrand(brand: {
   // script's own beat sheet via ffmpeg (no headless browser, no per-video
   // API cost) — see ffmpeg-video-renderer.ts. Falls back to the mock if a
   // render ever throws, so one bad script doesn't break a whole batch.
-  // TEMP DIAGNOSTIC: bypass the fallback so the real renderer's error
-  // surfaces in the dashboard instead of being silently swallowed, to find
-  // why it's still failing in production. Revert to FallbackVideoRenderer
-  // once the real cause is found.
-  const videoRenderer = new FfmpegVideoRenderer();
-  void FallbackVideoRenderer;
-  void MockVideoRenderer;
+  // Real, free rendering: a captioned vertical "text reel" built from the
+  // script's own beat sheet via ffmpeg (no headless browser, no per-video
+  // API cost) — see ffmpeg-video-renderer.ts. Falls back to the mock if a
+  // render ever throws, so one bad script doesn't break a whole batch.
+  const videoRenderer = new FallbackVideoRenderer(new FfmpegVideoRenderer(), new MockVideoRenderer());
 
   // This brand's own connected YouTube account (see SocialConnectionService),
   // not a single global COMPOSIO_USER_ID — each brand publishes through the

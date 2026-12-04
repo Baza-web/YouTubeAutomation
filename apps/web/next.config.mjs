@@ -2,7 +2,14 @@
 const nextConfig = {
   transpilePackages: ['@baza/api', '@baza/shared'],
   outputFileTracingRoot: new URL('../../', import.meta.url).pathname,
-  serverExternalPackages: ['@prisma/client'],
+  // ffmpeg-static computes its binary's path from `__dirname` at require
+  // time; webpack bundles modules into .next/server/chunks/ and rewrites
+  // __dirname to that fake location, which breaks the binary path (seen in
+  // production as "spawn .../.next/server/chunks/ffmpeg ENOENT"). Keeping
+  // it external means it's require()'d at runtime with its real
+  // node_modules path intact, which outputFileTracingIncludes below
+  // ensures actually exists in the deployed function.
+  serverExternalPackages: ['@prisma/client', 'ffmpeg-static'],
   // FfmpegVideoRenderer shells out to the ffmpeg-static binary and reads a
   // bundled font directory directly from disk (not via `require`/`import`
   // or `fs.readFile` on a static path), so Next's automatic file tracing
