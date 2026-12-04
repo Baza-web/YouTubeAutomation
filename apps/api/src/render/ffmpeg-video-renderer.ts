@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -249,6 +249,16 @@ export class FfmpegVideoRenderer implements VideoRenderer {
     try {
       const ffmpegPath = await resolveFfmpegPath();
       const musicFadeOutStart = Math.max(0, totalSeconds - 2);
+      // DIAGNOSTIC — remove after reading. Surfaces the real font-dir
+      // layout in the dashboard's error banner (log tooling can't reliably
+      // show runtime logs for this project).
+      let fontsListing: string;
+      try {
+        fontsListing = (await readdir(FONTS_DIR)).join(',');
+      } catch (e) {
+        fontsListing = `READDIR_FAILED: ${e instanceof Error ? e.message : String(e)}`;
+      }
+      throw new Error(`DIAG MODULE_DIR=${MODULE_DIR} FONTS_DIR=${FONTS_DIR} listing=[${fontsListing}]`);
       await execFileAsync(
         ffmpegPath,
         [
