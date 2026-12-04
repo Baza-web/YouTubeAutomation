@@ -94,12 +94,17 @@ export function BrandEngine({
         </form>
       </details>
 
-      <details className="brand-manage">
-        <summary>Moodboard {moodboard ? '' : '(not set up yet)'}</summary>
+      <section className="card">
+        <h2>Moodboard &amp; AI brainstorm</h2>
+        <p className="section-hint">
+          Set the brand&apos;s tone and topics once — the AI uses them to write new scripts, captions, and a free
+          animated reel automatically. Competitor links are used as <strong>style and topic inspiration only</strong> —
+          the AI never copies or reposts a competitor&apos;s actual content.
+        </p>
 
-        <form action={saveMoodboard} className="form-row" style={{ marginTop: '0.8rem', alignItems: 'flex-start' }}>
+        <form action={saveMoodboard} className="form-grid">
           <input type="hidden" name="brandId" value={brand.id} />
-          <div style={{ flex: 1, minWidth: 220 }}>
+          <div>
             <label htmlFor="mb-tone">Tone notes</label>
             <input
               type="text"
@@ -109,12 +114,12 @@ export function BrandEngine({
               placeholder="e.g. warm, playful, short punchy sentences"
             />
           </div>
-          <div style={{ flex: 1, minWidth: 220 }}>
+          <div>
             <label htmlFor="mb-pillars">Content pillars (one per line)</label>
             <textarea name="contentPillars" id="mb-pillars" rows={3} defaultValue={pillars.join('\n')} placeholder={'e.g. morning routines\nbefore/after transformations'} />
           </div>
-          <div style={{ flex: 1, minWidth: 220 }}>
-            <label htmlFor="mb-competitors">Competitor links (one per line)</label>
+          <div>
+            <label htmlFor="mb-competitors">Competitors to draw inspiration from (one link per line)</label>
             <textarea
               name="competitorLinks"
               id="mb-competitors"
@@ -123,24 +128,31 @@ export function BrandEngine({
               placeholder={'https://youtube.com/@someaccount\nhttps://instagram.com/someaccount'}
             />
           </div>
-          <div style={{ flex: 1, minWidth: 220 }}>
+          <div>
             <label htmlFor="mb-images">Reference image URLs (one per line)</label>
             <textarea name="referenceImageUrls" id="mb-images" rows={3} defaultValue={images.join('\n')} />
           </div>
-          <button type="submit">Save moodboard</button>
+          <button type="submit" style={{ justifySelf: 'start' }}>
+            Save moodboard
+          </button>
         </form>
 
-        <form action={brainstormIdeas} className="form-row" style={{ marginTop: '0.6rem' }}>
+        <form action={brainstormIdeas} className="brainstorm-bar">
           <input type="hidden" name="brandId" value={brand.id} />
           <div>
-            <label htmlFor="mb-count">How many ideas</label>
+            <label htmlFor="mb-count">Ideas to generate</label>
             <input type="number" name="count" id="mb-count" defaultValue={2} min={1} max={10} style={{ width: 70 }} />
           </div>
           <button type="submit">Brainstorm ideas now</button>
+          <span className="section-hint" style={{ margin: 0 }}>
+            Each idea runs all the way to a rendered reel, waiting in &quot;Pending your approval&quot; below.
+          </span>
         </form>
-      </details>
+      </section>
 
-      <div className="connections">
+      <section className="card">
+        <h2>Connected accounts</h2>
+        <div className="connections">
         {connections.map((conn) => (
           <div className="connection" key={conn.platform}>
             <span className={`pill conn-${conn.status}`}>
@@ -169,27 +181,25 @@ export function BrandEngine({
             )}
           </div>
         ))}
-      </div>
+        </div>
 
-      <section className="card">
-        <h2>New content</h2>
-        <form action={createContent} className="form-row">
+        <form action={createContent} className="form-row" style={{ marginTop: '1rem' }}>
           <input type="hidden" name="brandSlug" value={brand.slug} />
           <div style={{ flex: 1, minWidth: 220 }}>
-            <label htmlFor="topic">Topic</label>
+            <label htmlFor="topic">Or add one topic manually</label>
             <input type="text" name="topic" id="topic" placeholder="e.g. Five Little Ducks — counting song" required />
           </div>
           <button type="submit">Create</button>
         </form>
       </section>
 
-      <h3 style={{ marginTop: '1.5rem' }}>Pending your approval ({pending.length})</h3>
+      <h3 className="section-title">Pending your approval ({pending.length})</h3>
       {pending.length === 0 && <div className="item-detail">Nothing waiting on you right now.</div>}
       {pending.map((item) => (
         <ContentItemCard key={item.id} item={item} />
       ))}
 
-      <h3 style={{ marginTop: '1.5rem' }}>Schedule &amp; history</h3>
+      <h3 className="section-title">Schedule &amp; history</h3>
       {rest.length === 0 && <div className="item-detail">No other content yet for this brand.</div>}
       {rest.map((item) => (
         <ContentItemCard key={item.id} item={item} />
@@ -199,6 +209,9 @@ export function BrandEngine({
 }
 
 function ContentItemCard({ item }: { item: ContentItem }) {
+  const isPlayableVideo = !!item.assetPath && /^https?:\/\//.test(item.assetPath);
+  const isLocalOnlyAsset = !!item.assetPath && !isPlayableVideo;
+
   return (
     <article className="item">
       <div className="item-top">
@@ -210,7 +223,7 @@ function ContentItemCard({ item }: { item: ContentItem }) {
       </div>
       <div className="item-detail">
         {item.platform} · created {item.createdAt.toLocaleString()}
-        {item.assetPath && <> · asset: {item.assetPath}</>}
+        {isLocalOnlyAsset && <> · local asset: {item.assetPath}</>}
         {item.publishedUrl && (
           <>
             {' '}
@@ -223,6 +236,11 @@ function ContentItemCard({ item }: { item: ContentItem }) {
       </div>
 
       {item.caption && <div className="item-detail">Caption: {item.caption}</div>}
+
+      {isPlayableVideo && (
+        // eslint-disable-next-line jsx-a11y/media-has-caption
+        <video className="reel-preview" src={item.assetPath!} controls preload="metadata" />
+      )}
 
       {item.scriptText && (
         <details>

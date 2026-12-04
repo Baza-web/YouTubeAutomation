@@ -512,3 +512,106 @@ No schema or backend changes were needed — every brand already ran
 through the same isolated `BrandScopedRepository`/pipeline underneath;
 this was purely a dashboard information-architecture fix to make that
 per-brand isolation visible and navigable as brand count grows.
+
+## Phase 3c — Real, free video rendering + UI/UX pass
+
+The user asked for competitor-inspired reels with "free AI animated
+videos" and a cleaner UI, after pointing at two GitHub repos
+(`kaomei/stickman-video-director`, `heygen-com/hyperframes`) as
+possible skills to install. Both were researched first (two parallel
+web-fetch agents) rather than installed blind:
+
+- **`heygen-com/hyperframes`** — genuinely official (GitHub
+  domain-verified badge proving the org controls heygen.com). Its
+  open-source core renders locally via headless Chrome + ffmpeg for
+  free, but that needs an always-on server; Vercel's serverless
+  functions can't host headless Chrome, which is the same constraint
+  that blocked a real lemo-opuscar render earlier in this project
+  (see Phase 1 above).
+- **`kaomei/stickman-video-director`** — a real Claude Code skill
+  (MIT), but not free or headless in practice: its "Code Engine" mode
+  still needs a separate image-gen tool and TTS voice, and it's built
+  to run inside an interactive, human-approved Claude Code session —
+  not something a cron job can call unattended.
+
+Neither fit an unattended render step. What was actually buildable for
+genuinely $0 marginal cost, run unattended, inside Vercel's serverless
+functions: **render the AI script-writer's own beat sheet
+(HOOK/SETUP/TURN/ENDING/CTA) directly as an animated vertical
+"text reel"**, using ffmpeg alone — no headless browser, no paid
+video-gen API.
+
+**`FfmpegVideoRenderer`** (`apps/api/src/render/ffmpeg-video-renderer.ts`)
+replaces `MockVideoRenderer` in the real agent pipeline:
+- Parses the script's beat sheet into timed caption cards (word-count
+  based duration, 2.4–6s each, capped at 45s total); falls back to
+  sentence-splitting for a script that doesn't follow the beat format.
+- Burns captions in via ffmpeg's `subtitles` filter (libass), **not**
+  `drawtext` — the static `ffmpeg-static` binary used for serverless
+  doesn't ship `drawtext` at all (confirmed by listing its filters
+  directly), but does ship `subtitles`/`ass`. A `.ass` subtitle file is
+  generated in code with per-card fade-in/out and three styles (hook,
+  caption, CTA/bottom bar for the brand handle).
+- Fonts are bundled in the repo (`apps/api/assets/fonts`, DejaVu Sans —
+  Bitstream Vera licensed, redistributable) and passed to the
+  `subtitles` filter's `fontsdir` option, so rendering never depends on
+  whatever fonts happen to exist on the machine running it.
+- Background is a solid color picked deterministically from a hash of
+  the brand's slug (same brand → same color, different brands differ).
+- Verified for real in this sandbox: rendered an actual mp4 with the
+  production `ffmpeg-static` binary (not just the sandbox's own
+  ffmpeg), extracted frames, and visually confirmed legible captions —
+  see evidence note below.
+
+**Persistence across serverless invocations:** a render and a later
+publish are two separate Vercel function calls with no shared disk, so
+a local file path is useless. Provisioned a new Vercel Blob store
+(`baza-content-assets`, public access) and connected it to the `web`
+project — `BLOB_READ_WRITE_TOKEN` is now set automatically in all
+three environments. `FfmpegVideoRenderer` uploads the finished mp4
+there and returns its public URL when the token is present, falling
+back to a local `output/` path otherwise (keeps local CLI/demo use
+working unchanged). `ComposioYouTubePublisher` was updated to download
+a URL asset to a throwaway temp file first, since Composio's upload
+tool only reads local paths.
+
+**Resilience:** `FallbackVideoRenderer` wraps the real renderer —
+if it ever throws (a future malformed script, an ffmpeg edge case),
+it logs loudly and falls back to the mock for that one item instead
+of failing an entire brainstorm batch.
+
+**Deployment-size scoping:** the ffmpeg binary is ~77MB. Next's
+automatic file tracing doesn't discover it at all (it's referenced as
+a plain string handed to a spawned process, and `@vercel/blob`'s own
+files weren't picked up either from a conditional dynamic `import()`)
+so both had to be added via `outputFileTracingIncludes` in
+`next.config.mjs`, scoped to only the two routes that actually render
+(`/api/cron/brainstorm`, `/brands/[slug]`) so the other three
+functions don't carry 80MB they never use. Confirmed via the built
+`.next/*/*.nft.json` trace files before deploying, not assumed.
+
+**Competitor links, clarified, not "copied":** the moodboard's
+competitor-links field already only ever reached the AI brainstorm
+prompt as plain-text inspiration context — it was never live-scraped
+and nothing was changed to make it scrape now. What changed is the UI
+copy, explicit about why: the AI uses competitor links for style/topic
+inspiration only, never reproduces or reposts their actual content.
+Real competitor-content ingestion (pulling an actual competitor
+channel's real video titles) stays deliberately out of scope — it
+would need a dedicated Composio YouTube OAuth app first (the shared
+one is already quota-constrained, see Phase 3 above) and raises real
+IP/ToS questions a reel-generation feature shouldn't quietly take on.
+
+**Dashboard UI/UX pass:** moodboard + brainstorm moved out of a bare
+`<details>` into its own clearly-labeled card with a one-line
+explanation of what it does and the competitor-inspiration caveat; a
+pending item with a real (Blob-hosted) render now shows an inline
+`<video controls>` preview so an approver can actually watch the reel
+before approving, instead of a raw file-path string.
+
+**Still open:** `ANTHROPIC_API_KEY` is still not set on Vercel, so
+brainstorm/script-writing still fall back to deterministic mocks in
+production — the real renderer works against whatever script text it
+gets, mock or real, but the mock's generic beat-template text is not
+real content. Audio is currently silent (no voiceover/music) — adding
+either is a deliberate future step, not done here.

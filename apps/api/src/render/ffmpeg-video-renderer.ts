@@ -1,0 +1,215 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { VideoRenderer } from './renderer.interface.js';
+
+const execFileAsync = promisify(execFile);
+const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
+const FONTS_DIR = join(MODULE_DIR, '..', '..', 'assets', 'fonts');
+
+const WIDTH = 720;
+const HEIGHT = 1280;
+const FPS = 30;
+const MAX_TOTAL_SECONDS = 45;
+const WORDS_PER_SECOND = 2.3;
+const MIN_CARD_SECONDS = 2.4;
+const MAX_CARD_SECONDS = 6;
+const WRAP_COLUMNS = 22;
+
+// A small fixed palette, picked per brand from a hash of its slug so the
+// same brand always renders in the same color but different brands don't
+// all look identical. Saturated, legible-with-white-text, kids-safe tones.
+const PALETTE = ['0x2B6CB0', '0xB83280', '0x2F855A', '0xC05621', '0x6B46C1', '0x2C7A7B'];
+
+interface Card {
+  text: string;
+  kind: 'hook' | 'caption' | 'cta';
+}
+
+const BEAT_PATTERN = /^(HOOK|SETUP|TURN|ENDING|CTA)\s*(?:\([^)]*\))?\s*:\s*(.+)$/i;
+
+function parseBeats(scriptText: string): Card[] {
+  const cards: Card[] = [];
+  for (const rawLine of scriptText.split('\n')) {
+    const match = BEAT_PATTERN.exec(rawLine.trim());
+    if (!match) continue;
+    const beat = match[1].toUpperCase();
+    const text = match[2].trim();
+    if (!text) continue;
+    cards.push({ text, kind: beat === 'HOOK' ? 'hook' : beat === 'CTA' ? 'cta' : 'caption' });
+  }
+  if (cards.length > 0) return cards;
+
+  // Fallback: no recognizable beat sheet (e.g. a freeform script) — split
+  // into sentence-ish chunks instead of failing the render.
+  return scriptText
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 8)
+    .map((text, i, arr) => ({ text, kind: i === arr.length - 1 ? 'cta' : i === 0 ? 'hook' : 'caption' }) as Card);
+}
+
+function wordWrap(text: string, columns: number): string {
+  const words = text.split(/\s+/);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (next.length > columns && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.join('\\N');
+}
+
+function escapeAss(text: string): string {
+  return text.replace(/\\/g, '/').replace(/[{}]/g, '');
+}
+
+function brandColor(brandSlug: string): string {
+  let hash = 0;
+  for (let i = 0; i < brandSlug.length; i++) hash = (hash * 31 + brandSlug.charCodeAt(i)) >>> 0;
+  return PALETTE[hash % PALETTE.length];
+}
+
+function toAssTimestamp(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  const cs = Math.round((seconds - Math.floor(seconds)) * 100);
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+function buildAss(cards: Card[], brandSlug: string): { ass: string; totalSeconds: number } {
+  const durations = cards.map((card) => {
+    const words = card.text.split(/\s+/).length;
+    return Math.min(MAX_CARD_SECONDS, Math.max(MIN_CARD_SECONDS, words / WORDS_PER_SECOND));
+  });
+  const rawTotal = durations.reduce((a, b) => a + b, 0);
+  const scale = rawTotal > MAX_TOTAL_SECONDS ? MAX_TOTAL_SECONDS / rawTotal : 1;
+
+  const header = `[Script Info]
+ScriptType: v4.00+
+PlayResX: ${WIDTH}
+PlayResY: ${HEIGHT}
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Hook,DejaVu Sans,58,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,4,0,8,50,50,120,1
+Style: Caption,DejaVu Sans,48,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,4,0,5,60,60,0,1
+Style: CTA,DejaVu Sans,50,&H0000D7FF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,4,0,2,50,50,140,1
+Style: Brand,DejaVu Sans,30,&H00CCCCCC,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,40,40,50,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+`;
+
+  let t = 0;
+  const events: string[] = [];
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i];
+    const dur = durations[i] * scale;
+    const start = t;
+    const end = t + dur;
+    const style = card.kind === 'hook' ? 'Hook' : card.kind === 'cta' ? 'CTA' : 'Caption';
+    const wrapped = wordWrap(escapeAss(card.text), WRAP_COLUMNS);
+    events.push(`Dialogue: 0,${toAssTimestamp(start)},${toAssTimestamp(end)},${style},,0,0,0,,{\\fad(250,250)}${wrapped}`);
+    t = end;
+  }
+  const totalSeconds = Math.max(t, 1);
+  events.push(`Dialogue: 0,0:00:00.00,${toAssTimestamp(totalSeconds)},Brand,,0,0,0,,@${escapeAss(brandSlug)}`);
+
+  return { ass: header + events.join('\n') + '\n', totalSeconds };
+}
+
+async function resolveFfmpegPath(): Promise<string> {
+  try {
+    const mod = await import('ffmpeg-static');
+    const path = (mod as { default?: unknown }).default ?? mod;
+    if (typeof path === 'string' && path.length > 0) return path;
+  } catch {
+    // ffmpeg-static not installed in this environment (e.g. a lean CLI
+    // checkout) — fall back to whatever "ffmpeg" the system PATH has.
+  }
+  return 'ffmpeg';
+}
+
+/**
+ * Real, free VideoRenderer: no headless browser, no per-video API cost.
+ * Turns the AI script-writer's lemo-opuscar beat sheet (HOOK/SETUP/TURN/
+ * ENDING/CTA) directly into a vertical, captioned "text reel" — the same
+ * faceless-short format the beat structure was already written for —
+ * using ffmpeg's libass-based `subtitles` filter (not `drawtext`, which
+ * the static ffmpeg binary bundled for serverless doesn't include) with a
+ * font shipped in this repo (apps/api/assets/fonts) so rendering never
+ * depends on fonts happening to exist on whatever machine runs it.
+ *
+ * Output persistence: a real file on disk is useless across separate
+ * serverless invocations (render now, publish later), so when
+ * BLOB_READ_WRITE_TOKEN is set (Vercel deployments — see the connected
+ * "baza-content-assets" Blob store) the finished mp4 is uploaded to Vercel
+ * Blob and its public URL is returned. Without that token (local CLI/demo
+ * use) it falls back to a local output/ path, same convention as
+ * MockVideoRenderer.
+ */
+export class FfmpegVideoRenderer implements VideoRenderer {
+  constructor(private readonly outputRoot = join(process.cwd(), 'output')) {}
+
+  async render(scriptText: string, brandSlug: string, contentItemId: string, _renderStyle: string | null): Promise<string> {
+    const cards = parseBeats(scriptText);
+    const { ass, totalSeconds: rawTotalSeconds } = buildAss(cards, brandSlug);
+    const color = brandColor(brandSlug);
+
+    const workDir = await mkdtemp(join(tmpdir(), 'baza-render-'));
+    const assPath = join(workDir, 'captions.ass');
+    const outPath = join(workDir, 'out.mp4');
+    await writeFile(assPath, ass, 'utf8');
+
+    try {
+      const ffmpegPath = await resolveFfmpegPath();
+      const totalSeconds = Math.ceil(rawTotalSeconds) + 1;
+      await execFileAsync(
+        ffmpegPath,
+        [
+          '-y',
+          '-f', 'lavfi', '-i', `color=c=${color}:s=${WIDTH}x${HEIGHT}:d=${totalSeconds}:r=${FPS}`,
+          '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono',
+          '-vf', `subtitles=${assPath}:fontsdir=${FONTS_DIR}`,
+          '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+          '-c:a', 'aac', '-shortest', '-movflags', '+faststart',
+          outPath,
+        ],
+        { timeout: 60_000, maxBuffer: 1024 * 1024 * 16 },
+      );
+
+      const bytes = await readFile(outPath);
+
+      if (process.env.BLOB_READ_WRITE_TOKEN) {
+        const { put } = await import('@vercel/blob');
+        const blob = await put(`renders/${brandSlug}/${contentItemId}.mp4`, bytes, {
+          access: 'public',
+          contentType: 'video/mp4',
+          addRandomSuffix: false,
+        });
+        return blob.url;
+      }
+
+      const assetPath = join(this.outputRoot, brandSlug, `${contentItemId}.mp4`);
+      await mkdir(dirname(assetPath), { recursive: true });
+      await writeFile(assetPath, bytes);
+      return assetPath;
+    } finally {
+      await rm(workDir, { recursive: true, force: true });
+    }
+  }
+}

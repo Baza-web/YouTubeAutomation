@@ -6,6 +6,8 @@ import { ApprovalService } from './approval/approval.service.js';
 import { MockScriptWriter } from './render/mock-script-writer.js';
 import { AIScriptWriter } from './render/ai-script-writer.js';
 import { MockVideoRenderer } from './render/mock-video-renderer.js';
+import { FfmpegVideoRenderer } from './render/ffmpeg-video-renderer.js';
+import { FallbackVideoRenderer } from './render/fallback-video-renderer.js';
 import { MockYouTubePublisher } from './integration/mock-youtube-publisher.js';
 import { ComposioYouTubePublisher } from './integration/composio-youtube-publisher.js';
 import { SocialConnectionService } from './integration/social-connection.service.js';
@@ -115,9 +117,11 @@ export async function buildAgentPipelineForBrand(brand: {
     ideaGenerator = new MockIdeaGenerator();
   }
 
-  // Rendering stays mocked until a session with real ffmpeg 7+ runs the
-  // lemo-opuscar skill for this content item — see docs/phase1-publishing.md.
-  const videoRenderer = new MockVideoRenderer();
+  // Real, free rendering: a captioned vertical "text reel" built from the
+  // script's own beat sheet via ffmpeg (no headless browser, no per-video
+  // API cost) — see ffmpeg-video-renderer.ts. Falls back to the mock if a
+  // render ever throws, so one bad script doesn't break a whole batch.
+  const videoRenderer = new FallbackVideoRenderer(new FfmpegVideoRenderer(), new MockVideoRenderer());
 
   // This brand's own connected YouTube account (see SocialConnectionService),
   // not a single global COMPOSIO_USER_ID — each brand publishes through the
