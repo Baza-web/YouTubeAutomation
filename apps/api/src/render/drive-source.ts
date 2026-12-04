@@ -111,6 +111,46 @@ export async function listDriveFolders(brandSlug: string): Promise<{ id: string;
 }
 
 /**
+ * TEMPORARY diagnostic helper — not part of the product. Checks every
+ * stored SocialConnection row (any brand, any platform) against the
+ * *current* COMPOSIO_API_KEY, to see which ones still resolve after a key
+ * rotation. Delete alongside debugDriveAccess once diagnosed.
+ */
+export async function debugAllConnections(): Promise<Record<string, unknown>> {
+  const apiKey = process.env.COMPOSIO_API_KEY;
+  if (!apiKey) return { error: 'COMPOSIO_API_KEY not set' };
+  const composio = new Composio({ apiKey });
+  const rows = await prisma.socialConnection.findMany({
+    where: { status: 'CONNECTED' },
+    include: { brand: { select: { slug: true, name: true } } },
+  });
+  const checked = await Promise.all(
+    rows.map(async (row) => {
+      if (!row.composioConnectedAccountId) return { ...row, liveCheck: 'no composioConnectedAccountId' };
+      try {
+        const account = await composio.connectedAccounts.get(row.composioConnectedAccountId);
+        return {
+          brandSlug: row.brand.slug,
+          platform: row.platform,
+          composioConnectedAccountId: row.composioConnectedAccountId,
+          liveStatus: account.status,
+          authConfigId: (account as Record<string, unknown>).authConfig,
+        };
+      } catch (e) {
+        return {
+          brandSlug: row.brand.slug,
+          platform: row.platform,
+          composioConnectedAccountId: row.composioConnectedAccountId,
+          liveCheck: 'threw',
+          error: e instanceof Error ? e.message : String(e),
+        };
+      }
+    }),
+  );
+  return { checked };
+}
+
+/**
  * TEMPORARY diagnostic helper — not part of the product. Returns the raw
  * Composio result (including thrown errors) for a brand's googledrive
  * session, so a silent failure that listDriveFolders/syncDriveQueue
