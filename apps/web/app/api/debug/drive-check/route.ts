@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { prisma, syncDriveQueue, socialConnectionService, buildAgentPipelineForBrand } from '@baza/api';
 import type { Platform } from '@baza/shared';
 
+export const maxDuration = 180;
+
 export async function GET(request: NextRequest) {
   const secret = process.env.DEBUG_API_SECRET;
   if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
