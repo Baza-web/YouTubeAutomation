@@ -15,12 +15,19 @@ export class FallbackVideoRenderer implements VideoRenderer {
   async render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null): Promise<string> {
     try {
       return await this.primary.render(scriptText, brandSlug, contentItemId, renderStyle);
-    } catch (err) {
-      console.error(
-        `[render] Real renderer failed for ${brandSlug}/${contentItemId}, falling back to mock:`,
-        err instanceof Error ? err.message : err,
-      );
-      return this.fallback.render(scriptText, brandSlug, contentItemId, renderStyle);
+    } catch (primaryErr) {
+      const primaryMessage = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
+      console.error(`[render] Real renderer failed for ${brandSlug}/${contentItemId}, falling back to mock:`, primaryMessage);
+      try {
+        return await this.fallback.render(scriptText, brandSlug, contentItemId, renderStyle);
+      } catch (fallbackErr) {
+        const fallbackMessage = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
+        console.error(`[render] Mock fallback also failed for ${brandSlug}/${contentItemId}:`, fallbackMessage);
+        // Surface the ORIGINAL failure, not the fallback's — the fallback
+        // failing too is usually an unrelated secondary issue (e.g. a
+        // read-only filesystem) that would otherwise mask the real cause.
+        throw new Error(`Render failed: ${primaryMessage} (fallback also failed: ${fallbackMessage})`);
+      }
     }
   }
 }

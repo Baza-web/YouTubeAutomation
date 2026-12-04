@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -136,7 +136,20 @@ async function resolveFfmpegPath(): Promise<string> {
   try {
     const mod = await import('ffmpeg-static');
     const path = (mod as { default?: unknown }).default ?? mod;
-    if (typeof path === 'string' && path.length > 0) return path;
+    if (typeof path === 'string' && path.length > 0) {
+      // Serverless packaging (Vercel's file tracing included this binary
+      // via outputFileTracingIncludes) doesn't reliably preserve the
+      // executable bit from node_modules, which makes execFile fail with
+      // EACCES even though the file is right there. Cheap and safe to
+      // force on every cold start; a failure here (e.g. read-only mount)
+      // is ignored and the exec attempt below surfaces the real error.
+      try {
+        await chmod(path, 0o755);
+      } catch {
+        // ignore — see comment above
+      }
+      return path;
+    }
   } catch {
     // ffmpeg-static not installed in this environment (e.g. a lean CLI
     // checkout) — fall back to whatever "ffmpeg" the system PATH has.
@@ -159,11 +172,12 @@ async function resolveFfmpegPath(): Promise<string> {
  * BLOB_READ_WRITE_TOKEN is set (Vercel deployments — see the connected
  * "baza-content-assets" Blob store) the finished mp4 is uploaded to Vercel
  * Blob and its public URL is returned. Without that token (local CLI/demo
- * use) it falls back to a local output/ path, same convention as
- * MockVideoRenderer.
+ * use) it falls back to a local path under the OS temp dir — not
+ * process.cwd()/output, which is read-only on Vercel's serverless
+ * filesystem outside /tmp — same convention as MockVideoRenderer.
  */
 export class FfmpegVideoRenderer implements VideoRenderer {
-  constructor(private readonly outputRoot = join(process.cwd(), 'output')) {}
+  constructor(private readonly outputRoot = join(tmpdir(), 'baza-output')) {}
 
   async render(scriptText: string, brandSlug: string, contentItemId: string, _renderStyle: string | null): Promise<string> {
     const cards = parseBeats(scriptText);

@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { VideoRenderer } from './renderer.interface.js';
 
@@ -10,9 +11,14 @@ import type { VideoRenderer } from './renderer.interface.js';
  * placeholder file instead, so the pipeline's RENDERED state is backed
  * by a real file on disk with a real path, exercising the same seam
  * (VideoRenderer.render) the real renderer will fill.
+ *
+ * Defaults to a path under the OS temp dir rather than process.cwd() —
+ * the latter is read-only outside /tmp on Vercel's serverless filesystem,
+ * which matters here because this class also serves as FallbackVideoRenderer's
+ * last resort when the real renderer throws.
  */
 export class MockVideoRenderer implements VideoRenderer {
-  constructor(private readonly outputRoot = join(process.cwd(), 'output')) {}
+  constructor(private readonly outputRoot = join(tmpdir(), 'baza-output')) {}
 
   async render(scriptText: string, brandSlug: string, contentItemId: string, renderStyle: string | null): Promise<string> {
     const assetPath = join(this.outputRoot, brandSlug, `${contentItemId}.mp4.stub`);
