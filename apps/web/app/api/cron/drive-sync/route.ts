@@ -1,10 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { prisma, socialConnectionService, syncDriveQueue } from '@baza/api';
+import { prisma, socialConnectionService, syncDriveQueue, buildAgentPipelineForBrand } from '@baza/api';
+import type { Platform } from '@baza/shared';
 
-// Just a Drive folder listing per brand — far cheaper than a brainstorm
-// tick (no AI calls, no ffmpeg) — so it runs hourly, independently of the
-// once-a-day brainstorm cron (see vercel.json).
-export const maxDuration = 60;
+// A plain Drive folder listing is far cheaper than a brainstorm tick (no
+// AI calls, no ffmpeg) — but DRIVE_LIBRARY brands also ingest a few clips
+// per tick here (download + blob upload + one caption-writer call each),
+// so this stays comfortably under Vercel Pro's ceiling rather than the
+// bare-listing-only 60s it used to need.
+export const maxDuration = 120;
+
+/** Per brand, per tick — keeps this cron well under its own time budget regardless of queue size. */
+const MAX_DRIVE_LIBRARY_INGEST_PER_TICK = 3;
 
 /**
  * Keeps each opted-in brand's DriveSourceClip queue (drive-source.ts)
@@ -39,7 +45,34 @@ export async function GET(request: NextRequest) {
         { id: brand.id, slug: brand.slug, driveFolderId: brand.driveFolderId },
         connected.composioConnectedAccountId,
       );
-      return { brand: brand.slug, queued: added };
+
+      if (brand.contentMode !== 'DRIVE_LIBRARY') {
+        return { brand: brand.slug, queued: added };
+      }
+
+      const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
+      const platform = enabledPlatforms[0];
+      const { driveLibrary } = await buildAgentPipelineForBrand({
+        id: brand.id,
+        slug: brand.slug,
+        niche: brand.niche,
+        audience: brand.audience as 'MADE_FOR_KIDS' | 'GENERAL',
+        renderStyle: brand.renderStyle,
+        useAiBackground: brand.useAiBackground,
+        driveFolderId: brand.driveFolderId,
+      });
+
+      let ingested = 0;
+      try {
+        for (let i = 0; i < MAX_DRIVE_LIBRARY_INGEST_PER_TICK; i++) {
+          const item = await driveLibrary.ingestNext(platform);
+          if (!item) break;
+          ingested++;
+        }
+      } catch (err) {
+        return { brand: brand.slug, queued: added, ingestError: err instanceof Error ? err.message : String(err) };
+      }
+      return { brand: brand.slug, queued: added, ingested };
     }),
   );
 

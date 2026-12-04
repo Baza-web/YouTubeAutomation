@@ -13,6 +13,15 @@ export const PLATFORMS: readonly Platform[] = ['YOUTUBE', 'INSTAGRAM', 'FACEBOOK
 export type Audience = 'MADE_FOR_KIDS' | 'GENERAL';
 
 /**
+ * How a brand's content gets made. AUTOMATED is the original pipeline:
+ * AI brainstorms an idea, writes a script, and renders a video from
+ * scratch. DRIVE_LIBRARY is for a brand whose real Drive footage IS the
+ * content — no idea/script/render step, an AI caption writer just gives
+ * each clip a title + caption before it's ready for approval.
+ */
+export type ContentMode = 'AUTOMATED' | 'DRIVE_LIBRARY';
+
+/**
  * Lifecycle of a single piece of content, one brand at a time.
  * Mirrors the sample -> testing -> certificate -> approval -> issuance
  * pipeline shape from GemLab, with ApprovalDecision as the one

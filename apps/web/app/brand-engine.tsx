@@ -152,7 +152,11 @@ export function BrandEngine({
         </form>
       </details>
 
-      <StudioSection brand={brand} moodboard={moodboard} pillars={pillars} competitors={competitors} images={images} pending={pending.length} />
+      {brand.contentMode === 'DRIVE_LIBRARY' ? (
+        <DriveLibrarySection brand={brand} pending={pending.length} />
+      ) : (
+        <StudioSection brand={brand} moodboard={moodboard} pillars={pillars} competitors={competitors} images={images} pending={pending.length} />
+      )}
 
       <section className="card">
         <h2>Connected accounts</h2>
@@ -187,14 +191,16 @@ export function BrandEngine({
         ))}
         </div>
 
-        <form action={createContent} className="form-row" style={{ marginTop: '1rem' }}>
-          <input type="hidden" name="brandSlug" value={brand.slug} />
-          <div style={{ flex: 1, minWidth: 220 }}>
-            <label htmlFor="topic">Or add one topic manually</label>
-            <input type="text" name="topic" id="topic" placeholder="e.g. Five Little Ducks — counting song" required />
-          </div>
-          <button type="submit">Create</button>
-        </form>
+        {brand.contentMode !== 'DRIVE_LIBRARY' && (
+          <form action={createContent} className="form-row" style={{ marginTop: '1rem' }}>
+            <input type="hidden" name="brandSlug" value={brand.slug} />
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <label htmlFor="topic">Or add one topic manually</label>
+              <input type="text" name="topic" id="topic" placeholder="e.g. Five Little Ducks — counting song" required />
+            </div>
+            <button type="submit">Create</button>
+          </form>
+        )}
       </section>
 
       {awaitingRender.length > 0 && (
@@ -232,6 +238,82 @@ const PIPELINE_STAGES: { icon: string; label: string }[] = [
   { icon: '🎬', label: 'Render' },
   { icon: '✅', label: 'Your approval' },
 ];
+
+const DRIVE_LIBRARY_STAGES: { icon: string; label: string }[] = [
+  { icon: '📁', label: 'Your Drive clip' },
+  { icon: '✍️', label: 'AI caption' },
+  { icon: '✅', label: 'Your approval' },
+  { icon: '⏱', label: 'Scheduled' },
+];
+
+/**
+ * The "Drive library" brand's whole studio: no brainstorming, no AI
+ * video generation — new clips from the connected Drive folder get a
+ * title + caption written automatically and land straight in "Pending
+ * your approval" below, where picking a schedule time and approving is
+ * the only manual step left.
+ */
+function DriveLibrarySection({ brand, pending }: { brand: Brand & { contentItems: ContentItem[] }; pending: number }) {
+  const approved = brand.contentItems.filter((item) => item.status === 'APPROVED').length;
+  const published = brand.contentItems.filter((item) => item.status === 'PUBLISHED').length;
+
+  return (
+    <section className="card studio-card">
+      <h2>📁 Drive Library</h2>
+      <p className="section-hint">
+        This brand posts your own real footage, not AI-generated video. New clips from the Drive folder you pick
+        below get a title and caption written automatically, then wait right here for your approval — pick a
+        schedule time and approve, and it goes out on its own.
+      </p>
+
+      <div className="studio-pipeline" aria-label="Drive library pipeline">
+        {DRIVE_LIBRARY_STAGES.map((stage, i) => (
+          <span key={stage.label} className="studio-stage-wrap">
+            <span className="studio-stage">
+              <span aria-hidden="true">{stage.icon}</span> {stage.label}
+            </span>
+            {i < DRIVE_LIBRARY_STAGES.length - 1 && (
+              <span className="studio-stage-arrow" aria-hidden="true">
+                →
+              </span>
+            )}
+          </span>
+        ))}
+      </div>
+
+      <div className="studio-stats">
+        <div className="stat-tile">
+          <div className="stat-num">{pending}</div>
+          <div className="stat-label">Waiting on you</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-num">{approved}</div>
+          <div className="stat-label">Approved, ready</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-num">{published}</div>
+          <div className="stat-label">Published</div>
+        </div>
+      </div>
+
+      {brand.driveFolderId ? (
+        <form action={syncDriveNow} className="brainstorm-bar">
+          <input type="hidden" name="brandId" value={brand.id} />
+          <button type="submit" className="brainstorm-cta">
+            📥 Check Drive for new videos now
+          </button>
+          <span className="section-hint" style={{ margin: 0 }}>
+            Also checked automatically every hour — this just does it right now instead of waiting.
+          </span>
+        </form>
+      ) : (
+        <div className="section-hint">
+          Pick a Drive folder in &quot;Edit / delete this brand&quot; above, then come back here to sync it.
+        </div>
+      )}
+    </section>
+  );
+}
 
 /**
  * Each brand's own AI Studio: pick a skill pack (sets tone + pillars + a

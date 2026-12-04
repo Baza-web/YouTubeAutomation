@@ -2,6 +2,7 @@ import type { Audience } from '@baza/shared';
 import { BrandService } from './brand/brand.service.js';
 import { BrandContext, BrandScopedContentRepository } from './common/tenancy/brand-scoped.repository.js';
 import { ContentPipelineService } from './pipeline/pipeline.service.js';
+import { DriveLibraryIngestService } from './pipeline/drive-library-ingest.service.js';
 import { ApprovalService } from './approval/approval.service.js';
 import { MockScriptWriter } from './render/mock-script-writer.js';
 import { AIScriptWriter } from './render/ai-script-writer.js';
@@ -14,9 +15,12 @@ import { SocialConnectionService } from './integration/social-connection.service
 import { MoodboardService } from './moodboard/moodboard.service.js';
 import { MockIdeaGenerator } from './render/mock-idea-generator.js';
 import { AIIdeaGenerator } from './render/ai-idea-generator.js';
+import { MockDriveCaptionWriter } from './render/mock-drive-caption-writer.js';
+import { AIDriveCaptionWriter } from './render/ai-drive-caption-writer.js';
 import type { ScriptWriter } from './render/renderer.interface.js';
 import type { Publisher } from './integration/publisher.interface.js';
 import type { IdeaGenerator } from './render/idea-generator.interface.js';
+import type { DriveCaptionWriter } from './render/drive-caption-writer.interface.js';
 
 export const brandService = new BrandService();
 export const moodboardService = new MoodboardService();
@@ -116,13 +120,16 @@ export async function buildAgentPipelineForBrand(brand: {
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   let scriptWriter: ScriptWriter;
   let ideaGenerator: IdeaGenerator;
+  let captionWriter: DriveCaptionWriter;
   if (anthropicKey) {
     scriptWriter = new AIScriptWriter({ apiKey: anthropicKey });
     ideaGenerator = new AIIdeaGenerator({ apiKey: anthropicKey });
+    captionWriter = new AIDriveCaptionWriter({ apiKey: anthropicKey });
   } else {
     console.warn('[agent] ANTHROPIC_API_KEY not set — falling back to MockScriptWriter (deterministic placeholder script).');
     scriptWriter = new MockScriptWriter();
     ideaGenerator = new MockIdeaGenerator();
+    captionWriter = new MockDriveCaptionWriter();
   }
 
   // Real, free rendering: a captioned vertical "text reel" built from the
@@ -174,5 +181,19 @@ export async function buildAgentPipelineForBrand(brand: {
     ideaGenerator,
   );
   const approval = new ApprovalService(contentRepo);
-  return { contentRepo, pipeline, approval };
+
+  // Built regardless of the brand's actual contentMode — cheap to
+  // construct, and callers (actions.ts, the drive-sync cron) decide
+  // whether to use it based on Brand.contentMode === 'DRIVE_LIBRARY'.
+  const driveLibrary = new DriveLibraryIngestService(
+    contentRepo,
+    brand.id,
+    brand.slug,
+    brand.niche,
+    brand.audience,
+    driveConnected?.composioConnectedAccountId ?? null,
+    captionWriter,
+  );
+
+  return { contentRepo, pipeline, approval, driveLibrary };
 }

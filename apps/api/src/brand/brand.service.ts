@@ -1,5 +1,5 @@
 import { prisma } from '../prisma/client.js';
-import type { Audience, Platform } from '@baza/shared';
+import type { Audience, ContentMode, Platform } from '@baza/shared';
 
 export interface RegisterBrandInput {
   slug: string;
@@ -12,6 +12,8 @@ export interface RegisterBrandInput {
   useAiBackground?: boolean;
   /** Google Drive folder ID this brand pulls ready-made video clips from — see drive-source.ts. Null/omitted until set. */
   driveFolderId?: string | null;
+  /** AUTOMATED (default) or DRIVE_LIBRARY — see schema.prisma. Chosen once at creation. */
+  contentMode?: ContentMode;
   enabledPlatforms: Platform[];
 }
 
@@ -48,6 +50,7 @@ export class BrandService {
         renderStyle: input.renderStyle,
         useAiBackground: input.useAiBackground ?? false,
         driveFolderId: input.driveFolderId,
+        contentMode: input.contentMode ?? 'AUTOMATED',
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
       },
       update: {
@@ -57,6 +60,7 @@ export class BrandService {
         renderStyle: input.renderStyle,
         useAiBackground: input.useAiBackground ?? false,
         driveFolderId: input.driveFolderId,
+        contentMode: input.contentMode ?? 'AUTOMATED',
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
       },
     });

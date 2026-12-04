@@ -3,6 +3,7 @@ export { BrandService } from './brand/brand.service.js';
 export type { RegisterBrandInput } from './brand/brand.service.js';
 export { ApprovalService } from './approval/approval.service.js';
 export { ContentPipelineService } from './pipeline/pipeline.service.js';
+export { DriveLibraryIngestService } from './pipeline/drive-library-ingest.service.js';
 export {
   BrandContext,
   BrandScopedContentRepository,

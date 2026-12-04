@@ -36,6 +36,12 @@ model Brand {
   // brand must also connect GOOGLE_DRIVE (SocialConnection) for it to do
   // anything.
   driveFolderId   String?
+  // "AUTOMATED" (brainstorm -> AI script -> ffmpeg render, the original
+  // pipeline) or "DRIVE_LIBRARY" (the brand's own real Drive footage IS
+  // the content — no script/render step; an AI caption writer just gives
+  // each clip a title + post caption before it goes to approval — see
+  // DriveLibraryIngestService). Chosen once at brand creation.
+  contentMode     String   @default("AUTOMATED")
   enabledPlatforms String  // JSON-encoded Platform[] — SQLite has no native array type
   createdAt       DateTime @default(now())
 

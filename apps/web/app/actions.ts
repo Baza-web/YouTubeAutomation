@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import type { Platform, Audience } from '@baza/shared';
+import type { Platform, Audience, ContentMode } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
 import {
   prisma,
@@ -49,6 +49,7 @@ export async function createBrand(formData: FormData) {
   const name = String(formData.get('name') ?? '').trim();
   const niche = String(formData.get('niche') ?? '').trim();
   const audience = String(formData.get('audience') ?? 'GENERAL') as Audience;
+  const contentMode = (String(formData.get('contentMode') ?? 'AUTOMATED') === 'DRIVE_LIBRARY' ? 'DRIVE_LIBRARY' : 'AUTOMATED') as ContentMode;
   const enabledPlatforms = PLATFORMS.filter((p) => formData.get(`platform-${p}`) === 'on');
   if (!name || !niche) redirect(`/?error=${encodeURIComponent('Brand name and niche are required')}`);
   if (enabledPlatforms.length === 0) redirect(`/?error=${encodeURIComponent('Pick at least one platform')}`);
@@ -59,7 +60,7 @@ export async function createBrand(formData: FormData) {
   const existing = await prisma.brand.findUnique({ where: { slug } });
   if (existing) redirect(`/?error=${encodeURIComponent(`A brand named "${name}" (slug "${slug}") already exists`)}`);
 
-  await brandService.register({ slug, name, niche, audience, enabledPlatforms });
+  await brandService.register({ slug, name, niche, audience, contentMode, enabledPlatforms });
   revalidatePath('/');
 }
 
@@ -107,12 +108,18 @@ export async function deleteBrand(formData: FormData) {
   revalidatePath('/');
 }
 
+/** Drive library ingestion is capped per manual sync so one click can't run long enough to hit the route's time budget. */
+const MAX_DRIVE_LIBRARY_INGEST_PER_SYNC = 5;
+
 /**
  * Manual "pull from Drive now" — the only other path that queues Drive
  * clips is the hourly drive-sync cron (apps/web/app/api/cron/drive-sync),
  * which can leave someone who just connected Drive and picked a folder
- * waiting up to an hour before anything renders with their own footage.
- * Same syncDriveQueue call the cron makes, just triggered on demand.
+ * waiting up to an hour before anything shows up. Same syncDriveQueue call
+ * the cron makes, just triggered on demand — and for a DRIVE_LIBRARY brand
+ * (see schema.prisma), goes one step further and actually turns each new
+ * clip into a ready-for-approval content item (caption written, no
+ * brainstorm/script/render needed — the clip itself is the content).
  */
 export async function syncDriveNow(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
@@ -135,11 +142,39 @@ export async function syncDriveNow(formData: FormData) {
     connected!.composioConnectedAccountId,
   );
 
+  if (brand.contentMode !== 'DRIVE_LIBRARY') {
+    redirect(
+      `/brands/${brand.slug}?notice=${encodeURIComponent(
+        added > 0
+          ? `Found ${added} new video${added === 1 ? '' : 's'} in your Drive folder — queued for rendering.`
+          : 'No new videos found in that Drive folder (already queued, or none there yet).',
+      )}`,
+    );
+  }
+
+  const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
+  const platform = enabledPlatforms[0];
+  const { driveLibrary } = await buildAgentPipelineForBrand(brandArgs(brand));
+
+  let ingested = 0;
+  try {
+    for (let i = 0; i < MAX_DRIVE_LIBRARY_INGEST_PER_SYNC; i++) {
+      const item = await driveLibrary.ingestNext(platform);
+      if (!item) break;
+      ingested++;
+    }
+  } catch (err) {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  revalidatePath('/');
   redirect(
     `/brands/${brand.slug}?notice=${encodeURIComponent(
-      added > 0
-        ? `Found ${added} new video${added === 1 ? '' : 's'} in your Drive folder — queued for rendering.`
-        : 'No new videos found in that Drive folder (already queued, or none there yet).',
+      ingested > 0
+        ? `${ingested} new video${ingested === 1 ? '' : 's'} captioned and waiting for your approval below.`
+        : added > 0
+          ? `Found ${added} new video${added === 1 ? '' : 's'} — still processing, check back in a moment.`
+          : 'No new videos found in that Drive folder (already processed, or none there yet).',
     )}`,
   );
 }

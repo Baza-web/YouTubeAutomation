@@ -48,6 +48,24 @@ export default async function BrandListPage({
               <option value="MADE_FOR_KIDS">Made for kids</option>
             </select>
           </div>
+          <div style={{ flex: '1 1 100%' }}>
+            <label>How does this brand make content?</label>
+            <div style={{ display: 'flex', gap: '1rem', paddingBlock: '0.3rem' }}>
+              <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
+                <input type="radio" name="contentMode" value="AUTOMATED" defaultChecked />
+                <span>
+                  <strong>Automated</strong> — AI brainstorms ideas, writes the script, and renders the video from scratch.
+                </span>
+              </label>
+              <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
+                <input type="radio" name="contentMode" value="DRIVE_LIBRARY" />
+                <span>
+                  <strong>Drive library</strong> — your own real footage from Google Drive is the content; AI just writes a
+                  title and caption for each clip. No brainstorming, no AI-generated video.
+                </span>
+              </label>
+            </div>
+          </div>
           <div>
             <label>Platforms</label>
             <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', paddingBlock: '0.3rem' }}>
@@ -76,6 +94,7 @@ export default async function BrandListPage({
               <div className="brand-meta">
                 {brand.niche} · {enabledPlatforms.join(', ')}
                 {brand.audience === 'MADE_FOR_KIDS' ? ' · made for kids' : ''}
+                {brand.contentMode === 'DRIVE_LIBRARY' ? ' · 📥 Drive library' : ''}
               </div>
               <div className="brand-card-open">Open brand engine →</div>
             </a>
