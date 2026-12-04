@@ -132,6 +132,18 @@ export async function debugDriveAccess(brandSlug: string): Promise<Record<string
       authConfigInfo = { error: e instanceof Error ? e.message : String(e) };
     }
 
+    let youtubeAuthConfigInfo: unknown = null;
+    try {
+      const authConfigs = await composio.authConfigs.list({ toolkit: 'youtube' });
+      youtubeAuthConfigInfo = authConfigs.items.map((c) => ({
+        id: c.id,
+        isComposioManaged: (c as Record<string, unknown>).isComposioManaged,
+        toolAccessConfig: (c as Record<string, unknown>).toolAccessConfig,
+      }));
+    } catch (e) {
+      youtubeAuthConfigInfo = { error: e instanceof Error ? e.message : String(e) };
+    }
+
     const brand = await prisma.brand.findUnique({ where: { slug: brandSlug } });
     let storedConnection: unknown = null;
     let connectedAccountRaw: unknown = null;
@@ -182,7 +194,16 @@ export async function debugDriveAccess(brandSlug: string): Promise<Record<string
       anyFileResult = { threw: e instanceof Error ? e.message : String(e) };
     }
 
-    return { brandSlug, authConfigInfo, storedConnection, connectedAccountRaw, allConnectedAccounts, folderResult, anyFileResult };
+    return {
+      brandSlug,
+      authConfigInfo,
+      youtubeAuthConfigInfo,
+      storedConnection,
+      connectedAccountRaw,
+      allConnectedAccounts,
+      folderResult,
+      anyFileResult,
+    };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
