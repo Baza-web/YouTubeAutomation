@@ -65,6 +65,13 @@ export class AIIdeaGenerator implements IdeaGenerator {
       body: JSON.stringify({
         model: this.opts.model ?? 'claude-sonnet-5-5',
         max_tokens: 1500,
+        // This model thinks by default, which otherwise eats the whole
+        // max_tokens budget before writing the actual JSON answer (seen in
+        // prod: stop_reason "max_tokens" with only an empty "thinking"
+        // block, no text block at all). The API's own error for this model
+        // says "disabled" isn't a valid value here — "between_tools" is
+        // (confirmed against the real API before deploying this).
+        thinking: { type: 'between_tools' },
         system,
         messages: [{ role: 'user', content: userPrompt }],
       }),

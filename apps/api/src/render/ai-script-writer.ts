@@ -56,7 +56,11 @@ export class AIScriptWriter implements ScriptWriter {
       },
       body: JSON.stringify({
         model: this.opts.model ?? 'claude-sonnet-5-5',
-        max_tokens: 500,
+        max_tokens: 700,
+        // See ai-idea-generator.ts: this model thinks by default, which
+        // otherwise consumes the whole max_tokens budget before writing
+        // the actual script.
+        thinking: { type: 'between_tools' },
         system,
         messages: [
           {
