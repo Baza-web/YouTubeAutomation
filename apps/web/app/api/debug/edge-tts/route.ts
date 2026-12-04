@@ -10,8 +10,8 @@ export const maxDuration = 30;
  * locally; see commit history). Remove once verified.
  */
 export async function GET(request: NextRequest) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret || request.headers.get('authorization') !== `Bearer ${cronSecret}`) {
+  const debugSecret = process.env.DEBUG_EDGE_TTS_SECRET;
+  if (!debugSecret || request.headers.get('authorization') !== `Bearer ${debugSecret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   try {
