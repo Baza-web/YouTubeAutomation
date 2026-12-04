@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +10,26 @@ import { synthesizeVoiceTrack, type CardTiming } from './speech.js';
 
 const execFileAsync = promisify(execFile);
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
-const FONTS_DIR = join(MODULE_DIR, '..', '..', 'assets', 'fonts');
+
+/**
+ * `import.meta.url`-based resolution (MODULE_DIR) is correct when this
+ * file runs from its real source location (plain tsx/CLI use), but on
+ * Vercel it bakes in the *build container's* absolute path
+ * (`/vercel/path0/...`), which doesn't exist at runtime — the deployed
+ * function's real root is `/var/task/...`. `process.cwd()` reliably
+ * reflects the real runtime root there instead (confirmed by directly
+ * listing candidate directories in production), so it's tried first;
+ * MODULE_DIR stays as a fallback for the plain-source case.
+ */
+function resolveFontsDir(): string {
+  const candidates = [
+    join(process.cwd(), '..', 'api', 'assets', 'fonts'),
+    join(MODULE_DIR, '..', '..', 'assets', 'fonts'),
+    join(process.cwd(), 'apps', 'api', 'assets', 'fonts'),
+  ];
+  return candidates.find((dir) => existsSync(dir)) ?? candidates[0];
+}
+const FONTS_DIR = resolveFontsDir();
 
 const WIDTH = 720;
 const HEIGHT = 1280;
@@ -249,28 +269,6 @@ export class FfmpegVideoRenderer implements VideoRenderer {
     try {
       const ffmpegPath = await resolveFfmpegPath();
       const musicFadeOutStart = Math.max(0, totalSeconds - 2);
-      // DIAGNOSTIC — remove after reading. Surfaces the real font-dir
-      // layout in the dashboard's error banner (log tooling can't reliably
-      // show runtime logs for this project).
-      const tryList = async (p: string) => {
-        try {
-          return `${p} => [${(await readdir(p)).join(',')}]`;
-        } catch (e) {
-          return `${p} => FAIL: ${e instanceof Error ? e.message : String(e)}`;
-        }
-      };
-      const report = (
-        await Promise.all([
-          tryList('/vercel/path0'),
-          tryList('/vercel/path0/apps'),
-          tryList('/vercel/path0/apps/api'),
-          tryList(process.cwd()),
-          tryList(join(process.cwd(), '..')),
-          tryList(join(process.cwd(), 'apps', 'api', 'assets', 'fonts')),
-          tryList(join(process.cwd(), '..', 'api', 'assets', 'fonts')),
-        ])
-      ).join(' || ');
-      throw new Error(`DIAG cwd=${process.cwd()} MODULE_DIR=${MODULE_DIR} ${report}`);
       await execFileAsync(
         ffmpegPath,
         [
