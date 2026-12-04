@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { VideoRenderer } from './renderer.interface.js';
 import { synthesizeVoiceTrack, type CardTiming } from './speech.js';
-import { fetchStockFootage } from './pexels-footage.js';
+import { fetchStockFootage } from './pixabay-footage.js';
 
 const execFileAsync = promisify(execFile);
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
@@ -267,10 +267,10 @@ export class FfmpegVideoRenderer implements VideoRenderer {
     await writeFile(assPath, ass, 'utf8');
     await writeFile(voicePath, track.wav);
 
-    // Real stock footage (see pexels-footage.ts) instead of a flat animated
-    // gradient, when a PEXELS_API_KEY is configured and a match is found in
+    // Real stock footage (see pixabay-footage.ts) instead of a flat animated
+    // gradient, when a PIXABAY_API_KEY is configured and a match is found in
     // time — best-effort and bounded well under the ffmpeg timeout below, so
-    // a slow/missing Pexels call never turns into a failed render.
+    // a slow/missing Pixabay call never turns into a failed render.
     const footage = await fetchStockFootage(topic ?? brandSlug);
     const footagePath = footage ? join(workDir, 'footage.mp4') : null;
     if (footage && footagePath) await writeFile(footagePath, footage);
