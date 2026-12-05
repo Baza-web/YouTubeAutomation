@@ -32,6 +32,7 @@ import {
 } from './actions';
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 import { DriveFolderBrowser } from './drive-folder-browser';
+import { EditInStudio } from './edit-in-studio';
 
 /**
  * One brand's whole "engine" — edit/delete, moodboard + brainstorm,
@@ -776,6 +777,8 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
               </button>
             </form>
           )}
+
+          {item.rawAssetPath && <EditInStudio contentItemId={item.id} assetPath={item.assetPath ?? ''} />}
         </details>
       )}
 

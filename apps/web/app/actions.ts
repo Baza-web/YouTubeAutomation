@@ -344,6 +344,33 @@ export async function regenerateDriveClip(formData: FormData) {
   redirect(`/brands/${brand.slug}?notice=${encodeURIComponent('Regenerated with your wording — check the preview below before you approve.')}`);
 }
 
+/**
+ * Second half of "Upload edited clip" (Human Studio → Edit in Studio): the
+ * browser has already put the exported file straight into Blob storage
+ * (api/drive-library/upload/route.ts — a real export is too big for a
+ * server action's own request body), so this just swaps the pending
+ * item's assetPath to that URL. Takes plain args, not FormData — called
+ * directly from the client component after its upload() call resolves,
+ * not from a <form>.
+ */
+export async function attachEditedDriveClip(id: string, assetPath: string): Promise<{ error?: string }> {
+  if (!id || !assetPath) return { error: 'Missing content item or uploaded file' };
+
+  const contentItem = await prisma.contentItem.findUnique({ where: { id } });
+  if (!contentItem) return { error: `No content item "${id}"` };
+
+  const brand = await brandService.getById(contentItem.brandId);
+  const requestAccountId = await resolveRequestAccountId();
+  if (brand.accountId !== requestAccountId) return { error: 'Brand not found' };
+
+  const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
+  await contentRepo.setStatus(id, contentItem.status as ContentStatus, { assetPath });
+  await logActivity(id, 'Video Editor', 'Replaced with a manually edited export', 'Uploaded from FreeCut (Human Studio editor)');
+
+  revalidatePath(`/brands/${brand.slug}`);
+  return {};
+}
+
 function numberOrUndefined(raw: FormDataEntryValue | null): number | undefined {
   const n = Number(raw);
   return raw && Number.isFinite(n) && n >= 0 ? n : undefined;
