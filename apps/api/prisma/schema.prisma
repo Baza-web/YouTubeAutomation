@@ -13,8 +13,35 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+// One per paying business (multi-tenant SaaS layer, above Brand). The
+// platform admin (gated login, see apps/web/middleware.ts — never a row in
+// this table) creates these and assigns a plan; an Account's own brands
+// only see their own data, same brand-scoping principle as everywhere
+// else, just one level up. passwordHash is bcrypt — this app never stores
+// or logs a plaintext password.
+model Account {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  // "LIMITED" | "MEDIUM" | "UNLIMITED" — see packages/shared PLAN_LIMITS
+  // for what each actually allows. Assigned by the platform admin today;
+  // Stripe will drive this once that's wired up (not yet connected).
+  plan                 String   @default("UNLIMITED")
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  // ACTIVE | PAST_DUE | CANCELED | TRIALING — inert until Stripe is wired;
+  // every Account is ACTIVE today.
+  subscriptionStatus   String   @default("ACTIVE")
+  createdAt            DateTime @default(now())
+
+  brands Brand[]
+}
+
 model Brand {
   id              String   @id @default(cuid())
+  accountId       String
+  account         Account  @relation(fields: [accountId], references: [id])
   slug            String   @unique
   name            String
   niche           String

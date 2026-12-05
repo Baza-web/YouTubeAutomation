@@ -46,6 +46,59 @@ export type ContentStatus =
   | 'PUBLISHED'
   | 'FAILED';
 
+/**
+ * Subscription plan a business (Account) is on. Limited/Medium are the two
+ * paid-tier guardrails; Unlimited is also what the platform's own house
+ * account (Basith's existing brands) runs on, same as a paying customer
+ * who's bought the top tier — no special-cased "owner" plan.
+ */
+export type Plan = 'LIMITED' | 'MEDIUM' | 'UNLIMITED';
+
+export const PLANS: readonly Plan[] = ['LIMITED', 'MEDIUM', 'UNLIMITED'];
+
+export interface PlanLimits {
+  /** null = no cap. */
+  maxBrands: number | null;
+  /** null = no cap. Counted per Account across all its brands, calendar month. */
+  maxContentItemsPerMonth: number | null;
+  /** null = no cap. */
+  maxPlatformsPerBrand: number | null;
+  allowedContentModes: readonly ContentMode[];
+  /** Cents/month, for display only — actual billing lives in Stripe once that's wired up. */
+  priceCents: number;
+}
+
+/**
+ * The limits a plan enforces, and the pitch behind them: Limited excludes
+ * DRIVE_AUTO_POST on purpose — it's the one content mode with zero human
+ * review, too much risk to hand a brand-new customer on the cheapest tier.
+ * Adjust these freely; nothing elsewhere hardcodes the numbers themselves,
+ * only this map.
+ */
+export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
+  LIMITED: {
+    maxBrands: 1,
+    maxContentItemsPerMonth: 30,
+    maxPlatformsPerBrand: 1,
+    allowedContentModes: ['AUTOMATED', 'DRIVE_LIBRARY'],
+    priceCents: 4900,
+  },
+  MEDIUM: {
+    maxBrands: 5,
+    maxContentItemsPerMonth: 150,
+    maxPlatformsPerBrand: 3,
+    allowedContentModes: ['AUTOMATED', 'DRIVE_LIBRARY', 'DRIVE_AUTO_POST'],
+    priceCents: 14900,
+  },
+  UNLIMITED: {
+    maxBrands: null,
+    maxContentItemsPerMonth: null,
+    maxPlatformsPerBrand: null,
+    allowedContentModes: ['AUTOMATED', 'DRIVE_LIBRARY', 'DRIVE_AUTO_POST'],
+    priceCents: 39900,
+  },
+};
+
 export interface BrandDTO {
   id: string;
   slug: string;

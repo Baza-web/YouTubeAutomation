@@ -1,7 +1,18 @@
 import { prisma } from '../prisma/client.js';
-import type { Audience, ContentMode, Platform } from '@baza/shared';
+import type { Audience, ContentMode, Platform, Plan } from '@baza/shared';
+import { PLAN_LIMITS } from '@baza/shared';
+
+/**
+ * The open dashboard (apps/web/app/page.tsx, no login) is scoped to this
+ * one Account until real tenant login exists — every brand created there
+ * lands under it, same as before the multi-tenant Account layer existed.
+ * A future customer's own account only gets brands once a tenant login
+ * flow exists to create them under their own accountId instead.
+ */
+const HOUSE_ACCOUNT_EMAIL = 'basith@yt.com';
 
 export interface RegisterBrandInput {
+  accountId: string;
   slug: string;
   name: string;
   niche: string;
@@ -39,10 +50,42 @@ export interface UpdateBrandInput {
  * other module which is scoped to one brand's data.
  */
 export class BrandService {
+  /** See HOUSE_ACCOUNT_EMAIL — the one Account the no-login dashboard creates brands under today. */
+  async getHouseAccountId(): Promise<string> {
+    const account = await prisma.account.findUnique({ where: { email: HOUSE_ACCOUNT_EMAIL } });
+    if (!account) throw new Error(`House account "${HOUSE_ACCOUNT_EMAIL}" is missing — this should have been created by the Account migration.`);
+    return account.id;
+  }
+
+  /** Throws a plain, user-facing message (shown as the dashboard's error banner) if the account's plan doesn't allow it. */
+  private async enforcePlanLimitsForNewBrand(accountId: string, contentMode: ContentMode, platformCount: number) {
+    const account = await prisma.account.findUniqueOrThrow({ where: { id: accountId } });
+    const limits = PLAN_LIMITS[account.plan as Plan];
+
+    if (limits.maxBrands !== null) {
+      const existing = await prisma.brand.count({ where: { accountId } });
+      if (existing >= limits.maxBrands) {
+        throw new Error(`Your plan (${account.plan}) allows at most ${limits.maxBrands} brand${limits.maxBrands === 1 ? '' : 's'} — upgrade to add another.`);
+      }
+    }
+    if (!limits.allowedContentModes.includes(contentMode)) {
+      throw new Error(`Your plan (${account.plan}) doesn't include ${contentMode === 'DRIVE_AUTO_POST' ? 'Auto Post' : contentMode} — upgrade to use it.`);
+    }
+    this.enforcePlatformCap(limits.maxPlatformsPerBrand, platformCount, account.plan);
+  }
+
+  private enforcePlatformCap(maxPlatformsPerBrand: number | null, platformCount: number, plan: string) {
+    if (maxPlatformsPerBrand !== null && platformCount > maxPlatformsPerBrand) {
+      throw new Error(`Your plan (${plan}) allows at most ${maxPlatformsPerBrand} platform${maxPlatformsPerBrand === 1 ? '' : 's'} per brand.`);
+    }
+  }
+
   async register(input: RegisterBrandInput) {
+    await this.enforcePlanLimitsForNewBrand(input.accountId, input.contentMode ?? 'AUTOMATED', input.enabledPlatforms.length);
     return prisma.brand.upsert({
       where: { slug: input.slug },
       create: {
+        accountId: input.accountId,
         slug: input.slug,
         name: input.name,
         niche: input.niche,
@@ -80,6 +123,11 @@ export class BrandService {
   }
 
   async update(id: string, input: UpdateBrandInput) {
+    const brand = await prisma.brand.findUniqueOrThrow({ where: { id } });
+    const account = await prisma.account.findUniqueOrThrow({ where: { id: brand.accountId } });
+    const limits = PLAN_LIMITS[account.plan as Plan];
+    this.enforcePlatformCap(limits.maxPlatformsPerBrand, input.enabledPlatforms.length, account.plan);
+
     return prisma.brand.update({
       where: { id },
       data: {

@@ -1,4 +1,5 @@
 import type { Audience, Platform } from '@baza/shared';
+import { prisma } from './prisma/client.js';
 import { BrandService } from './brand/brand.service.js';
 import { BrandContext, BrandScopedContentRepository } from './common/tenancy/brand-scoped.repository.js';
 import { ContentPipelineService } from './pipeline/pipeline.service.js';
@@ -55,7 +56,17 @@ export const socialConnectionService = new SocialConnectionService(process.env.C
  * it isn't being rendered in Phase 0.
  */
 export async function seedBrands() {
+  // Phase 0's demo/test brands need some Account to hang off of, same as
+  // any real brand since the multi-tenant Account layer was added — this
+  // is a throwaway one for the CLI demo only, never the house account real
+  // brands live under.
+  const demoAccount = await prisma.account.upsert({
+    where: { email: 'demo@baza.internal' },
+    create: { email: 'demo@baza.internal', name: 'Demo (seedBrands)', passwordHash: 'unused', plan: 'UNLIMITED' },
+    update: {},
+  });
   const brandA = await brandService.register({
+    accountId: demoAccount.id,
     slug: 'tiny-tunes',
     name: 'Tiny Tunes Studio',
     niche: 'kids nursery rhymes',
@@ -64,6 +75,7 @@ export async function seedBrands() {
     enabledPlatforms: ['YOUTUBE'],
   });
   const brandB = await brandService.register({
+    accountId: demoAccount.id,
     slug: 'gem-and-glow',
     name: 'Gem & Glow',
     niche: 'gem and jewelry knowledge',

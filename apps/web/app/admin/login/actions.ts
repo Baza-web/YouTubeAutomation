@@ -1,0 +1,42 @@
+'use server';
+
+import bcrypt from 'bcryptjs';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { ADMIN_SESSION_COOKIE, ADMIN_SESSION_MAX_AGE_SECONDS, createAdminSessionCookieValue } from '../../../lib/admin-session';
+
+export async function adminLogin(formData: FormData) {
+  const email = String(formData.get('email') ?? '').trim();
+  const password = String(formData.get('password') ?? '');
+
+  const adminEmail = process.env.ADMIN_EMAIL;
+  const adminPasswordHash = process.env.ADMIN_PASSWORD_HASH;
+  if (!adminEmail || !adminPasswordHash) {
+    redirect(`/admin/login?error=${encodeURIComponent('Admin login is not configured on this deployment yet.')}`);
+  }
+
+  // bcrypt.compare always runs, even on a wrong email, so a wrong email
+  // and a wrong password take the same time to reject — no timing signal
+  // either way reveals which one was wrong.
+  const passwordMatches = await bcrypt.compare(password, adminPasswordHash);
+  const emailMatches = email.toLowerCase() === adminEmail.toLowerCase();
+  if (!emailMatches || !passwordMatches) {
+    redirect(`/admin/login?error=${encodeURIComponent('Incorrect email or password.')}`);
+  }
+
+  const cookieStore = await cookies();
+  cookieStore.set(ADMIN_SESSION_COOKIE, createAdminSessionCookieValue(adminEmail), {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    maxAge: ADMIN_SESSION_MAX_AGE_SECONDS,
+    path: '/',
+  });
+  redirect('/admin');
+}
+
+export async function adminLogout() {
+  const cookieStore = await cookies();
+  cookieStore.delete(ADMIN_SESSION_COOKIE);
+  redirect('/admin/login');
+}

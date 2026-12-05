@@ -54,7 +54,10 @@ export async function createBrand(formData: FormData) {
   const name = String(formData.get('name') ?? '').trim();
   const niche = String(formData.get('niche') ?? '').trim();
   const audience = String(formData.get('audience') ?? 'GENERAL') as Audience;
-  const contentMode = (String(formData.get('contentMode') ?? 'AUTOMATED') === 'DRIVE_LIBRARY' ? 'DRIVE_LIBRARY' : 'AUTOMATED') as ContentMode;
+  const contentModeRaw = String(formData.get('contentMode') ?? 'AUTOMATED');
+  const contentMode = (
+    contentModeRaw === 'DRIVE_LIBRARY' || contentModeRaw === 'DRIVE_AUTO_POST' ? contentModeRaw : 'AUTOMATED'
+  ) as ContentMode;
   const enabledPlatforms = PLATFORMS.filter((p) => formData.get(`platform-${p}`) === 'on');
   if (!name || !niche) redirect(`/?error=${encodeURIComponent('Brand name and niche are required')}`);
   if (enabledPlatforms.length === 0) redirect(`/?error=${encodeURIComponent('Pick at least one platform')}`);
@@ -65,7 +68,12 @@ export async function createBrand(formData: FormData) {
   const existing = await prisma.brand.findUnique({ where: { slug } });
   if (existing) redirect(`/?error=${encodeURIComponent(`A brand named "${name}" (slug "${slug}") already exists`)}`);
 
-  await brandService.register({ slug, name, niche, audience, contentMode, enabledPlatforms });
+  const accountId = await brandService.getHouseAccountId();
+  try {
+    await brandService.register({ accountId, slug, name, niche, audience, contentMode, enabledPlatforms });
+  } catch (err) {
+    redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
   revalidatePath('/');
 }
 
