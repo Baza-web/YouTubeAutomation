@@ -87,6 +87,49 @@ export async function syncDriveQueue(
 }
 
 /**
+ * Lists the direct subfolders of one Drive folder (pass 'root' for the top
+ * level of "My Drive"), so the brand page can offer a real click-in folder
+ * browser — Drive A → Folder Aaa → Abb — instead of one flat list of every
+ * folder in the account. Best-effort like everything else here: any failure
+ * just comes back as an empty list rather than throwing.
+ */
+export async function listDriveFolderChildren(
+  brandSlug: string,
+  connectedAccountId: string,
+  parentId: string,
+): Promise<{ id: string; name: string }[]> {
+  const apiKey = process.env.COMPOSIO_API_KEY;
+  if (!apiKey) return [];
+  try {
+    const composio = new Composio({ apiKey });
+    const session = await composio.create(brandSlug, {
+      toolkits: ['googledrive'],
+      connectedAccounts: { googledrive: connectedAccountId },
+    });
+    const result = await withTimeout(
+      session.execute('GOOGLEDRIVE_FIND_FILE', {
+        folder_id: parentId,
+        q: "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+        fields: 'files(id,name)',
+        pageSize: 100,
+        orderBy: 'name',
+      }),
+      15_000,
+      'Drive folder children list',
+    );
+    if (result.resultType !== 'completed') {
+      console.error('[drive-source] listDriveFolderChildren: tool call did not complete', brandSlug, result);
+      return [];
+    }
+    const files = (result.data as { files?: { id: string; name: string }[] } | undefined)?.files ?? [];
+    return files.map((f) => ({ id: f.id, name: f.name }));
+  } catch (err) {
+    console.error('[drive-source] listDriveFolderChildren threw', brandSlug, err);
+    return [];
+  }
+}
+
+/**
  * Lists the connected Drive account's folders (any depth, not just root) so
  * the brand edit form can offer a real picker instead of asking the operator
  * to copy a folder ID out of a Drive URL. Best-effort like everything else

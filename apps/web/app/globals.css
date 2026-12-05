@@ -381,6 +381,63 @@ button.danger {
   border: 1px solid var(--crit);
 }
 
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.link-button:disabled {
+  color: var(--fg);
+  text-decoration: none;
+  cursor: default;
+}
+
+.drive-browser {
+  margin-top: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.8rem;
+  background: var(--surface-2);
+}
+
+.drive-browser-breadcrumb {
+  font-size: 0.86rem;
+  margin-bottom: 0.6rem;
+  word-break: break-word;
+}
+
+.drive-browser-list {
+  list-style: none;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.drive-browser-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.drive-browser-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 .brand-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

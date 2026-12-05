@@ -108,6 +108,35 @@ export async function deleteBrand(formData: FormData) {
   revalidatePath('/');
 }
 
+/**
+ * Saves the folder picked in the click-in Drive folder browser (DriveFolderBrowser)
+ * without requiring the full "Edit this brand" form — only driveFolderId changes,
+ * everything else on the brand is carried over as-is.
+ */
+export async function setDriveFolder(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const driveFolderId = String(formData.get('driveFolderId') ?? '').trim() || undefined;
+  const folderName = String(formData.get('folderName') ?? '').trim();
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
+
+  const brand = await brandService.getById(brandId);
+  await brandService.update(brandId, {
+    name: brand.name,
+    niche: brand.niche,
+    audience: brand.audience as Audience,
+    renderStyle: brand.renderStyle ?? undefined,
+    useAiBackground: brand.useAiBackground,
+    driveFolderId,
+    enabledPlatforms: JSON.parse(brand.enabledPlatforms),
+  });
+  revalidatePath(`/brands/${brand.slug}`);
+  redirect(
+    `/brands/${brand.slug}?notice=${encodeURIComponent(
+      driveFolderId ? `Now pulling from "${folderName || 'that folder'}".` : 'Drive folder cleared.',
+    )}`,
+  );
+}
+
 /** Drive library ingestion is capped per manual sync so one click can't run long enough to hit the route's time budget. */
 const MAX_DRIVE_LIBRARY_INGEST_PER_SYNC = 5;
 

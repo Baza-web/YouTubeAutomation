@@ -18,6 +18,7 @@ import {
   syncDriveNow,
 } from './actions';
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
+import { DriveFolderBrowser } from './drive-folder-browser';
 
 /**
  * One brand's whole "engine" — edit/delete, moodboard + brainstorm,
@@ -112,6 +113,11 @@ export function BrandEngine({
                 ? "Pick the folder this brand's videos should come from — takes priority over AI/stock backgrounds."
                 : 'Connect Google Drive below to pick a folder from a list, or paste its ID manually (the part of its Drive URL after /folders/).'}
             </div>
+            {connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED') && (
+              <div style={{ marginTop: '0.4rem' }}>
+                <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
+              </div>
+            )}
           </div>
 
           {brand.driveFolderId && (
@@ -153,7 +159,11 @@ export function BrandEngine({
       </details>
 
       {brand.contentMode === 'DRIVE_LIBRARY' ? (
-        <DriveLibrarySection brand={brand} pending={pending.length} />
+        <DriveLibrarySection
+          brand={brand}
+          pending={pending.length}
+          driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
+        />
       ) : (
         <StudioSection brand={brand} moodboard={moodboard} pillars={pillars} competitors={competitors} images={images} pending={pending.length} />
       )}
@@ -253,7 +263,15 @@ const DRIVE_LIBRARY_STAGES: { icon: string; label: string }[] = [
  * your approval" below, where picking a schedule time and approving is
  * the only manual step left.
  */
-function DriveLibrarySection({ brand, pending }: { brand: Brand & { contentItems: ContentItem[] }; pending: number }) {
+function DriveLibrarySection({
+  brand,
+  pending,
+  driveConnected,
+}: {
+  brand: Brand & { contentItems: ContentItem[] };
+  pending: number;
+  driveConnected: boolean;
+}) {
   const approved = brand.contentItems.filter((item) => item.status === 'APPROVED').length;
   const published = brand.contentItems.filter((item) => item.status === 'PUBLISHED').length;
 
@@ -296,8 +314,19 @@ function DriveLibrarySection({ brand, pending }: { brand: Brand & { contentItems
         </div>
       </div>
 
-      {brand.driveFolderId ? (
-        <form action={syncDriveNow} className="brainstorm-bar">
+      {driveConnected ? (
+        <>
+          <div className="section-hint">
+            {brand.driveFolderId ? <>Currently pulling from folder ID <code>{brand.driveFolderId}</code>.</> : 'No folder picked yet.'}
+          </div>
+          <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
+        </>
+      ) : (
+        <div className="section-hint">Connect Google Drive below first, then come back here to pick a folder.</div>
+      )}
+
+      {brand.driveFolderId && (
+        <form action={syncDriveNow} className="brainstorm-bar" style={{ marginTop: '0.8rem' }}>
           <input type="hidden" name="brandId" value={brand.id} />
           <button type="submit" className="brainstorm-cta">
             📥 Check Drive for new videos now
@@ -306,10 +335,6 @@ function DriveLibrarySection({ brand, pending }: { brand: Brand & { contentItems
             Also checked automatically every hour — this just does it right now instead of waiting.
           </span>
         </form>
-      ) : (
-        <div className="section-hint">
-          Pick a Drive folder in &quot;Edit / delete this brand&quot; above, then come back here to sync it.
-        </div>
       )}
     </section>
   );
