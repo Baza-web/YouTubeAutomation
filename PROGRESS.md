@@ -911,3 +911,12 @@ own uploads.
   song and clip at full volume (mute works); the saved video uses the set
   levels. The editor shows a note when that applies.
 - Renders are capped at 48s, same as before.
+- Output is now capped at 1080 on the shorter side (never upscaled). The
+  first live save, on a 2160x2160 clip, took 102s — at the edge of the
+  100s ffmpeg timeout; at 1080 the encode is about a quarter of the work.
+- Verified live: editor opens on a real pending clip, the library loads,
+  upload permission is issued, and a no-music save re-rendered correctly
+  with the text fix. NOT verified live: the file upload itself and a save
+  with a song — the test sandbox's network blocks the storage host
+  (vercel.com). The music mix was tested locally with the same ffmpeg
+  build.

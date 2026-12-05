@@ -18,6 +18,12 @@ const FONTS_DIR = resolveFontsDir();
 // app's serverless time budgets. Trims from the end only if hit.
 const MAX_DURATION_SECONDS = 48;
 const HOOK_DISPLAY_SECONDS = 4;
+// Output is capped at 1080 on the shorter side. Shorts, Reels and TikTok
+// all deliver at 1080 anyway, and encode time scales with pixel count: a
+// 2160x2160 source took ~100s to save from the editor in production —
+// right at this file's own ffmpeg timeout — where the same clip at 1080
+// is roughly a quarter of the work. Smaller sources are never upscaled.
+const MAX_SHORT_SIDE = 1080;
 
 function clamp01(value: number): number {
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
@@ -230,8 +236,18 @@ export async function polishDriveClip(
     const totalSeconds = Math.min(availableSeconds, MAX_DURATION_SECONDS);
     const seekArgs = trimStart > 0 ? ['-ss', String(trimStart)] : [];
 
+    const shortSide = Math.min(width, height);
+    const scale = shortSide > MAX_SHORT_SIDE ? MAX_SHORT_SIDE / shortSide : 1;
+    // Even dimensions — libx264 with yuv420p rejects odd ones.
+    const outWidth = Math.round((width * scale) / 2) * 2;
+    const outHeight = Math.round((height * scale) / 2) * 2;
+    const scaleFilter = scale < 1 ? `scale=${outWidth}:${outHeight},` : '';
+
     const hasText = hookOverlay.trim().length > 0;
-    if (hasText) await writeFile(assPath, buildHookAss(hookOverlay, options.text, totalSeconds, { width, height }), 'utf8');
+    // Text is laid out against the frame it's drawn on — the scaled one.
+    if (hasText) {
+      await writeFile(assPath, buildHookAss(hookOverlay, options.text, totalSeconds, { width: outWidth, height: outHeight }), 'utf8');
+    }
 
     const originalVolume = clamp01(options.originalVolume ?? 1);
     const keepOriginal = hasAudio && originalVolume > 0;
@@ -280,7 +296,9 @@ export async function polishDriveClip(
       audioFilter = hasAudio ? `[0:a]volume=${originalVolume}[aout]` : '';
     }
 
-    const videoFilter = hasText ? `[0:v]subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout]` : `[0:v]null[vout]`;
+    const videoFilter = hasText
+      ? `[0:v]${scaleFilter}subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout]`
+      : `[0:v]${scaleFilter}null[vout]`;
     const outputMaps = ['-map', '[vout]', ...(audioFilter ? ['-map', '[aout]'] : [])];
 
     await execFileAsync(
