@@ -78,13 +78,6 @@ export default async function BrandEnginePage({
       )}
 
       <BrandEngine brand={brand} connections={connections} moodboard={moodboard} driveFolders={driveFolders} />
-
-      <footer>
-        Rendering is real and free (ffmpeg, no per-video cost). Real vs. mock per run is logged server-side (script
-        writer and brainstorm need <code>ANTHROPIC_API_KEY</code>, publish needs a <code>CONNECTED</code> account) —
-        see <code>docs/phase1-publishing.md</code>. Connecting an account goes through Composio&apos;s own OAuth
-        login — this app never sees or stores a password.
-      </footer>
     </div>
   );
 }
