@@ -37,6 +37,19 @@ const nextConfig = {
       '../../node_modules/text2wav/**',
       '../api/assets/fonts/**',
     ],
+    // The hourly Drive-sync cron (app/api/cron/drive-sync/route.ts) is the
+    // one that actually runs polishDriveClip for Drive Library brands — it
+    // was missing from this map, so that function's deployed bundle never
+    // had the ffmpeg binary or font dir on disk. execFileAsync then threw
+    // ENOENT on every run, silently caught by polishDriveClip's own
+    // best-effort fallback (original clip, musicAdded: false) — explaining
+    // why Drive Library items ingested via the cron never got music or the
+    // hook text burned in. No text2wav here — this route never does TTS.
+    '/api/cron/drive-sync': [
+      '../../node_modules/ffmpeg-static/**',
+      '../../node_modules/@vercel/blob/**',
+      '../api/assets/fonts/**',
+    ],
   },
   webpack(config) {
     // @baza/api's source uses NodeNext-style ".js" import specifiers that
