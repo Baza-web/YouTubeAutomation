@@ -411,6 +411,12 @@ export async function editContent(formData: FormData) {
 
   try {
     await contentRepo.update(id, { topic, caption, ...(scriptChanged ? { scriptText } : {}) });
+    await logActivity(
+      id,
+      'CEO',
+      scriptChanged ? 'Edited the script by hand' : 'Edited the topic/caption by hand',
+      topic,
+    );
     if (scriptChanged) {
       await pipeline.render(id);
       await pipeline.submitForApproval(id);

@@ -51,6 +51,7 @@ export class ContentPipelineService {
         caption: idea.caption,
         madeForKids: this.brandAudience === 'MADE_FOR_KIDS',
       });
+      await logActivity(item.id, 'Content Creator', 'Brainstormed the idea', idea.topic);
       item = await this.generateScript(item.id);
       created.push(item);
     }
@@ -64,11 +65,13 @@ export class ContentPipelineService {
   }
 
   async intake(topic: string, platform: Platform) {
-    return this.contentRepo.create({
+    const item = await this.contentRepo.create({
       platform,
       topic,
       madeForKids: this.brandAudience === 'MADE_FOR_KIDS',
     });
+    await logActivity(item.id, 'CEO', 'Typed a topic in manually (skipped AI brainstorm)', topic);
+    return item;
   }
 
   async generateScript(contentItemId: string) {
