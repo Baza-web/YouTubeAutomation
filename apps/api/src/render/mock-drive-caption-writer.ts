@@ -6,6 +6,7 @@ export class MockDriveCaptionWriter implements DriveCaptionWriter {
     return {
       topic: `[mock] ${input.fileName}`,
       caption: `[mock caption] A ${input.niche} moment from today. (real caption needs ANTHROPIC_API_KEY)`,
+      hookOverlay: `POV: a ${input.niche} moment`,
     };
   }
 }

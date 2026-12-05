@@ -13,13 +13,20 @@ no guessing at exact actions, colors, or people). Write the way a
 creator captions their own footage: warm, first-person where it fits,
 short.
 
+You also write one short line of on-screen text that gets burned onto
+the video itself, trending-reel style — almost always a "POV: ..."
+hook (lowercase, no punctuation at the end, 40 characters or fewer).
+This is separate from the caption: it's the text viewers see overlaid
+on the clip, not the post's written caption.
+
 Respond with ONLY a JSON object (no prose, no markdown fences), shaped
 exactly like:
-{"topic": "...", "caption": "..."}
+{"topic": "...", "caption": "...", "hookOverlay": "..."}
 
 "topic" is a short working title (shown to the operator, not posted).
 "caption" is the actual ready-to-post caption, including relevant
-hashtags.`;
+hashtags.
+"hookOverlay" is the short on-screen "POV: ..." hook line (<=40 chars).`;
 
 const KIDS_SAFETY_ADDENDUM = `This brand is MADE FOR KIDS (COPPA — under-13 audience). The caption must
 avoid anything frightening, violent, or sexual; no calls to action aimed
@@ -88,9 +95,9 @@ function parseCaption(text: string): DriveCaptionResult {
     throw new Error(`Drive caption writer returned invalid JSON: ${err instanceof Error ? err.message : String(err)}\n${text}`);
   }
 
-  const e = raw as { topic?: unknown; caption?: unknown };
+  const e = raw as { topic?: unknown; caption?: unknown; hookOverlay?: unknown };
   if (typeof e.topic !== 'string' || typeof e.caption !== 'string') {
     throw new Error(`Drive caption writer response missing topic/caption: ${JSON.stringify(raw)}`);
   }
-  return { topic: e.topic, caption: e.caption };
+  return { topic: e.topic, caption: e.caption, hookOverlay: typeof e.hookOverlay === 'string' ? e.hookOverlay : 'POV:' };
 }

@@ -9,8 +9,14 @@ import type { Platform } from '@baza/shared';
 // bare-listing-only 60s it used to need.
 export const maxDuration = 120;
 
-/** Per brand, per tick — keeps this cron well under its own time budget regardless of queue size. */
-const MAX_DRIVE_LIBRARY_INGEST_PER_TICK = 3;
+/**
+ * Per brand, per tick — keeps this cron well under its own time budget
+ * regardless of queue size. Lowered from 3 once each ingestion also ran a
+ * real ffmpeg polish pass (drive-clip-polish.ts) on top of the AI
+ * caption-writer call; it still runs every hour, so throughput recovers
+ * on its own across ticks.
+ */
+const MAX_DRIVE_LIBRARY_INGEST_PER_TICK = 1;
 
 /**
  * Keeps each opted-in brand's DriveSourceClip queue (drive-source.ts)

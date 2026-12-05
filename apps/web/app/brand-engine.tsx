@@ -252,6 +252,7 @@ const PIPELINE_STAGES: { icon: string; label: string }[] = [
 const DRIVE_LIBRARY_STAGES: { icon: string; label: string }[] = [
   { icon: '📁', label: 'Your Drive clip' },
   { icon: '✍️', label: 'AI caption' },
+  { icon: '🎵', label: 'Music + POV text' },
   { icon: '✅', label: 'Your approval' },
   { icon: '⏱', label: 'Scheduled' },
 ];
@@ -280,8 +281,9 @@ function DriveLibrarySection({
       <h2>📁 Drive Library</h2>
       <p className="section-hint">
         This brand posts your own real footage, not AI-generated video. New clips from the Drive folder you pick
-        below get a title and caption written automatically, then wait right here for your approval — pick a
-        schedule time and approve, and it goes out on its own.
+        below get a title and caption written automatically, a royalty-free music bed mixed under the clip&apos;s
+        own audio, and a short &quot;POV: …&quot; hook burned onto the video — then they wait right here for your
+        approval. Pick a schedule time and approve, and it goes out on its own.
       </p>
 
       <div className="studio-pipeline" aria-label="Drive library pipeline">

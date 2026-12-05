@@ -2,16 +2,20 @@ import type { Audience, Platform } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
 import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js';
+import { polishDriveClip } from '../render/drive-clip-polish.js';
 import type { DriveCaptionWriter } from '../render/drive-caption-writer.interface.js';
 
 /**
  * "Drive library" brands skip brainstorm/script/render entirely — the
  * Drive clip itself IS the content. This claims the next queued clip
- * (see drive-source.ts), downloads it, uploads it to the same blob
- * storage FfmpegVideoRenderer uses (so assetPath stays a plain URL the
- * publisher already knows how to handle), has the caption writer title
- * it, and drops it straight into PENDING_APPROVAL — ready for the human
- * to pick a schedule time and approve, same as any other content item.
+ * (see drive-source.ts), downloads it, has the caption writer title it
+ * (also writing the short on-screen hook line), runs a finishing pass
+ * (drive-clip-polish.ts: burns in that hook line + mixes in a royalty-free
+ * music bed under the clip's own audio), uploads the result to the same
+ * blob storage FfmpegVideoRenderer uses (so assetPath stays a plain URL
+ * the publisher already knows how to handle), and drops it straight into
+ * PENDING_APPROVAL — ready for the human to pick a schedule time and
+ * approve, same as any other content item.
  */
 export class DriveLibraryIngestService {
   constructor(
@@ -20,6 +24,7 @@ export class DriveLibraryIngestService {
     private readonly brandSlug: string,
     private readonly brandNiche: string,
     private readonly brandAudience: Audience,
+    private readonly brandRenderStyle: string | null,
     private readonly brandDriveConnectedAccountId: string | null,
     private readonly captionWriter: DriveCaptionWriter,
   ) {}
@@ -30,13 +35,11 @@ export class DriveLibraryIngestService {
     const claimed = await claimNextDriveClip(this.brandId);
     if (!claimed) return null;
 
-    const bytes = await downloadDriveClip(this.brandSlug, claimed.driveFileId, this.brandDriveConnectedAccountId);
-    if (!bytes) return null;
-
-    const assetPath = await uploadClip(this.brandSlug, claimed.driveFileId, bytes);
+    const rawBytes = await downloadDriveClip(this.brandSlug, claimed.driveFileId, this.brandDriveConnectedAccountId);
+    if (!rawBytes) return null;
 
     const moodboard = await prisma.moodboard.findUnique({ where: { brandId: this.brandId } });
-    const { topic, caption } = await this.captionWriter.write({
+    const { topic, caption, hookOverlay } = await this.captionWriter.write({
       fileName: claimed.fileName,
       niche: this.brandNiche,
       audience: this.brandAudience,
@@ -44,6 +47,13 @@ export class DriveLibraryIngestService {
       contentPillars: moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [],
       platform,
     });
+
+    // Finishing pass: burns in the hook line above + mixes in the same
+    // royalty-free music bed the AUTOMATED pipeline uses, under the clip's
+    // own original audio (see drive-clip-polish.ts). Best-effort — falls
+    // back to the raw clip unmodified on any failure, never blocks ingestion.
+    const polishedBytes = await polishDriveClip(rawBytes, this.brandRenderStyle, hookOverlay);
+    const assetPath = await uploadClip(this.brandSlug, claimed.driveFileId, polishedBytes);
 
     const item = await this.contentRepo.create({
       platform,

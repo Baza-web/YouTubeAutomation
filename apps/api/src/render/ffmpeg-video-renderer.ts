@@ -24,7 +24,7 @@ const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
  * listing candidate directories in production), so it's tried first;
  * MODULE_DIR stays as a fallback for the plain-source case.
  */
-function resolveFontsDir(): string {
+export function resolveFontsDir(): string {
   const candidates = [
     join(process.cwd(), '..', 'api', 'assets', 'fonts'),
     join(MODULE_DIR, '..', '..', 'assets', 'fonts'),
@@ -67,7 +67,7 @@ const STYLE_COLORS: Record<string, string> = {
 // picked per skill pack so the background music's mood roughly matches
 // the brand's tone (bright major triad vs. a mellower one) without
 // needing any sourced/licensed audio file.
-const STYLE_CHORDS: Record<string, [number, number, number]> = {
+export const STYLE_CHORDS: Record<string, [number, number, number]> = {
   'kids-bright': [261.63, 329.63, 392.0], // C major — bright, playful
   'elegant-jewel': [220.0, 277.18, 329.63], // A minor-ish, mellow
   'comedy-pop': [293.66, 369.99, 440.0], // D major, upbeat
@@ -76,7 +76,7 @@ const STYLE_CHORDS: Record<string, [number, number, number]> = {
   'cozy-recipe': [174.61, 220.0, 261.63], // F major, warm
   'lifestyle-warm': [207.65, 261.63, 311.13], // G#/Ab major-ish, warm and easy
 };
-const DEFAULT_CHORD: [number, number, number] = [220.0, 277.18, 329.63];
+export const DEFAULT_CHORD: [number, number, number] = [220.0, 277.18, 329.63];
 
 function darken(colorHex: string, factor: number): string {
   const hex = colorHex.replace(/^0x/, '');

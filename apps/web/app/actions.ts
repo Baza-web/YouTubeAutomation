@@ -137,8 +137,13 @@ export async function setDriveFolder(formData: FormData) {
   );
 }
 
-/** Drive library ingestion is capped per manual sync so one click can't run long enough to hit the route's time budget. */
-const MAX_DRIVE_LIBRARY_INGEST_PER_SYNC = 5;
+/**
+ * Drive library ingestion is capped per manual sync so one click can't run
+ * long enough to hit the route's time budget. Lowered from 5 once each
+ * ingestion also ran a real ffmpeg polish pass (drive-clip-polish.ts) —
+ * a few extra clicks is a fine trade for never timing out mid-sync.
+ */
+const MAX_DRIVE_LIBRARY_INGEST_PER_SYNC = 2;
 
 /**
  * Manual "pull from Drive now" — the only other path that queues Drive

@@ -191,6 +191,7 @@ export async function buildAgentPipelineForBrand(brand: {
     brand.slug,
     brand.niche,
     brand.audience,
+    brand.renderStyle ?? null,
     driveConnected?.composioConnectedAccountId ?? null,
     captionWriter,
   );

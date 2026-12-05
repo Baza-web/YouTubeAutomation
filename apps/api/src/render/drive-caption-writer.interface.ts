@@ -15,6 +15,12 @@ export interface DriveCaptionResult {
   topic: string;
   /** The actual social-post caption text (incl. hashtags), ready to post as-is. */
   caption: string;
+  /**
+   * A short (<=40 char) "POV: ..."-style hook line burned onto the video
+   * itself (drive-clip-polish.ts) — the trending-reel on-screen text, not
+   * the social caption. Same no-invented-visual-details rule as caption.
+   */
+  hookOverlay: string;
 }
 
 /**
