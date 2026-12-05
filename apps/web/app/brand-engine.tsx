@@ -555,8 +555,15 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
       )}
 
       {isPlayableVideo && (
-        // eslint-disable-next-line jsx-a11y/media-has-caption
-        <video className="reel-preview" src={item.assetPath!} controls preload="metadata" />
+        <div>
+          {item.status === 'PENDING_APPROVAL' && (
+            <div className="section-hint" style={{ marginBottom: '0.3rem' }}>
+              ▶️ Preview — this is the exact file that gets posted if you approve
+            </div>
+          )}
+          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+          <video className="reel-preview" src={item.assetPath!} controls preload="metadata" />
+        </div>
       )}
 
       {item.scriptText && (
@@ -621,14 +628,38 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
                 />
               </div>
               <div>
-                <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', textTransform: 'none', fontWeight: 400 }}>
-                  <input type="checkbox" name="addMusic" defaultChecked={item.musicAdded ?? true} />
-                  Add royalty-free background music
-                </label>
+                <label htmlFor={`edit-music-${item.id}`}>Music mood</label>
+                <select
+                  id={`edit-music-${item.id}`}
+                  name="musicStyle"
+                  defaultValue={item.musicAdded === false ? '' : '__default__'}
+                >
+                  <option value="">🔇 No music (clip already has its own sound)</option>
+                  <option value="__default__">🎵 Default for this brand</option>
+                  {SKILL_PACKS.map((pack) => (
+                    <option key={pack.id} value={pack.renderStyle}>
+                      {pack.icon} {pack.name}
+                    </option>
+                  ))}
+                </select>
                 <div className="section-hint" style={{ marginTop: '0.2rem' }}>
-                  Turn this off if this clip already has its own music/soundtrack — we can&apos;t tell that from the
-                  clip alone, so it&apos;s your call.
+                  Picks a royalty-free chord bed mixed under the clip&apos;s own audio — not tied to this brand&apos;s
+                  own look, so you can try any mood on any clip.
                 </div>
+              </div>
+              <div style={{ display: 'flex', gap: '0.6rem' }}>
+                <div>
+                  <label htmlFor={`edit-trim-start-${item.id}`}>Trim start (seconds)</label>
+                  <input type="number" id={`edit-trim-start-${item.id}`} name="trimStart" min={0} step={0.5} placeholder="0" />
+                </div>
+                <div>
+                  <label htmlFor={`edit-trim-end-${item.id}`}>Trim end (seconds)</label>
+                  <input type="number" id={`edit-trim-end-${item.id}`} name="trimEnd" min={0} step={0.5} placeholder="whole clip" />
+                </div>
+              </div>
+              <div className="section-hint" style={{ marginTop: '-0.3rem' }}>
+                Leave both blank to use the whole clip (up to 48s). Trim is always cut from your original footage, so
+                you can re-trim differently any time — it never stacks on a previous trim.
               </div>
               <button type="submit" style={{ justifySelf: 'start' }}>
                 🎬 Regenerate from original

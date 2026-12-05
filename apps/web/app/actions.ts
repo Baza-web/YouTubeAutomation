@@ -217,17 +217,25 @@ export async function syncDriveNow(formData: FormData) {
 }
 
 /**
- * Lets the operator type their own on-screen hook wording (or just tweak the
- * AI's) and/or flip whether a music bed gets mixed in, then re-renders from
- * the pristine original clip (ContentItem.rawAssetPath) — never from the
+ * Lets the operator type their own on-screen hook wording, pick a music
+ * mood (or none), and trim to a start/end range, then re-renders from the
+ * pristine original clip (ContentItem.rawAssetPath) — never from the
  * already-polished assetPath, which would stack a second music bed/hook line
- * on top of the first one. Drive Library pending items only; items ingested
- * before rawAssetPath existed have nothing to regenerate from.
+ * (and a second trim) on top of the first one. Drive Library pending items
+ * only; items ingested before rawAssetPath existed have nothing to
+ * regenerate from.
+ *
+ * musicStyle: "" = no music, "__default__" = brand's own renderStyle (the
+ * original behavior), or one of SKILL_PACKS' renderStyle slugs to pick a
+ * specific mood regardless of the brand's own style — see brand-engine.tsx.
  */
 export async function regenerateDriveClip(formData: FormData) {
   const id = String(formData.get('id') ?? '');
   const hookOverlay = String(formData.get('hookOverlay') ?? '').trim();
-  const addMusic = formData.get('addMusic') === 'on';
+  const musicStyle = String(formData.get('musicStyle') ?? '');
+  const addMusic = musicStyle !== '';
+  const trimStartSeconds = numberOrUndefined(formData.get('trimStart'));
+  const trimEndSeconds = numberOrUndefined(formData.get('trimEnd'));
   if (!id || !hookOverlay) redirect(`/?error=${encodeURIComponent('On-screen hook text is required')}`);
 
   const contentItem = await prisma.contentItem.findUnique({ where: { id } });
@@ -247,23 +255,39 @@ export async function regenerateDriveClip(formData: FormData) {
     if (!rawResponse.ok) throw new Error(`Could not fetch the original clip (HTTP ${rawResponse.status})`);
     const rawBytes = Buffer.from(await rawResponse.arrayBuffer());
 
-    const { bytes: polishedBytes, musicAdded } = await polishDriveClip(rawBytes, brand.renderStyle, hookOverlay, addMusic);
+    const renderStyle = musicStyle === '__default__' || musicStyle === '' ? brand.renderStyle : musicStyle;
+    const { bytes: polishedBytes, musicAdded } = await polishDriveClip(
+      rawBytes,
+      renderStyle,
+      hookOverlay,
+      addMusic,
+      { startSeconds: trimStartSeconds, endSeconds: trimEndSeconds },
+    );
     const assetPath = await uploadDriveLibraryClip(brand.slug, `${id}-regen-${Date.now()}`, polishedBytes);
 
     const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
     await contentRepo.setStatus(id, contentItem!.status as ContentStatus, { assetPath, hookOverlay, musicAdded });
+    const trimNote =
+      trimStartSeconds || trimEndSeconds
+        ? ` · trimmed to ${trimStartSeconds ?? 0}s–${trimEndSeconds ?? 'end'}`
+        : '';
     await logActivity(
       id,
       'Video Editor',
       'Regenerated from the original with your wording',
-      musicAdded ? 'burned in the new hook text and mixed in music' : 'burned in the new hook text (no music)',
+      (musicAdded ? 'burned in the new hook text and mixed in music' : 'burned in the new hook text (no music)') + trimNote,
     );
   } catch (err) {
     redirect(`/brands/${brand.slug}?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
   }
 
   revalidatePath(`/brands/${brand.slug}`);
-  redirect(`/brands/${brand.slug}?notice=${encodeURIComponent('Regenerated with your wording — check the preview below.')}`);
+  redirect(`/brands/${brand.slug}?notice=${encodeURIComponent('Regenerated with your wording — check the preview below before you approve.')}`);
+}
+
+function numberOrUndefined(raw: FormDataEntryValue | null): number | undefined {
+  const n = Number(raw);
+  return raw && Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
 function splitLines(raw: FormDataEntryValue | null): string[] {

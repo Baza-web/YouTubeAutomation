@@ -95,12 +95,17 @@ export interface PolishResult {
  * Best-effort like every other render step here: any failure returns the
  * original, unmodified bytes rather than failing the whole ingestion — a
  * clip with no polish is still fine to approve/post, just plainer.
+ *
+ * trim (optional) cuts the clip to [startSeconds, endSeconds) of the
+ * ORIGINAL file before anything else runs — hook timing, music fade and
+ * MAX_DURATION_SECONDS all apply to the trimmed length, not the original.
  */
 export async function polishDriveClip(
   clipBytes: Buffer,
   renderStyle: string | null,
   hookOverlay: string,
   addMusic: boolean,
+  trim?: { startSeconds?: number; endSeconds?: number },
 ): Promise<PolishResult> {
   let workDir: string | null = null;
   try {
@@ -113,7 +118,24 @@ export async function polishDriveClip(
     await writeFile(assPath, buildHookAss(hookOverlay), 'utf8');
 
     const { durationSeconds, hasAudio } = await probeClip(ffmpegPath, inPath);
-    const totalSeconds = durationSeconds > 0 ? Math.min(durationSeconds, MAX_DURATION_SECONDS) : MAX_DURATION_SECONDS;
+
+    // Trim is always relative to the pristine original clip (same "always
+    // start fresh from rawAssetPath" rule Regenerate already follows) —
+    // never to an already-trimmed/polished output, so re-trimming never
+    // compounds. Invalid ranges (start past the clip's own length) are
+    // ignored rather than rejected — best-effort, same as everything else
+    // in this file.
+    const rawStart = Math.max(0, trim?.startSeconds ?? 0);
+    const trimStart = durationSeconds > 0 && rawStart >= durationSeconds ? 0 : rawStart;
+    const trimEnd = trim?.endSeconds && trim.endSeconds > trimStart ? trim.endSeconds : null;
+    const availableSeconds =
+      trimEnd != null
+        ? trimEnd - trimStart
+        : durationSeconds > 0
+          ? durationSeconds - trimStart
+          : MAX_DURATION_SECONDS;
+    const totalSeconds = Math.min(availableSeconds, MAX_DURATION_SECONDS);
+    const seekArgs = trimStart > 0 ? ['-ss', String(trimStart)] : [];
 
     const musicInputArgs: string[] = [];
     let audioFilter: string;
@@ -142,6 +164,7 @@ export async function polishDriveClip(
       ffmpegPath,
       [
         '-y',
+        ...seekArgs,
         '-i', inPath,
         ...musicInputArgs,
         '-filter_complex',
