@@ -7,16 +7,38 @@ import { resolveFfmpegPath } from './ffmpeg-path.js';
 
 const execFileAsync = promisify(execFile);
 
-/** Parses ffmpeg's own `-i <file>` stderr for duration — see drive-clip-polish.ts's probeClip for the fuller version (also checks for audio). */
+/**
+ * Parses ffmpeg's own `-i <file>` stderr for duration — see
+ * drive-clip-polish.ts's probeClip for the fuller version (also checks for
+ * audio). Timeout bumped from 15s to 20s: seen in production on a real
+ * Drive clip whose probe came back empty here (silently falling back to
+ * filename-only captioning) even though polishDriveClip — running later in
+ * the same ingest, same file, same ffmpeg binary, container already warm —
+ * read/re-encoded it fine. Most likely a cold container's very first ffmpeg
+ * exec being slow enough to miss the old 15s window. No retry: this ingest
+ * loop already runs up to MAX_DRIVE_LIBRARY_INGEST_PER_SYNC times per
+ * request (actions.ts) inside a bounded route time budget, so doubling
+ * attempts here risked trading one rare miss for a worse one (timing out
+ * the whole sync) — a single, somewhat longer timeout plus real logging
+ * (so a genuine next failure is visible in Vercel logs instead of silent)
+ * is the safer fix.
+ */
 async function probeDurationSeconds(ffmpegPath: string, filePath: string): Promise<number> {
   let stderr = '';
   try {
-    await execFileAsync(ffmpegPath, ['-i', filePath], { timeout: 15_000 });
+    await execFileAsync(ffmpegPath, ['-i', filePath], { timeout: 20_000 });
   } catch (err) {
     stderr = (err as { stderr?: string }).stderr ?? '';
   }
   const match = stderr.match(/Duration:\s*(\d+):(\d{2}):(\d{2})\.(\d{2})/);
-  return match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(match[4]) / 100 : 0;
+  if (match) {
+    return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(match[4]) / 100;
+  }
+  console.error(
+    '[drive-frame-extractor] probe found no Duration in ffmpeg stderr',
+    stderr.slice(0, 500) || '(empty stderr — likely a timeout or crashed exec)',
+  );
+  return 0;
 }
 
 /**
