@@ -5,13 +5,20 @@ const ANTHROPIC_VERSION = '2023-06-01';
 
 const SYSTEM_PROMPT = `You write the title and social caption for a creator's own real video clip —
 a "Drive library" brand that posts its own footage as-is, with no AI
-script or AI-generated visuals. You have NOT seen the video, only its
-filename and the brand's niche/tone/content pillars, so write something
-that reads naturally for that niche without inventing specific visual
-details you can't actually know (no "as you can see in this clip...",
-no guessing at exact actions, colors, or people). Write the way a
-creator captions their own footage: warm, first-person where it fits,
-short.
+script or AI-generated visuals.
+
+You will usually be shown a few real still frames pulled from the actual
+clip — look at them and write about what's actually visible (setting,
+activity, mood, colors). Ground the caption/hook in what you can see,
+but don't over-claim beyond stills: you can't hear any audio/dialogue
+and can't know what happens between frames, so don't invent specific
+spoken words, sounds, or exact sequences of events. If no frames are
+given (extraction failed), fall back to writing from the filename and
+brand niche/tone alone, and don't claim to describe specific visuals
+you can't actually know in that case.
+
+Write the way a creator captions their own footage: warm, first-person
+where it fits, short.
 
 You also write one short line of on-screen text that gets burned onto
 the video itself, trending-reel style — almost always a "POV: ..."
@@ -45,15 +52,26 @@ export class AIDriveCaptionWriter implements DriveCaptionWriter {
   async write(input: DriveCaptionInput): Promise<DriveCaptionResult> {
     const system = input.audience === 'MADE_FOR_KIDS' ? `${SYSTEM_PROMPT}\n\n${KIDS_SAFETY_ADDENDUM}` : SYSTEM_PROMPT;
 
-    const userPrompt = [
+    const textPrompt = [
       `Niche: ${input.niche}`,
       `Platform: ${input.platform}`,
       `Clip filename: ${input.fileName}`,
       input.toneNotes ? `Tone notes: ${input.toneNotes}` : null,
       input.contentPillars.length > 0 ? `Content pillars: ${input.contentPillars.join('; ')}` : null,
+      input.previewFrames.length > 0
+        ? `Below are ${input.previewFrames.length} real still frames from this clip, in order.`
+        : '(No preview frames available — write from the filename/niche alone.)',
     ]
       .filter((line): line is string => line !== null)
       .join('\n');
+
+    const content: Array<Record<string, unknown>> = [{ type: 'text', text: textPrompt }];
+    for (const frame of input.previewFrames) {
+      content.push({
+        type: 'image',
+        source: { type: 'base64', media_type: 'image/jpeg', data: frame.toString('base64') },
+      });
+    }
 
     const response = await fetch(ANTHROPIC_API_URL, {
       method: 'POST',
@@ -67,7 +85,7 @@ export class AIDriveCaptionWriter implements DriveCaptionWriter {
         max_tokens: 600,
         thinking: { type: 'between_tools' },
         system,
-        messages: [{ role: 'user', content: userPrompt }],
+        messages: [{ role: 'user', content }],
       }),
     });
 

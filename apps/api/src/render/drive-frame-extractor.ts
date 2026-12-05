@@ -1,0 +1,68 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { resolveFfmpegPath } from './ffmpeg-path.js';
+
+const execFileAsync = promisify(execFile);
+
+/** Parses ffmpeg's own `-i <file>` stderr for duration — see drive-clip-polish.ts's probeClip for the fuller version (also checks for audio). */
+async function probeDurationSeconds(ffmpegPath: string, filePath: string): Promise<number> {
+  let stderr = '';
+  try {
+    await execFileAsync(ffmpegPath, ['-i', filePath], { timeout: 15_000 });
+  } catch (err) {
+    stderr = (err as { stderr?: string }).stderr ?? '';
+  }
+  const match = stderr.match(/Duration:\s*(\d+):(\d{2}):(\d{2})\.(\d{2})/);
+  return match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(match[4]) / 100 : 0;
+}
+
+/**
+ * Pulls a handful of evenly-spaced JPEG stills from a Drive clip so the AI
+ * caption writer can actually look at the footage instead of guessing from
+ * the filename alone (ai-drive-caption-writer.ts sends these as image
+ * content blocks). Best-effort: returns an empty array on any failure, and
+ * the caption writer falls back to filename-only captioning in that case —
+ * same "never fail ingestion over this" convention as every other render
+ * step here.
+ */
+export async function extractPreviewFrames(clipBytes: Buffer, count = 3): Promise<Buffer[]> {
+  let workDir: string | null = null;
+  try {
+    const ffmpegPath = await resolveFfmpegPath();
+    workDir = await mkdtemp(join(tmpdir(), 'baza-frames-'));
+    const inPath = join(workDir, 'in.mp4');
+    await writeFile(inPath, clipBytes);
+
+    const durationSeconds = await probeDurationSeconds(ffmpegPath, inPath);
+    if (durationSeconds <= 0) return [];
+
+    // Spread frames across the middle 80% of the clip (skip the very first/
+    // last instants, which are sometimes a black flash or a hard cut) —
+    // e.g. count=3 on a 10s clip grabs ~1.5s, 5s, 8.5s.
+    const frames: Buffer[] = [];
+    for (let i = 0; i < count; i++) {
+      const fraction = count === 1 ? 0.5 : 0.1 + (0.8 * i) / (count - 1);
+      const timestamp = Math.min(durationSeconds * fraction, Math.max(0, durationSeconds - 0.1));
+      const framePath = join(workDir, `frame-${i}.jpg`);
+      try {
+        await execFileAsync(
+          ffmpegPath,
+          ['-y', '-ss', timestamp.toFixed(2), '-i', inPath, '-frames:v', '1', '-q:v', '3', framePath],
+          { timeout: 15_000 },
+        );
+        frames.push(await readFile(framePath));
+      } catch (err) {
+        console.error('[drive-frame-extractor] failed to grab frame', i, err);
+      }
+    }
+    return frames;
+  } catch (err) {
+    console.error('[drive-frame-extractor] extractPreviewFrames failed', err);
+    return [];
+  } finally {
+    if (workDir) await rm(workDir, { recursive: true, force: true });
+  }
+}

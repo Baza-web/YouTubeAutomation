@@ -129,6 +129,22 @@ model ContentItem {
   madeForKids  Boolean  @default(false)
   scriptText   String?
   assetPath    String?
+  // The pristine, unpolished Drive clip (DriveLibraryIngestService) before
+  // any music/hook-text burn-in — kept so "Regenerate" (actions.ts) can
+  // re-polish from the original instead of stacking a second music bed or
+  // hook line onto an already-polished video. Null for AUTOMATED items
+  // (nothing "raw" to go back to — the renderer's own output is final).
+  rawAssetPath String?
+  // The short "POV: ..." on-screen hook line currently burned onto
+  // assetPath, editable in the approval UI and re-applied by Regenerate.
+  // Null for AUTOMATED items (their on-screen text is the beat-sheet
+  // captions, not this field).
+  hookOverlay  String?
+  // Whether assetPath currently has the royalty-free music bed mixed in —
+  // shown as a badge so the operator always knows which of their own
+  // clips got new audio vs. kept their original soundtrack as-is. Null =
+  // not applicable (AUTOMATED items always render with music baked in).
+  musicAdded   Boolean?
   publishedUrl String?
   // Set at approval time (ApprovalService.decide) when the approver picks a
   // future publish time instead of publishing right away. Null means "no

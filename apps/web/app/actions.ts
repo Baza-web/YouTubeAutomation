@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import type { Platform, Audience, ContentMode } from '@baza/shared';
+import type { Platform, Audience, ContentMode, ContentStatus } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
 import {
   prisma,
@@ -11,6 +11,8 @@ import {
   buildAgentPipelineForBrand,
   socialConnectionService,
   syncDriveQueue,
+  polishDriveClip,
+  uploadDriveLibraryClip,
   CONNECTABLE_PLATFORMS,
   SKILL_PACKS,
 } from '@baza/api';
@@ -211,6 +213,50 @@ export async function syncDriveNow(formData: FormData) {
           : 'No new videos found in that Drive folder (already processed, or none there yet).',
     )}`,
   );
+}
+
+/**
+ * Lets the operator type their own on-screen hook wording (or just tweak the
+ * AI's) and/or flip whether a music bed gets mixed in, then re-renders from
+ * the pristine original clip (ContentItem.rawAssetPath) — never from the
+ * already-polished assetPath, which would stack a second music bed/hook line
+ * on top of the first one. Drive Library pending items only; items ingested
+ * before rawAssetPath existed have nothing to regenerate from.
+ */
+export async function regenerateDriveClip(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  const hookOverlay = String(formData.get('hookOverlay') ?? '').trim();
+  const addMusic = formData.get('addMusic') === 'on';
+  if (!id || !hookOverlay) redirect(`/?error=${encodeURIComponent('On-screen hook text is required')}`);
+
+  const contentItem = await prisma.contentItem.findUnique({ where: { id } });
+  if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
+
+  const brand = await brandService.getById(contentItem!.brandId);
+  if (!contentItem!.rawAssetPath) {
+    redirect(
+      `/brands/${brand.slug}?error=${encodeURIComponent(
+        'This clip was ingested before "Regenerate" existed, so there’s no original to re-render from. Re-sync it from Drive to get a regenerate-able copy.',
+      )}`,
+    );
+  }
+
+  try {
+    const rawResponse = await fetch(contentItem!.rawAssetPath!);
+    if (!rawResponse.ok) throw new Error(`Could not fetch the original clip (HTTP ${rawResponse.status})`);
+    const rawBytes = Buffer.from(await rawResponse.arrayBuffer());
+
+    const { bytes: polishedBytes, musicAdded } = await polishDriveClip(rawBytes, brand.renderStyle, hookOverlay, addMusic);
+    const assetPath = await uploadDriveLibraryClip(brand.slug, `${id}-regen-${Date.now()}`, polishedBytes);
+
+    const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
+    await contentRepo.setStatus(id, contentItem!.status as ContentStatus, { assetPath, hookOverlay, musicAdded });
+  } catch (err) {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  revalidatePath(`/brands/${brand.slug}`);
+  redirect(`/brands/${brand.slug}?notice=${encodeURIComponent('Regenerated with your wording — check the preview below.')}`);
 }
 
 function splitLines(raw: FormDataEntryValue | null): string[] {

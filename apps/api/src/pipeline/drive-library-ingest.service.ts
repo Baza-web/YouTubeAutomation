@@ -3,19 +3,24 @@ import { prisma } from '../prisma/client.js';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
 import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js';
 import { polishDriveClip } from '../render/drive-clip-polish.js';
+import { extractPreviewFrames } from '../render/drive-frame-extractor.js';
 import type { DriveCaptionWriter } from '../render/drive-caption-writer.interface.js';
 
 /**
  * "Drive library" brands skip brainstorm/script/render entirely — the
- * Drive clip itself IS the content. This claims the next queued clip
- * (see drive-source.ts), downloads it, has the caption writer title it
+ * Drive clip itself IS the content. This claims the next queued clip (see
+ * drive-source.ts), downloads it, pulls a few real preview frames from it
+ * (drive-frame-extractor.ts) so the caption writer can actually look at the
+ * footage instead of guessing from the filename, has it title the clip
  * (also writing the short on-screen hook line), runs a finishing pass
  * (drive-clip-polish.ts: burns in that hook line + mixes in a royalty-free
- * music bed under the clip's own audio), uploads the result to the same
- * blob storage FfmpegVideoRenderer uses (so assetPath stays a plain URL
- * the publisher already knows how to handle), and drops it straight into
- * PENDING_APPROVAL — ready for the human to pick a schedule time and
- * approve, same as any other content item.
+ * music bed under the clip's own audio), uploads both the pristine original
+ * (rawAssetPath — so "Regenerate", actions.ts, can re-polish from scratch
+ * with different wording instead of stacking onto an already-polished
+ * video) and the polished result (assetPath, what the publisher actually
+ * posts) to the same blob storage FfmpegVideoRenderer uses, and drops it
+ * straight into PENDING_APPROVAL — ready for the human to pick a schedule
+ * time and approve, same as any other content item.
  */
 export class DriveLibraryIngestService {
   constructor(
@@ -38,6 +43,10 @@ export class DriveLibraryIngestService {
     const rawBytes = await downloadDriveClip(this.brandSlug, claimed.driveFileId, this.brandDriveConnectedAccountId);
     if (!rawBytes) return null;
 
+    // Real stills from the actual clip, so the caption writer can look at
+    // the footage instead of guessing from the filename (ai-drive-caption-writer.ts).
+    const previewFrames = await extractPreviewFrames(rawBytes);
+
     const moodboard = await prisma.moodboard.findUnique({ where: { brandId: this.brandId } });
     const { topic, caption, hookOverlay } = await this.captionWriter.write({
       fileName: claimed.fileName,
@@ -46,14 +55,18 @@ export class DriveLibraryIngestService {
       toneNotes: moodboard?.toneNotes ?? null,
       contentPillars: moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [],
       platform,
+      previewFrames,
     });
 
     // Finishing pass: burns in the hook line above + mixes in the same
     // royalty-free music bed the AUTOMATED pipeline uses, under the clip's
     // own original audio (see drive-clip-polish.ts). Best-effort — falls
     // back to the raw clip unmodified on any failure, never blocks ingestion.
-    const polishedBytes = await polishDriveClip(rawBytes, this.brandRenderStyle, hookOverlay);
-    const assetPath = await uploadClip(this.brandSlug, claimed.driveFileId, polishedBytes);
+    const { bytes: polishedBytes, musicAdded } = await polishDriveClip(rawBytes, this.brandRenderStyle, hookOverlay, true);
+    const [rawAssetPath, assetPath] = await Promise.all([
+      uploadClip(this.brandSlug, `${claimed.driveFileId}-raw`, rawBytes),
+      uploadClip(this.brandSlug, claimed.driveFileId, polishedBytes),
+    ]);
 
     const item = await this.contentRepo.create({
       platform,
@@ -61,12 +74,17 @@ export class DriveLibraryIngestService {
       caption,
       madeForKids: this.brandAudience === 'MADE_FOR_KIDS',
     });
-    return this.contentRepo.setStatus(item.id, 'PENDING_APPROVAL', { assetPath });
+    return this.contentRepo.setStatus(item.id, 'PENDING_APPROVAL', { assetPath, rawAssetPath, hookOverlay, musicAdded });
   }
 }
 
-/** Same Vercel Blob / local-tmp-fallback convention as FfmpegVideoRenderer.render — see its doc comment. */
-async function uploadClip(brandSlug: string, driveFileId: string, bytes: Buffer): Promise<string> {
+/**
+ * Same Vercel Blob / local-tmp-fallback convention as FfmpegVideoRenderer.render
+ * — see its doc comment. Exported (as uploadDriveLibraryClip, index.ts) so the
+ * "Regenerate" action (actions.ts) can re-upload a re-polished clip under the
+ * same naming/storage convention without duplicating this.
+ */
+export async function uploadClip(brandSlug: string, driveFileId: string, bytes: Buffer): Promise<string> {
   if (process.env.BLOB_READ_WRITE_TOKEN) {
     const { put } = await import('@vercel/blob');
     const blob = await put(`drive-library/${brandSlug}/${driveFileId}.mp4`, bytes, {

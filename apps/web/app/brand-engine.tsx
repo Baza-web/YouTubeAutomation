@@ -16,6 +16,7 @@ import {
   editContent,
   renderContent,
   syncDriveNow,
+  regenerateDriveClip,
 } from './actions';
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 import { DriveFolderBrowser } from './drive-folder-browser';
@@ -511,6 +512,12 @@ function ContentItemCard({ item }: { item: ContentItem }) {
       </div>
 
       {item.caption && <div className="item-detail">Caption: {item.caption}</div>}
+      {item.rawAssetPath && (
+        <div className="item-detail">
+          {item.musicAdded ? '🎵 Music added' : '🔇 Original audio kept as-is'}
+          {item.hookOverlay && <> · on-screen text: &quot;{item.hookOverlay}&quot;</>}
+        </div>
+      )}
 
       {isPlayableVideo && (
         // eslint-disable-next-line jsx-a11y/media-has-caption
@@ -562,6 +569,37 @@ function ContentItemCard({ item }: { item: ContentItem }) {
               Save changes
             </button>
           </form>
+
+          {item.rawAssetPath && (
+            <form action={regenerateDriveClip} className="form-grid" style={{ marginTop: '0.8rem' }}>
+              <input type="hidden" name="id" value={item.id} />
+              <div>
+                <label htmlFor={`edit-hook-${item.id}`}>On-screen text (burned onto the video)</label>
+                <input
+                  type="text"
+                  id={`edit-hook-${item.id}`}
+                  name="hookOverlay"
+                  defaultValue={item.hookOverlay ?? ''}
+                  placeholder="POV: ..."
+                  maxLength={80}
+                  required
+                />
+              </div>
+              <div>
+                <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', textTransform: 'none', fontWeight: 400 }}>
+                  <input type="checkbox" name="addMusic" defaultChecked={item.musicAdded ?? true} />
+                  Add royalty-free background music
+                </label>
+                <div className="section-hint" style={{ marginTop: '0.2rem' }}>
+                  Turn this off if this clip already has its own music/soundtrack — we can&apos;t tell that from the
+                  clip alone, so it&apos;s your call.
+                </div>
+              </div>
+              <button type="submit" style={{ justifySelf: 'start' }}>
+                🎬 Regenerate from original
+              </button>
+            </form>
+          )}
         </details>
       )}
 

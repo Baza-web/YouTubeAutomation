@@ -1,13 +1,20 @@
 import type { Audience, Platform } from '@baza/shared';
 
 export interface DriveCaptionInput {
-  /** The Drive file's own name — the only hint of what's actually in the clip (no vision/video analysis yet). */
+  /** The Drive file's own name — a hint, but previewFrames (when present) is the real source of truth. */
   fileName: string;
   niche: string;
   audience: Audience;
   toneNotes: string | null;
   contentPillars: string[];
   platform: Platform;
+  /**
+   * A few JPEG stills pulled from the actual clip (drive-frame-extractor.ts)
+   * so a vision-capable writer can caption what's really on screen instead
+   * of guessing from the filename. Empty when extraction failed or the
+   * writer has no vision support (MockDriveCaptionWriter ignores this).
+   */
+  previewFrames: Buffer[];
 }
 
 export interface DriveCaptionResult {
