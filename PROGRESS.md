@@ -799,3 +799,56 @@ timeout were both raised (60s→180s route, 55s→150s ffmpeg) to give the
 new Drive-clip download step real headroom alongside TTS synthesis and
 encoding, rather than tightening an already-tight Hobby-era budget
 further.
+
+## Drive Library music bug fix + FreeCut manual editor + Drive backups (2026-12-05)
+
+**Fixed a real production bug:** `ContentItem.musicAdded` was coming
+back `false` for every Drive Library item ingested through the hourly
+`/api/cron/drive-sync` cron, even though the identical manual "Sync
+Drive now" path worked fine. Root cause: `next.config.mjs`'s
+`outputFileTracingIncludes` map had an entry for the render route but
+not for the drive-sync cron route, so that function's deployed bundle
+had no `ffmpeg-static` binary or `apps/api/assets/fonts` on disk.
+`polishDriveClip`'s own best-effort try/catch silently swallowed the
+resulting `ENOENT` and fell back to the original clip — no crash, no
+log noise, just music/hook text quietly never applying. Fixed in
+`d12a5cf` by adding the missing route entry; confirmed live by
+checking a fresh post-deploy cron tick produced `musicAdded: true` via
+a direct Supabase query. Of the Lifestyle brand's 33 pending items at
+diagnosis time: 25 predate the music/hook feature entirely (`null`,
+not a bug), 7 were real bug victims (`false`, fixable by regenerating
+now that it's fixed), and the rest were already correct.
+
+**FreeCut vendored as a manual "Edit in Studio" escape hatch for Human
+Studio** (`e9f2794`, `01a4971`). User asked to install
+`github.com/walterlow/freecut` as a "CapCut inspired" editor — flagged
+honestly before building that FreeCut is actually a professional NLE
+(its own `PRODUCT.md` names CapCut as an anti-reference) and is
+browser-only (WebGPU/WebCodecs), with no server/headless mode this
+pipeline could call automatically. User confirmed the simplest
+integration: a per-item link into the editor, not pipeline automation.
+Implementation: FreeCut's source vendored into
+`tools/freecut-editor/`, deployed as its own Vercel project
+(`freecut-editor.vercel.app`) rather than a subpath of the main app,
+since its `vercel.json` sets strict COOP/COEP headers app-wide that
+would otherwise risk breaking Stripe Checkout/OAuth popups elsewhere.
+Every pending Drive Library item now has an "✂️ Edit in Studio ↗" link
+plus an "⬆️ Upload edited clip" control
+(`apps/web/app/edit-in-studio.tsx`): download the clip, edit by hand,
+export, upload the result back. The upload goes straight from the
+browser to Blob storage (`api/drive-library/upload/route.ts`, using
+`@vercel/blob/client`'s `handleUpload`) to avoid Vercel's ~4.5MB
+serverless request body limit, then `attachEditedDriveClip` (a plain
+function call, not a `<form>` action) swaps `ContentItem.assetPath` to
+the uploaded URL. Live-verified via Playwright: link and upload
+control both render correctly on the production Lifestyle brand page.
+
+**Daily backup to a second Google Drive account** (`bazagemss@gmail.com`,
+separate from the user's own account): a dedicated Composio Google
+Drive connection (alias `bazagemss-backup`) backs up to a
+`32. AI YouTube Agency` folder, with `Project Docs`, `Database
+Snapshots`, `Code Backups`, and `Screenshots` subfolders, run daily via
+a scheduled task so a day is never missed. No secrets (passwords, API
+keys, tokens) are ever included in any backup — the database snapshot
+excludes `Account.passwordHash`/`AdminUser.passwordHash` and any
+credential-bearing columns.
