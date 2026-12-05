@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { brandService, socialConnectionService, CONNECTABLE_PLATFORMS } from '@baza/api';
 import type { ConnectablePlatform } from '@baza/api';
+import { resolveRequestAccountId } from '../../../../lib/account-context';
 
 /** Composio redirects the browser here once the provider's OAuth flow finishes. */
 export async function GET(request: NextRequest) {
@@ -14,6 +15,9 @@ export async function GET(request: NextRequest) {
 
   try {
     const brand = await brandService.getBySlug(brandSlug);
+    if (brand.accountId !== (await resolveRequestAccountId())) {
+      return NextResponse.redirect(`${origin}/?error=${encodeURIComponent('Brand not found')}`);
+    }
     const connection = await socialConnectionService.confirmConnection(brand.id, platform);
     if (connection.status !== 'CONNECTED') {
       return NextResponse.redirect(

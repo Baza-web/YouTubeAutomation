@@ -9,6 +9,7 @@ build/
 # Next.js build output
 .next/
 next-env.d.ts
+*.tsbuildinfo
 
 # sqlite dev db
 **/dev.db

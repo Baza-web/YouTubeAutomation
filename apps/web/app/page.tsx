@@ -2,6 +2,8 @@ import type { Brand } from '@prisma/client';
 import { prisma, socialConnectionService } from '@baza/api';
 import { PLATFORMS } from '@baza/shared';
 import { createBrand } from './actions';
+import { tenantLogout } from './login/actions';
+import { resolveRequestAccountId, resolveTenantAccountId } from '../lib/account-context';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,10 +15,16 @@ export default async function BrandListPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
-  const brands = await prisma.brand.findMany({
-    orderBy: { createdAt: 'asc' },
-    include: { contentItems: { select: { status: true } } },
-  });
+  const tenantAccountId = await resolveTenantAccountId();
+  const accountId = await resolveRequestAccountId();
+  const [brands, account] = await Promise.all([
+    prisma.brand.findMany({
+      where: { accountId },
+      orderBy: { createdAt: 'asc' },
+      include: { contentItems: { select: { status: true } } },
+    }),
+    tenantAccountId ? prisma.account.findUnique({ where: { id: tenantAccountId } }) : null,
+  ]);
   // The three content modes (schema.prisma's Brand.contentMode) work
   // completely differently day to day — so they get kept visibly apart
   // here instead of mixed into one list, matching how the operator
@@ -30,10 +38,24 @@ export default async function BrandListPage({
 
   return (
     <div className="wrap">
-      <header>
-        <div className="eyebrow">Baza Content Engine</div>
-        <h1>Brands</h1>
-        <p>Each brand runs its own engine — open one to see its moodboard, connections, pending approvals, and schedule.</p>
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.8rem' }}>
+        <div>
+          <div className="eyebrow">Baza Content Engine</div>
+          <h1>Brands</h1>
+          <p>Each brand runs its own engine — open one to see its moodboard, connections, pending approvals, and schedule.</p>
+        </div>
+        {account && (
+          <div style={{ textAlign: 'right' }}>
+            <div className="section-hint">Logged in as</div>
+            <div style={{ fontWeight: 600 }}>{account.name}</div>
+            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.4rem', justifyContent: 'flex-end' }}>
+              <a className="pill" href="/billing">Billing</a>
+              <form action={tenantLogout}>
+                <button type="submit" className="secondary">Log out</button>
+              </form>
+            </div>
+          </div>
+        )}
       </header>
 
       {error && <div className="error-banner">{error}</div>}

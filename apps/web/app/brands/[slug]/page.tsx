@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { prisma, socialConnectionService, moodboardService, listDriveFolders } from '@baza/api';
 import { BrandEngine } from '../../brand-engine';
+import { resolveRequestAccountId } from '../../../lib/account-context';
 
 export const dynamic = 'force-dynamic';
 // The "Brainstorm ideas now" and "Render" server actions run a full
@@ -31,6 +32,14 @@ export default async function BrandEnginePage({
     },
   });
   if (!brand) notFound();
+  // Not just a lookup by slug: a brand belongs to exactly one Account, and
+  // slugs are derived from a brand's own name — guessable, not secret — so
+  // without this check any tenant could open another business's brand page
+  // by URL alone. Matches it against whichever Account the current request
+  // resolves to (the logged-in tenant, or the house account when there's no
+  // tenant session) and 404s rather than leaking that the brand exists.
+  const requestAccountId = await resolveRequestAccountId();
+  if (brand.accountId !== requestAccountId) notFound();
 
   const [connections, moodboard] = await Promise.all([
     socialConnectionService.listForBrand(brand.id),

@@ -18,6 +18,7 @@ import {
   SKILL_PACKS,
 } from '@baza/api';
 import type { ConnectablePlatform, MoodboardContext } from '@baza/api';
+import { resolveRequestAccountId } from '../lib/account-context';
 
 function brandArgs(brand: {
   id: string;
@@ -39,6 +40,21 @@ function brandArgs(brand: {
     driveFolderId: brand.driveFolderId,
     enabledPlatforms: JSON.parse(brand.enabledPlatforms) as Platform[],
   };
+}
+
+/**
+ * Every action below takes a brandId/brandSlug/contentItem id straight from
+ * form data — none of that is secret (slugs are derived from a brand's own
+ * name), so without this check any tenant could act on another business's
+ * brand by posting a guessed id directly, bypassing the UI entirely. Redirects
+ * with the same generic message a missing id gets, so it doesn't confirm the
+ * brand exists for someone who doesn't own it.
+ */
+async function assertOwnsBrand(brand: { accountId: string }): Promise<void> {
+  const requestAccountId = await resolveRequestAccountId();
+  if (brand.accountId !== requestAccountId) {
+    redirect(`/?error=${encodeURIComponent('Brand not found')}`);
+  }
 }
 
 function slugify(name: string): string {
@@ -68,7 +84,7 @@ export async function createBrand(formData: FormData) {
   const existing = await prisma.brand.findUnique({ where: { slug } });
   if (existing) redirect(`/?error=${encodeURIComponent(`A brand named "${name}" (slug "${slug}") already exists`)}`);
 
-  const accountId = await brandService.getHouseAccountId();
+  const accountId = await resolveRequestAccountId();
   try {
     await brandService.register({ accountId, slug, name, niche, audience, contentMode, enabledPlatforms });
   } catch (err) {
@@ -90,6 +106,7 @@ export async function updateBrand(formData: FormData) {
   if (!brandId || !name || !niche) redirect(`/?error=${encodeURIComponent('Brand name and niche are required')}`);
   if (enabledPlatforms.length === 0) redirect(`/?error=${encodeURIComponent('Pick at least one platform')}`);
 
+  await assertOwnsBrand(await brandService.getById(brandId));
   await brandService.update(brandId, { name, niche, audience, renderStyle, useAiBackground, driveFolderId, enabledPlatforms });
   revalidatePath('/');
 }
@@ -107,6 +124,7 @@ export async function deleteBrand(formData: FormData) {
 
   const brand = await prisma.brand.findUnique({ where: { id: brandId } });
   if (!brand) redirect(`/?error=${encodeURIComponent('Brand not found')}`);
+  await assertOwnsBrand(brand!);
   if (confirmSlug !== brand!.slug) {
     redirect(`/?error=${encodeURIComponent(`Type "${brand!.slug}" exactly to confirm deleting "${brand!.name}"`)}`);
   }
@@ -133,6 +151,7 @@ export async function setDriveFolder(formData: FormData) {
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
 
   const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
   await brandService.update(brandId, {
     name: brand.name,
     niche: brand.niche,
@@ -173,6 +192,7 @@ export async function syncDriveNow(formData: FormData) {
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
 
   const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
   if (!brand.driveFolderId) {
     redirect(`/brands/${brand.slug}?error=${encodeURIComponent('Pick a Drive folder below first, then sync.')}`);
   }
@@ -243,6 +263,7 @@ export async function toggleAutoPostPaused(formData: FormData) {
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
 
   const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
   await prisma.brand.update({ where: { id: brandId }, data: { autoPostPaused: !brand.autoPostPaused } });
 
   revalidatePath(`/brands/${brand.slug}`);
@@ -279,6 +300,7 @@ export async function regenerateDriveClip(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
   if (!contentItem!.rawAssetPath) {
     redirect(
       `/brands/${brand.slug}?error=${encodeURIComponent(
@@ -344,6 +366,7 @@ export async function saveMoodboard(formData: FormData) {
   const competitorLinks = splitLines(formData.get('competitorLinks'));
   const referenceImageUrls = splitLines(formData.get('referenceImageUrls'));
 
+  await assertOwnsBrand(await brandService.getById(brandId));
   await moodboardService.upsert(brandId, { toneNotes, contentPillars, competitorLinks, referenceImageUrls });
   revalidatePath('/');
 }
@@ -365,6 +388,7 @@ export async function applySkillPack(formData: FormData) {
   if (!pack) redirect(`/?error=${encodeURIComponent(`Unknown skill pack "${skillPackId}"`)}`);
 
   const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
   const existing = await moodboardService.get(brandId);
 
   await moodboardService.upsert(brandId, {
@@ -399,6 +423,7 @@ export async function brainstormIdeas(formData: FormData) {
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
 
   const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
   const moodboard = await moodboardService.get(brandId);
   const enabledPlatforms = JSON.parse(brand.enabledPlatforms) as MoodboardContext['enabledPlatforms'];
 
@@ -429,6 +454,7 @@ export async function createContent(formData: FormData) {
   }
 
   const brand = await brandService.getBySlug(brandSlug);
+  await assertOwnsBrand(brand);
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   const requestedPlatform = String(formData.get('platform') ?? '') as Platform;
   const platform = enabledPlatforms.includes(requestedPlatform) ? requestedPlatform : enabledPlatforms[0];
@@ -467,6 +493,7 @@ export async function editContent(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
   const { contentRepo, pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
   const scriptChanged = scriptText.length > 0 && scriptText !== (contentItem!.scriptText ?? '');
 
@@ -495,6 +522,7 @@ export async function disconnectSocialConnection(formData: FormData) {
   const platform = String(formData.get('platform') ?? '') as ConnectablePlatform;
   if (!brandId || !platform) redirect(`/?error=${encodeURIComponent('Missing brand or platform')}`);
 
+  await assertOwnsBrand(await brandService.getById(brandId));
   try {
     await socialConnectionService.disconnect(brandId, platform);
   } catch (err) {
@@ -519,6 +547,7 @@ export async function renderContent(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
   const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {
@@ -551,6 +580,7 @@ export async function decideApproval(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
   const { approval } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {
@@ -571,6 +601,7 @@ export async function publishContent(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
   const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {

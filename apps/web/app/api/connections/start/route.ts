@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { brandService, socialConnectionService, CONNECTABLE_PLATFORMS } from '@baza/api';
 import type { ConnectablePlatform } from '@baza/api';
+import { resolveRequestAccountId } from '../../../../lib/account-context';
 
 export async function GET(request: NextRequest) {
   const { origin, searchParams } = request.nextUrl;
@@ -13,6 +14,9 @@ export async function GET(request: NextRequest) {
 
   try {
     const brand = await brandService.getBySlug(brandSlug);
+    if (brand.accountId !== (await resolveRequestAccountId())) {
+      return NextResponse.redirect(`${origin}/?error=${encodeURIComponent('Brand not found')}`);
+    }
     const callbackUrl = `${origin}/api/connections/callback?brandSlug=${encodeURIComponent(brandSlug)}&platform=${platform}`;
     const redirectUrl = await socialConnectionService.startConnection(brand, platform, callbackUrl);
     return NextResponse.redirect(redirectUrl);

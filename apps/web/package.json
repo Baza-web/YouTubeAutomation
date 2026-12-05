@@ -12,6 +12,7 @@
     "@baza/shared": "*",
     "bcryptjs": "^3.0.3",
     "next": "15.5.29",
+    "stripe": "^17.5.0",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
