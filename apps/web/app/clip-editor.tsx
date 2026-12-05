@@ -229,7 +229,14 @@ function EditorScreen({
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const measure = () => setStageSize({ width: stage.clientWidth, height: stage.clientHeight });
+    // clientWidth includes the stage's side padding; the video has to fit inside it, not over it.
+    const measure = () => {
+      const style = getComputedStyle(stage);
+      setStageSize({
+        width: stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        height: stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+      });
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(stage);
