@@ -595,6 +595,21 @@ button.danger {
   line-height: 1.5;
 }
 
+.activity-trail {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.activity-trail li {
+  border-left: 2px solid var(--surface-2);
+  padding-left: 0.6rem;
+}
+
 .script-preview {
   white-space: pre-wrap;
   font-size: 0.8rem;

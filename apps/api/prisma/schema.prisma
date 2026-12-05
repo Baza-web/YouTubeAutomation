@@ -157,8 +157,28 @@ model ContentItem {
 
   approvalDecisions ApprovalDecision[]
   publishLogs       PublishLog[]
+  activityLog       ActivityLogEntry[]
 
   @@index([brandId])
+}
+
+// A visible "who did what, in order" trail across the existing pipeline —
+// additive and read-only from the pipeline's point of view: every step
+// below (idea/script writer, renderer, Drive caption writer/polish,
+// approval, publish) runs exactly as it already did, and just also writes
+// one of these rows naming which role did it. Labels, not real agents —
+// no autonomous per-role decision-making. See activity-log.service.ts.
+model ActivityLogEntry {
+  id            String      @id @default(cuid())
+  contentItemId String
+  contentItem   ContentItem @relation(fields: [contentItemId], references: [id])
+  // "Content Creator" | "Video Editor" | "CFO" | "CEO" | "Publishing"
+  role          String
+  action        String
+  detail        String?
+  createdAt     DateTime    @default(now())
+
+  @@index([contentItemId])
 }
 
 model ApprovalDecision {

@@ -2,7 +2,17 @@ import type { ConnectablePlatform, SocialConnectionView } from '@baza/api';
 import { SKILL_PACKS, suggestPublishTime, toDatetimeLocalUtc } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
-import type { Brand, ContentItem, Moodboard } from '@prisma/client';
+import type { ActivityLogEntry, Brand, ContentItem, Moodboard } from '@prisma/client';
+
+type ContentItemWithTrail = ContentItem & { activityLog: ActivityLogEntry[] };
+
+const ROLE_ICON: Record<string, string> = {
+  'Content Creator': '✍️',
+  'Video Editor': '🎬',
+  CFO: '💰',
+  CEO: '✅',
+  Publishing: '📤',
+};
 import {
   updateBrand,
   deleteBrand,
@@ -34,7 +44,7 @@ export function BrandEngine({
   moodboard,
   driveFolders,
 }: {
-  brand: Brand & { contentItems: ContentItem[] };
+  brand: Brand & { contentItems: ContentItemWithTrail[] };
   connections: SocialConnectionView[];
   moodboard: Moodboard | null;
   driveFolders: { id: string; name: string }[];
@@ -270,7 +280,7 @@ function DriveLibrarySection({
   pending,
   driveConnected,
 }: {
-  brand: Brand & { contentItems: ContentItem[] };
+  brand: Brand & { contentItems: ContentItemWithTrail[] };
   pending: number;
   driveConnected: boolean;
 }) {
@@ -358,7 +368,7 @@ function StudioSection({
   images,
   pending,
 }: {
-  brand: Brand & { contentItems: ContentItem[] };
+  brand: Brand & { contentItems: ContentItemWithTrail[] };
   moodboard: Moodboard | null;
   pillars: string[];
   competitors: string[];
@@ -484,7 +494,7 @@ function StudioSection({
   );
 }
 
-function ContentItemCard({ item }: { item: ContentItem }) {
+function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
   const isPlayableVideo = !!item.assetPath && /^https?:\/\//.test(item.assetPath);
   const isLocalOnlyAsset = !!item.assetPath && !isPlayableVideo;
 
@@ -517,6 +527,24 @@ function ContentItemCard({ item }: { item: ContentItem }) {
           {item.musicAdded ? '🎵 Music added' : '🔇 Original audio kept as-is'}
           {item.hookOverlay && <> · on-screen text: &quot;{item.hookOverlay}&quot;</>}
         </div>
+      )}
+
+      {item.activityLog.length > 0 && (
+        <details style={{ marginTop: '0.3rem' }}>
+          <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: 'var(--muted)' }}>
+            Who did what ({item.activityLog.length})
+          </summary>
+          <ul className="activity-trail">
+            {item.activityLog.map((entry) => (
+              <li key={entry.id}>
+                <span aria-hidden="true">{ROLE_ICON[entry.role] ?? '•'}</span> <strong>{entry.role}</strong> —{' '}
+                {entry.action}
+                {entry.detail && <span className="section-hint"> ({entry.detail})</span>}
+                <span className="section-hint"> · {entry.createdAt.toLocaleString()}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {isPlayableVideo && (

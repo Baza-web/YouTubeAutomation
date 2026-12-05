@@ -23,7 +23,12 @@ export default async function BrandEnginePage({
 
   const brand = await prisma.brand.findUnique({
     where: { slug },
-    include: { contentItems: { orderBy: { createdAt: 'desc' } } },
+    include: {
+      contentItems: {
+        orderBy: { createdAt: 'desc' },
+        include: { activityLog: { orderBy: { createdAt: 'asc' } } },
+      },
+    },
   });
   if (!brand) notFound();
 

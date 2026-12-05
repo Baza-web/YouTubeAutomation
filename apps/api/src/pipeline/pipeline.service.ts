@@ -5,6 +5,7 @@ import type { ScriptWriter, VideoRenderer } from '../render/renderer.interface.j
 import type { Publisher } from '../integration/publisher.interface.js';
 import type { IdeaGenerator, MoodboardContext } from '../render/idea-generator.interface.js';
 import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js';
+import { logActivity } from '../activity/activity-log.service.js';
 
 /**
  * Orchestrates one content item through the full lifecycle:
@@ -73,7 +74,9 @@ export class ContentPipelineService {
   async generateScript(contentItemId: string) {
     const item = await this.contentRepo.findById(contentItemId);
     const scriptText = await this.scriptWriter.writeScript(item.topic, this.brandNiche, this.brandAudience);
-    return this.contentRepo.setStatus(contentItemId, 'SCRIPT_READY', { scriptText });
+    const result = await this.contentRepo.setStatus(contentItemId, 'SCRIPT_READY', { scriptText });
+    await logActivity(contentItemId, 'Content Creator', 'Wrote the script', item.topic);
+    return result;
   }
 
   async render(contentItemId: string) {
@@ -105,7 +108,17 @@ export class ContentPipelineService {
       this.brandUseAiBackground,
       driveClipBuffer,
     );
-    return this.contentRepo.setStatus(contentItemId, 'RENDERED', { assetPath });
+    const result = await this.contentRepo.setStatus(contentItemId, 'RENDERED', { assetPath });
+    await logActivity(
+      contentItemId,
+      'Video Editor',
+      'Rendered the video',
+      driveClipBuffer ? 'used your own Drive clip as the background' : 'used a generated background',
+    );
+    if (this.brandUseAiBackground && !driveClipBuffer) {
+      await logActivity(contentItemId, 'CFO', 'Flagged a real cost', 'AI-generated background image (Gemini, via Composio)');
+    }
+    return result;
   }
 
   async submitForApproval(contentItemId: string) {
@@ -136,9 +149,12 @@ export class ContentPipelineService {
           madeForKids: item.madeForKids,
         },
       });
-      return this.contentRepo.setStatus(contentItemId, 'PUBLISHED', { publishedUrl: result.url });
+      const published = await this.contentRepo.setStatus(contentItemId, 'PUBLISHED', { publishedUrl: result.url });
+      await logActivity(contentItemId, 'Publishing', `Published to ${this.publisher.platform}`, result.url);
+      return published;
     } catch (err) {
       await this.contentRepo.setStatus(contentItemId, 'FAILED');
+      await logActivity(contentItemId, 'Publishing', 'Publish failed', err instanceof Error ? err.message : String(err));
       throw err;
     }
   }

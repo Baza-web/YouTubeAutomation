@@ -5,6 +5,7 @@ import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js
 import { polishDriveClip } from '../render/drive-clip-polish.js';
 import { extractPreviewFrames } from '../render/drive-frame-extractor.js';
 import type { DriveCaptionWriter } from '../render/drive-caption-writer.interface.js';
+import { logActivity } from '../activity/activity-log.service.js';
 
 /**
  * "Drive library" brands skip brainstorm/script/render entirely — the
@@ -74,7 +75,28 @@ export class DriveLibraryIngestService {
       caption,
       madeForKids: this.brandAudience === 'MADE_FOR_KIDS',
     });
-    return this.contentRepo.setStatus(item.id, 'PENDING_APPROVAL', { assetPath, rawAssetPath, hookOverlay, musicAdded });
+    const result = await this.contentRepo.setStatus(item.id, 'PENDING_APPROVAL', {
+      assetPath,
+      rawAssetPath,
+      hookOverlay,
+      musicAdded,
+    });
+
+    await logActivity(
+      item.id,
+      'Content Creator',
+      'Wrote the title, caption and on-screen hook',
+      previewFrames.length > 0
+        ? `looked at ${previewFrames.length} real frames from your clip "${claimed.fileName}"`
+        : `no preview frames available — went off the filename "${claimed.fileName}" only`,
+    );
+    await logActivity(
+      item.id,
+      'Video Editor',
+      'Polished your clip',
+      musicAdded ? 'burned in the hook text and mixed in royalty-free music' : 'burned in the hook text (no music added)',
+    );
+    return result;
   }
 }
 

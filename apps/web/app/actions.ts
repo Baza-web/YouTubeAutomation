@@ -13,6 +13,7 @@ import {
   syncDriveQueue,
   polishDriveClip,
   uploadDriveLibraryClip,
+  logActivity,
   CONNECTABLE_PLATFORMS,
   SKILL_PACKS,
 } from '@baza/api';
@@ -251,6 +252,12 @@ export async function regenerateDriveClip(formData: FormData) {
 
     const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
     await contentRepo.setStatus(id, contentItem!.status as ContentStatus, { assetPath, hookOverlay, musicAdded });
+    await logActivity(
+      id,
+      'Video Editor',
+      'Regenerated from the original with your wording',
+      musicAdded ? 'burned in the new hook text and mixed in music' : 'burned in the new hook text (no music)',
+    );
   } catch (err) {
     redirect(`/brands/${brand.slug}?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
   }

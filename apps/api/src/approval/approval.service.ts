@@ -1,5 +1,6 @@
 import { prisma } from '../prisma/client.js';
 import type { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
+import { logActivity } from '../activity/activity-log.service.js';
 
 /**
  * The one mandatory human gate. GemLab never lets AI independently certify
@@ -42,8 +43,17 @@ export class ApprovalService {
       data: { contentItemId, decision, decidedBy, note },
     });
 
-    return this.contentRepo.setStatus(contentItemId, decision, {
+    const result = await this.contentRepo.setStatus(contentItemId, decision, {
       scheduledFor: decision === 'APPROVED' ? scheduledFor ?? null : null,
     });
+
+    await logActivity(
+      contentItemId,
+      'CEO',
+      decision === 'APPROVED' ? 'Approved' : 'Rejected',
+      [decidedBy, note, scheduledFor ? `scheduled for ${scheduledFor.toISOString()}` : null].filter(Boolean).join(' · '),
+    );
+
+    return result;
   }
 }

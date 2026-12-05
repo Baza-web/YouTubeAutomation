@@ -5,6 +5,8 @@ export { ApprovalService } from './approval/approval.service.js';
 export { ContentPipelineService } from './pipeline/pipeline.service.js';
 export { DriveLibraryIngestService, uploadClip as uploadDriveLibraryClip } from './pipeline/drive-library-ingest.service.js';
 export { polishDriveClip } from './render/drive-clip-polish.js';
+export { logActivity } from './activity/activity-log.service.js';
+export type { ActivityRole } from './activity/activity-log.service.js';
 export {
   BrandContext,
   BrandScopedContentRepository,
