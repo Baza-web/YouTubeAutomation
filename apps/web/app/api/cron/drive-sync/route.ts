@@ -69,13 +69,14 @@ export async function GET(request: NextRequest) {
         renderStyle: brand.renderStyle,
         useAiBackground: brand.useAiBackground,
         driveFolderId: brand.driveFolderId,
+        enabledPlatforms,
       });
 
       let ingested = 0;
       try {
         for (let i = 0; i < MAX_DRIVE_LIBRARY_INGEST_PER_TICK; i++) {
           const item =
-            brand.contentMode === 'DRIVE_AUTO_POST' ? await driveAutoPost.ingestNext(platform) : await driveLibrary.ingestNext(platform);
+            brand.contentMode === 'DRIVE_AUTO_POST' ? await driveAutoPost.ingestNext() : await driveLibrary.ingestNext(platform);
           if (!item) break;
           ingested++;
         }

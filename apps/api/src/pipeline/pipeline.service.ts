@@ -2,7 +2,7 @@ import { prisma } from '../prisma/client.js';
 import type { Audience, Platform } from '@baza/shared';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
 import type { ScriptWriter, VideoRenderer } from '../render/renderer.interface.js';
-import type { Publisher } from '../integration/publisher.interface.js';
+import type { Publisher, PublishResult } from '../integration/publisher.interface.js';
 import type { IdeaGenerator, MoodboardContext } from '../render/idea-generator.interface.js';
 import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js';
 import { logActivity } from '../activity/activity-log.service.js';
@@ -28,10 +28,22 @@ export class ContentPipelineService {
     private readonly brandDriveConnectedAccountId: string | null,
     private readonly scriptWriter: ScriptWriter,
     private readonly videoRenderer: VideoRenderer,
-    private readonly publisher: Publisher,
+    /**
+     * One publisher per platform this brand can reach (real adapter when
+     * connected, MockSocialPublisher otherwise — see bootstrap.ts) — never
+     * a single platform hardcoded here, so a content item's own `platform`
+     * field actually decides where it goes.
+     */
+    private readonly publishers: Map<Platform, Publisher>,
     private readonly ideaGenerator: IdeaGenerator,
     private readonly managerReviewer: ManagerReviewer,
   ) {}
+
+  private publisherFor(platform: Platform): Publisher {
+    const publisher = this.publishers.get(platform);
+    if (!publisher) throw new Error(`No publisher wired for platform ${platform} on this brand`);
+    return publisher;
+  }
 
   /**
    * Moodboard-driven automation: brainstorm N ideas, then push each one
@@ -169,37 +181,95 @@ export class ContentPipelineService {
     return this.contentRepo.setStatus(contentItemId, 'PENDING_APPROVAL');
   }
 
-  /** Call only after ApprovalService has set status to APPROVED. */
-  async publish(contentItemId: string) {
+  /** Call only after ApprovalService has set status to APPROVED. Publishes to the content item's own `platform` only — see publishToAllEnabled for Auto Post's fan-out. */
+  async publish(contentItemId: string, opts?: { visibility?: 'public' | 'private' }) {
     const item = await this.contentRepo.findById(contentItemId);
     if (item.status !== 'APPROVED') {
       throw new Error(`Content item ${contentItemId} is "${item.status}", not approved for publish`);
     }
     if (!item.assetPath) throw new Error(`Content item ${contentItemId} has no rendered asset`);
 
+    const publisher = this.publisherFor(item.platform as Platform);
     try {
-      const result = await this.publisher.publish({
+      const result = await publisher.publish({
         brandSlug: this.brandSlug,
         topic: item.topic,
         assetPath: item.assetPath,
         madeForKids: item.madeForKids,
+        visibility: opts?.visibility,
       });
       await prisma.publishLog.create({
         data: {
           contentItemId,
-          platform: this.publisher.platform,
+          platform: publisher.platform,
           externalId: result.externalId,
           url: result.url,
           madeForKids: item.madeForKids,
         },
       });
       const published = await this.contentRepo.setStatus(contentItemId, 'PUBLISHED', { publishedUrl: result.url });
-      await logActivity(contentItemId, 'Publishing', `Published to ${this.publisher.platform}`, result.url);
+      await logActivity(contentItemId, 'Publishing', `Published to ${publisher.platform}`, result.url);
       return published;
     } catch (err) {
       await this.contentRepo.setStatus(contentItemId, 'FAILED');
       await logActivity(contentItemId, 'Publishing', 'Publish failed', err instanceof Error ? err.message : String(err));
       throw err;
     }
+  }
+
+  /**
+   * Auto Post's fan-out path: the one already-approved asset goes out to
+   * every platform in `platforms` that has a wired publisher (real or
+   * mock), independently and concurrently — one platform failing (bad
+   * token, a processing timeout) never blocks the others. Only used by
+   * DriveAutoPostIngestService; every other content mode keeps targeting
+   * the single platform on the content item itself via publish() above,
+   * since AI Studio/Human Studio ideas are each written for one platform.
+   */
+  async publishToAllEnabled(contentItemId: string, platforms: Platform[], opts?: { visibility?: 'public' | 'private' }) {
+    const item = await this.contentRepo.findById(contentItemId);
+    if (item.status !== 'APPROVED') {
+      throw new Error(`Content item ${contentItemId} is "${item.status}", not approved for publish`);
+    }
+    if (!item.assetPath) throw new Error(`Content item ${contentItemId} has no rendered asset`);
+    const assetPath = item.assetPath;
+
+    const targets = platforms.filter((platform) => this.publishers.has(platform));
+    const outcomes = await Promise.allSettled(
+      targets.map(async (platform) => {
+        const result = await this.publisherFor(platform).publish({
+          brandSlug: this.brandSlug,
+          topic: item.topic,
+          assetPath,
+          madeForKids: item.madeForKids,
+          visibility: opts?.visibility,
+        });
+        await prisma.publishLog.create({
+          data: { contentItemId, platform, externalId: result.externalId, url: result.url, madeForKids: item.madeForKids },
+        });
+        await logActivity(contentItemId, 'Publishing', `Published to ${platform}`, result.url);
+        return result;
+      }),
+    );
+
+    const failed: string[] = [];
+    let firstSuccessUrl: string | null = null;
+    for (const [i, outcome] of outcomes.entries()) {
+      if (outcome.status === 'fulfilled') {
+        firstSuccessUrl ??= (outcome.value as PublishResult).url;
+      } else {
+        const platform = targets[i];
+        const message = outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
+        failed.push(`${platform}: ${message}`);
+        await logActivity(contentItemId, 'Publishing', `Publish to ${platform} failed`, message);
+      }
+    }
+
+    if (!firstSuccessUrl) {
+      await this.contentRepo.setStatus(contentItemId, 'FAILED');
+      throw new Error(`Publish failed on every platform (${targets.join(', ')}): ${failed.join('; ')}`);
+    }
+
+    return this.contentRepo.setStatus(contentItemId, 'PUBLISHED', { publishedUrl: firstSuccessUrl });
   }
 }

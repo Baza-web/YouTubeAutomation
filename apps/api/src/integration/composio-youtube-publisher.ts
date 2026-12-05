@@ -62,9 +62,11 @@ export interface ComposioYouTubePublisherOptions {
  *    real adapter always makes it explicitly, true or false, rather than
  *    leave it to YouTube's own upload default.
  *
- * Privacy defaults to "private" on every automated upload — a human who
- * approved the content item still has to flip it public. Automated
- * publishing does not mean automated going-live.
+ * Privacy defaults to "private" unless the caller passes visibility:
+ * 'public' (args.visibility, from ContentPipelineService.publish) — a human
+ * who approved the content item still has to flip it public, for every
+ * content mode except Auto Post, which explicitly skips human review
+ * end-to-end and so passes 'public' itself (see drive-auto-post-ingest.ts).
  */
 export class ComposioYouTubePublisher implements Publisher {
   readonly platform = 'YOUTUBE' as const;
@@ -79,6 +81,7 @@ export class ComposioYouTubePublisher implements Publisher {
     topic: string;
     assetPath: string;
     madeForKids: boolean;
+    visibility?: 'public' | 'private';
   }): Promise<PublishResult> {
     const session = await this.composio.create(this.opts.userId, {
       toolkits: ['youtube'],
@@ -92,7 +95,7 @@ export class ComposioYouTubePublisher implements Publisher {
         title: args.topic,
         description: `${args.topic} — ${args.brandSlug}`,
         categoryId: this.opts.categoryId ?? '27',
-        privacyStatus: this.opts.privacyStatus ?? 'private',
+        privacyStatus: args.visibility ?? this.opts.privacyStatus ?? 'private',
         videoFile: {
           name: basename(localVideoPath),
           mimetype: 'video/mp4',

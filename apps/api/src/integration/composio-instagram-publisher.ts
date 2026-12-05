@@ -1,0 +1,84 @@
+import { Composio } from '@composio/core';
+import type { Publisher, PublishResult } from './publisher.interface.js';
+
+export interface ComposioInstagramPublisherOptions {
+  /** See ComposioYouTubePublisherOptions — same Composio API key convention. */
+  apiKey: string;
+  /** Composio user id whose connected Instagram account should be used. */
+  userId: string;
+  /** The brand's connected Instagram account id (SocialConnection.composioConnectedAccountId). */
+  connectedAccountId: string;
+}
+
+/**
+ * Real adapter for Publisher, against the Instagram Business account
+ * already connected via Composio. Instagram's publishing API is two-step
+ * and asynchronous no matter what:
+ *
+ * 1. INSTAGRAM_POST_IG_USER_MEDIA — creates a media "container" from a
+ *    publicly-fetchable video URL (a Vercel Blob URL qualifies — no query
+ *    string, which Instagram rejects). Returns a creation_id, not a post.
+ * 2. INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH — actually publishes that
+ *    container. Reels commonly take 30-120s to process; max_wait_seconds
+ *    is capped well under Vercel's route budget so a slow encode fails
+ *    fast with a clear error instead of hanging the whole request.
+ *
+ * ig_user_id is looked up fresh on every publish (INSTAGRAM_GET_USER_INFO
+ * with 'me') rather than cached, so a reconnected account never leaves a
+ * stale id behind — Instagram has no equivalent of YouTube's selfDeclared-
+ * MadeForKids, so madeForKids is accepted for interface parity but unused,
+ * and there's no private/unlisted option either — a published Reel is
+ * public the moment it's up, so `visibility` is also ignored here.
+ */
+export class ComposioInstagramPublisher implements Publisher {
+  readonly platform = 'INSTAGRAM' as const;
+  private readonly composio: Composio;
+
+  constructor(private readonly opts: ComposioInstagramPublisherOptions) {
+    this.composio = new Composio({ apiKey: opts.apiKey });
+  }
+
+  async publish(args: { brandSlug: string; topic: string; assetPath: string }): Promise<PublishResult> {
+    const session = await this.composio.create(this.opts.userId, {
+      toolkits: ['instagram'],
+      connectedAccounts: { instagram: this.opts.connectedAccountId },
+    });
+
+    const userInfo = await session.execute('INSTAGRAM_GET_USER_INFO', { ig_user_id: 'me' });
+    const igUserId = userInfo.data?.id as string | undefined;
+    if (userInfo.resultType !== 'completed' || !igUserId) {
+      throw new Error(`Could not resolve this brand's Instagram user id: ${JSON.stringify(userInfo)}`);
+    }
+
+    const container = await session.execute('INSTAGRAM_POST_IG_USER_MEDIA', {
+      ig_user_id: igUserId,
+      video_url: args.assetPath,
+      caption: args.topic,
+      media_type: 'REELS',
+    });
+    const creationId = container.data?.id as string | undefined;
+    if (container.resultType !== 'completed' || !creationId) {
+      throw new Error(`Instagram did not return a media container id: ${JSON.stringify(container)}`);
+    }
+
+    const published = await session.execute('INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH', {
+      ig_user_id: igUserId,
+      creation_id: creationId,
+      max_wait_seconds: 90,
+    });
+    const mediaId = published.data?.id as string | undefined;
+    if (published.resultType !== 'completed' || !mediaId) {
+      throw new Error(`Instagram did not publish the Reel: ${JSON.stringify(published)}`);
+    }
+
+    let permalink = `https://www.instagram.com/reel/${mediaId}/`;
+    try {
+      const media = await session.execute('INSTAGRAM_GET_IG_MEDIA', { ig_media_id: mediaId, fields: 'permalink' });
+      if (typeof media.data?.permalink === 'string') permalink = media.data.permalink;
+    } catch {
+      // Best-effort only — the Reel is already live either way.
+    }
+
+    return { externalId: mediaId, url: permalink };
+  }
+}

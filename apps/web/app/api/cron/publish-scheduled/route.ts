@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { prisma, brandService, buildAgentPipelineForBrand } from '@baza/api';
+import type { Platform } from '@baza/shared';
 
 // Just a publish per due item (upload to the brand's connected account) —
 // no AI calls, no ffmpeg — so this can run often; see vercel.json.
@@ -41,6 +42,7 @@ export async function GET(request: NextRequest) {
           renderStyle: brand.renderStyle,
           useAiBackground: brand.useAiBackground,
           driveFolderId: brand.driveFolderId,
+          enabledPlatforms: JSON.parse(brand.enabledPlatforms) as Platform[],
         });
         const published = await pipeline.publish(item.id);
         return { contentItemId: item.id, brand: brand.slug, publishedUrl: published.publishedUrl };

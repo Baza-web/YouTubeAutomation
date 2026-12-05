@@ -19,5 +19,12 @@ export interface Publisher {
      * platform, not metadata to leave for later.
      */
     madeForKids: boolean;
+    /**
+     * 'private' (the long-standing default everywhere except Auto Post) or
+     * 'public'. Only the YouTube adapter has a real private/public
+     * distinction to honor — Instagram/Facebook posts go live the moment
+     * they're published either way, so their adapters ignore this.
+     */
+    visibility?: 'public' | 'private';
   }): Promise<PublishResult>;
 }

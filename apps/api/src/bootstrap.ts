@@ -1,4 +1,4 @@
-import type { Audience } from '@baza/shared';
+import type { Audience, Platform } from '@baza/shared';
 import { BrandService } from './brand/brand.service.js';
 import { BrandContext, BrandScopedContentRepository } from './common/tenancy/brand-scoped.repository.js';
 import { ContentPipelineService } from './pipeline/pipeline.service.js';
@@ -12,6 +12,9 @@ import { FfmpegVideoRenderer } from './render/ffmpeg-video-renderer.js';
 import { FallbackVideoRenderer } from './render/fallback-video-renderer.js';
 import { MockYouTubePublisher } from './integration/mock-youtube-publisher.js';
 import { ComposioYouTubePublisher } from './integration/composio-youtube-publisher.js';
+import { ComposioInstagramPublisher } from './integration/composio-instagram-publisher.js';
+import { ComposioFacebookPublisher } from './integration/composio-facebook-publisher.js';
+import { MockSocialPublisher } from './integration/mock-social-publisher.js';
 import { SocialConnectionService } from './integration/social-connection.service.js';
 import { MoodboardService } from './moodboard/moodboard.service.js';
 import { MockIdeaGenerator } from './render/mock-idea-generator.js';
@@ -93,7 +96,7 @@ export function buildPipelineForBrand(brand: {
     null,
     new MockScriptWriter(),
     new MockVideoRenderer(),
-    new MockYouTubePublisher(),
+    new Map([['YOUTUBE', new MockYouTubePublisher()]] as [Platform, MockYouTubePublisher][]),
     new MockIdeaGenerator(),
     new MockManagerReviewer(),
   );
@@ -118,6 +121,7 @@ export async function buildAgentPipelineForBrand(brand: {
   renderStyle?: string | null;
   useAiBackground?: boolean;
   driveFolderId?: string | null;
+  enabledPlatforms?: Platform[];
 }) {
   const ctx = new BrandContext(brand.id);
   const contentRepo = new BrandScopedContentRepository(ctx);
@@ -150,23 +154,53 @@ export async function buildAgentPipelineForBrand(brand: {
   // render ever throws, so one bad script doesn't break a whole batch.
   const videoRenderer = new FallbackVideoRenderer(new FfmpegVideoRenderer(), new MockVideoRenderer());
 
-  // This brand's own connected YouTube account (see SocialConnectionService),
-  // not a single global COMPOSIO_USER_ID — each brand publishes through the
-  // account it connected via the dashboard's Connect button, never another
-  // brand's.
-  const connected = socialConnectionService.isConfigured
-    ? await socialConnectionService.getConnectedAccount(brand.id, 'YOUTUBE')
-    : null;
-  let publisher: Publisher;
-  if (connected) {
-    publisher = new ComposioYouTubePublisher({
-      apiKey: process.env.COMPOSIO_API_KEY!,
-      userId: brand.slug,
-      connectedAccountId: connected.composioConnectedAccountId,
-    });
-  } else {
-    console.warn(`[agent] Brand "${brand.slug}" has no CONNECTED YouTube account — falling back to MockYouTubePublisher (no real upload).`);
-    publisher = new MockYouTubePublisher();
+  // One Publisher per platform this brand actually reaches — the brand's
+  // own connected account per platform (see SocialConnectionService), not
+  // a single global COMPOSIO_USER_ID, and never another brand's account.
+  // Every enabled platform gets *some* publisher (real when connected,
+  // MockSocialPublisher otherwise) so ContentPipelineService.publish()
+  // never has to guess or throw for a platform the brand says it uses —
+  // see TIKTOK's note below for the one platform that's always mock.
+  const enabledPlatforms = brand.enabledPlatforms ?? ['YOUTUBE'];
+  const publishers = new Map<Platform, Publisher>();
+  for (const platform of enabledPlatforms) {
+    if (platform === 'TIKTOK') {
+      // TikTok's Content Posting API only allows privacy_level: SELF_ONLY
+      // for an unaudited app — a real post would be private to the poster,
+      // not actually public, so there's no honest real adapter to build
+      // here yet. That's TikTok's own audit requirement, not something
+      // this app can route around.
+      publishers.set('TIKTOK', new MockSocialPublisher('TIKTOK'));
+      continue;
+    }
+    const connected = socialConnectionService.isConfigured
+      ? await socialConnectionService.getConnectedAccount(brand.id, platform)
+      : null;
+    if (!connected) {
+      console.warn(`[agent] Brand "${brand.slug}" has no CONNECTED ${platform} account — falling back to MockSocialPublisher (no real upload).`);
+      publishers.set(platform, new MockSocialPublisher(platform));
+      continue;
+    }
+    const apiKey = process.env.COMPOSIO_API_KEY!;
+    const common = { apiKey, userId: brand.slug, connectedAccountId: connected.composioConnectedAccountId };
+    if (platform === 'YOUTUBE') publishers.set('YOUTUBE', new ComposioYouTubePublisher(common));
+    else if (platform === 'INSTAGRAM') publishers.set('INSTAGRAM', new ComposioInstagramPublisher(common));
+    else if (platform === 'FACEBOOK') publishers.set('FACEBOOK', new ComposioFacebookPublisher(common));
+  }
+  // YOUTUBE always gets a publisher regardless of enabledPlatforms — every
+  // content mode's render/publish flow predates per-platform targeting and
+  // still defaults to it (e.g. a manually-typed topic with no idea-
+  // generator platform choice).
+  if (!publishers.has('YOUTUBE')) {
+    const connected = socialConnectionService.isConfigured
+      ? await socialConnectionService.getConnectedAccount(brand.id, 'YOUTUBE')
+      : null;
+    publishers.set(
+      'YOUTUBE',
+      connected
+        ? new ComposioYouTubePublisher({ apiKey: process.env.COMPOSIO_API_KEY!, userId: brand.slug, connectedAccountId: connected.composioConnectedAccountId })
+        : new MockYouTubePublisher(),
+    );
   }
 
   const driveConnected = socialConnectionService.isConfigured
@@ -185,7 +219,7 @@ export async function buildAgentPipelineForBrand(brand: {
     driveConnected?.composioConnectedAccountId ?? null,
     scriptWriter,
     videoRenderer,
-    publisher,
+    publishers,
     ideaGenerator,
     managerReviewer,
   );
@@ -208,8 +242,13 @@ export async function buildAgentPipelineForBrand(brand: {
 
   // Same "built regardless, caller decides by contentMode" convention —
   // see driveLibrary above. publishFn reuses this same pipeline's own
-  // publish() so PublishLog/activity-log/FAILED-on-error all stay in one
-  // place instead of being duplicated for this mode.
+  // publishToAllEnabled() so PublishLog/activity-log/FAILED-on-error all
+  // stay in one place instead of being duplicated for this mode — and so
+  // the one ready-made clip actually fans out to every platform the brand
+  // has enabled (real or mock), not just the first one, matching what Auto
+  // Post was asked for. visibility: 'public' because Auto Post is the one
+  // mode that explicitly skips human review end to end — see
+  // composio-youtube-publisher.ts's doc comment on the privacy default.
   const driveAutoPost = new DriveAutoPostIngestService(
     contentRepo,
     brand.id,
@@ -219,7 +258,8 @@ export async function buildAgentPipelineForBrand(brand: {
     driveConnected?.composioConnectedAccountId ?? null,
     captionWriter,
     managerReviewer,
-    (contentItemId) => pipeline.publish(contentItemId),
+    enabledPlatforms,
+    (contentItemId, platforms) => pipeline.publishToAllEnabled(contentItemId, platforms, { visibility: 'public' }),
   );
 
   return { contentRepo, pipeline, approval, driveLibrary, driveAutoPost };

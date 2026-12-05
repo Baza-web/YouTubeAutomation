@@ -20,11 +20,13 @@ const TOOLKIT_SLUG: Record<ConnectablePlatform, string> = {
 // auth config's toolAccessConfig.toolsAvailableForExecution to an empty
 // array, which silently blocks every execute() call against accounts under
 // it even though the connected account itself shows ACTIVE. Only toolkits
-// this app actually calls tools against (drive-source.ts,
-// composio-youtube-publisher.ts) need an entry here — Instagram/Facebook/
-// TikTok aren't wired to any publisher yet.
+// this app actually calls tools against need an entry here — TikTok still
+// has no real publisher (see composio-instagram-publisher.ts's sibling
+// comment on TikTok's own audit requirement), so it's left out.
 const EXECUTABLE_TOOLS: Partial<Record<ConnectablePlatform, string[]>> = {
   YOUTUBE: ['YOUTUBE_MULTIPART_UPLOAD_VIDEO'],
+  INSTAGRAM: ['INSTAGRAM_GET_USER_INFO', 'INSTAGRAM_POST_IG_USER_MEDIA', 'INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH', 'INSTAGRAM_GET_IG_MEDIA'],
+  FACEBOOK: ['FACEBOOK_LIST_MANAGED_PAGES', 'FACEBOOK_CREATE_VIDEO_POST'],
   GOOGLE_DRIVE: ['GOOGLEDRIVE_FIND_FILE', 'GOOGLEDRIVE_DOWNLOAD_FILE'],
 };
 

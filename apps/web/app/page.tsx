@@ -83,10 +83,11 @@ export default async function BrandListPage({
                 <input type="radio" name="contentMode" value="DRIVE_AUTO_POST" />
                 <span>
                   <strong>Auto Post</strong> — your own footage is already fully edited and ready to post as-is. AI only
-                  writes the caption, then it posts immediately — <strong>no approval step at all.</strong> Only pick
-                  this for footage you trust completely; you can pause it anytime from the brand page. Today this
-                  actually posts to your first enabled platform below (real posting to Instagram/TikTok/Facebook isn&apos;t
-                  built yet — only YouTube).
+                  writes the caption, then it posts immediately to every platform below you&apos;ve connected —
+                  <strong> no approval step at all.</strong> Only pick this for footage you trust completely; you can
+                  pause it anytime from the brand page. Posts for real to YouTube, Instagram and Facebook once
+                  connected; TikTok can connect but can&apos;t post publicly yet — their own API only allows private
+                  posts until an app gets audited by TikTok.
                 </span>
               </label>
             </div>

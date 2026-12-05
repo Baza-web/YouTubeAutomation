@@ -20,10 +20,13 @@ import { uploadClip } from './drive-library-ingest.service.js';
  * (bootstrap.ts) must check Brand.autoPostPaused before calling ingestNext
  * at all — that's the one kill switch for this mode.
  *
- * publishFn is ContentPipelineService.publish bound to this same brand's
- * pipeline — reused rather than duplicated so PublishLog creation, the
- * Publishing activity-log entries, and the FAILED-on-error handling all
- * stay in exactly one place.
+ * publishFn is ContentPipelineService.publishToAllEnabled bound to this
+ * same brand's pipeline — reused rather than duplicated so PublishLog
+ * creation, the Publishing activity-log entries, and the FAILED-on-error
+ * handling all stay in exactly one place. It fans the one clip out to
+ * every platform in enabledPlatforms (real publisher if connected, mock
+ * otherwise — see bootstrap.ts) instead of just the first one, since the
+ * whole point of Auto Post is "post this everywhere I've connected."
  */
 export class DriveAutoPostIngestService {
   constructor(
@@ -35,12 +38,14 @@ export class DriveAutoPostIngestService {
     private readonly brandDriveConnectedAccountId: string | null,
     private readonly captionWriter: DriveCaptionWriter,
     private readonly managerReviewer: ManagerReviewer,
-    private readonly publishFn: (contentItemId: string) => Promise<unknown>,
+    private readonly enabledPlatforms: Platform[],
+    private readonly publishFn: (contentItemId: string, platforms: Platform[]) => Promise<unknown>,
   ) {}
 
-  /** Ingests and immediately publishes at most one clip. Returns the created item, or null if there was nothing to claim/download. */
-  async ingestNext(platform: Platform) {
+  /** Ingests, captions once, and immediately publishes to every enabled platform. Returns the created item, or null if there was nothing to claim/download. */
+  async ingestNext() {
     if (!this.brandDriveConnectedAccountId) return null;
+    const platform = this.enabledPlatforms[0] ?? 'YOUTUBE';
     const claimed = await claimNextDriveClip(this.brandId);
     if (!claimed) return null;
 
@@ -136,7 +141,7 @@ export class DriveAutoPostIngestService {
     const approved = await this.contentRepo.setStatus(item.id, 'APPROVED');
     await logActivity(item.id, 'Publishing', 'Auto-approved — no human review (Auto Post brand)', null);
 
-    await this.publishFn(item.id);
+    await this.publishFn(item.id, this.enabledPlatforms);
     return this.contentRepo.findById(approved.id);
   }
 

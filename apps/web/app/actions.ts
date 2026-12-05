@@ -27,6 +27,7 @@ function brandArgs(brand: {
   renderStyle: string | null;
   useAiBackground: boolean;
   driveFolderId: string | null;
+  enabledPlatforms: string;
 }) {
   return {
     id: brand.id,
@@ -36,6 +37,7 @@ function brandArgs(brand: {
     renderStyle: brand.renderStyle,
     useAiBackground: brand.useAiBackground,
     driveFolderId: brand.driveFolderId,
+    enabledPlatforms: JSON.parse(brand.enabledPlatforms) as Platform[],
   };
 }
 
@@ -205,7 +207,7 @@ export async function syncDriveNow(formData: FormData) {
   try {
     for (let i = 0; i < MAX_DRIVE_LIBRARY_INGEST_PER_SYNC; i++) {
       const item =
-        brand.contentMode === 'DRIVE_AUTO_POST' ? await driveAutoPost.ingestNext(platform) : await driveLibrary.ingestNext(platform);
+        brand.contentMode === 'DRIVE_AUTO_POST' ? await driveAutoPost.ingestNext() : await driveLibrary.ingestNext(platform);
       if (!item) break;
       ingested++;
     }
