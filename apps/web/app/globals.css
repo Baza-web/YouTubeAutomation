@@ -686,3 +686,530 @@ footer {
 }
 
 a { color: var(--accent); }
+
+/* ---------------------------------------------------------------------------
+   Clip editor (clip-editor.tsx) — a full-screen, phone-style video editor.
+   Always dark, like the editing apps it's modelled on, regardless of the
+   dashboard's light/dark theme: the video is the subject, the chrome recedes.
+   Everything is scoped under .ce-root and resets the dashboard's global
+   button/input/label styles first.
+   --------------------------------------------------------------------------- */
+.ce-open {
+  margin: 0.2rem 0 0.4rem;
+}
+
+.ce-root {
+  --ce-bg: #0c0c0e;
+  --ce-panel: #18181b;
+  --ce-panel-2: #232327;
+  --ce-line: #303036;
+  --ce-fg: #f4f4f5;
+  --ce-dim: #9a9aa3;
+  --ce-accent: #f4f4f5;
+  --ce-audio: #1d9e8f;
+  --ce-text-bar: #c9772b;
+  --ce-error: #ff8f8f;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--ce-bg);
+  color: var(--ce-fg);
+  color-scheme: dark;
+  font-size: 15px;
+  line-height: 1.35;
+  overscroll-behavior: contain;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ce-root button {
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ce-root button:disabled { opacity: 0.4; cursor: default; }
+.ce-root button:focus-visible,
+.ce-root input:focus-visible,
+.ce-root .ce-handle:focus-visible,
+.ce-root .ce-upload:focus-within {
+  outline: 2px solid #7cc4ff;
+  outline-offset: 2px;
+}
+.ce-root label {
+  text-transform: none;
+  letter-spacing: 0;
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 500;
+}
+.ce-dim { color: var(--ce-dim); }
+.ce-small { font-size: 12px; }
+
+/* top bar */
+.ce-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+  flex: none;
+}
+.ce-root .ce-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+}
+.ce-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--ce-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ce-root .ce-save {
+  background: var(--ce-accent);
+  color: #0c0c0e;
+  font-weight: 700;
+  border-radius: 20px;
+  padding: 9px 20px;
+  min-height: 40px;
+}
+.ce-error {
+  flex: none;
+  margin: 0 14px 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #3a1616;
+  color: var(--ce-error);
+  font-size: 13px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* preview */
+.ce-stage {
+  flex: 1;
+  min-height: 120px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 0 14px;
+}
+.ce-frame {
+  position: relative;
+  background: #000;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.ce-frame > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: pointer;
+}
+.ce-text {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  text-align: center;
+  font-family: 'DejaVu Sans', Verdana, 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff;
+  paint-order: stroke fill;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ce-text-middle { top: 50%; transform: translateY(-50%); }
+.ce-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ce-dim);
+  font-size: 13px;
+}
+
+/* transport */
+.ce-transport {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 8px 16px 4px;
+}
+.ce-time { font-variant-numeric: tabular-nums; font-size: 13px; }
+.ce-time-right { text-align: right; font-size: 12px; }
+.ce-root .ce-play {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+}
+
+/* timeline */
+.ce-timeline {
+  flex: none;
+  padding: 2px 0 8px;
+  border-top: 1px solid var(--ce-line);
+  background: var(--ce-panel);
+}
+.ce-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px 6px;
+}
+.ce-root .ce-chip {
+  background: var(--ce-panel-2);
+  border-radius: 16px;
+  padding: 7px 12px;
+  font-size: 13px;
+  min-height: 32px;
+}
+.ce-root .ce-chip.is-on { background: var(--ce-fg); color: #0c0c0e; }
+/* Side padding leaves room for the trim handles, which sit just outside the selection. */
+.ce-lane { padding: 0 26px; }
+.ce-strip {
+  position: relative;
+  height: 54px;
+  border-radius: 6px;
+  background: var(--ce-panel-2);
+  touch-action: none;
+  cursor: pointer;
+}
+.ce-thumbs {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.ce-thumbs video {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  background: #000;
+}
+.ce-shade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(12, 12, 14, 0.72);
+  pointer-events: none;
+}
+.ce-selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-top: 3px solid #fff;
+  border-bottom: 3px solid #fff;
+  pointer-events: none;
+}
+.ce-handle {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 18px;
+  background: #fff;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ew-resize;
+}
+/* Wider invisible grab area than the visible bar, so a thumb can catch it. */
+.ce-handle::before { content: ''; position: absolute; top: -8px; bottom: -8px; left: -10px; right: -10px; }
+.ce-handle::after {
+  content: '';
+  position: absolute;
+  top: 30%;
+  bottom: 30%;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: #0c0c0e;
+}
+.ce-handle-start { right: 100%; border-radius: 6px 0 0 6px; }
+.ce-handle-end { left: 100%; border-radius: 0 6px 6px 0; }
+.ce-playhead {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  border-radius: 1px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+.ce-track-row {
+  position: relative;
+  height: 36px;
+  margin-top: 8px;
+}
+.ce-root .ce-add {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--ce-panel-2);
+  font-size: 13px;
+  color: var(--ce-fg);
+}
+.ce-root .ce-bar {
+  position: absolute;
+  top: 0;
+  height: 36px;
+  min-width: 96px;
+  max-width: 100%;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ce-root .ce-bar-audio { background: var(--ce-audio); }
+.ce-root .ce-bar-text { background: var(--ce-text-bar); }
+
+/* toolbar */
+.ce-toolbar {
+  flex: none;
+  display: flex;
+  justify-content: space-around;
+  padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+  background: var(--ce-panel);
+  border-top: 1px solid var(--ce-line);
+}
+.ce-root .ce-toolbar button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 72px;
+  min-height: 48px;
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.ce-toolbar button span { font-size: 20px; line-height: 1.1; font-weight: 600; }
+
+/* bottom sheet */
+/* Takes the place of the timeline + toolbar while open (they're hidden), so
+   the preview above shrinks to fit instead of being covered — the text or
+   music being adjusted stays visible/audible the whole time. */
+.ce-sheet {
+  flex: none;
+  max-height: 56%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ce-panel);
+  border-top: 1px solid var(--ce-line);
+  border-radius: 16px 16px 0 0;
+}
+.ce-root [hidden] { display: none !important; }
+.ce-sheet-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 8px;
+  font-size: 16px;
+}
+.ce-root .ce-done {
+  background: var(--ce-fg);
+  color: #0c0c0e;
+  font-weight: 700;
+  border-radius: 18px;
+  padding: 7px 16px;
+  min-height: 36px;
+}
+.ce-sheet-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 16px max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ce-field-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.ce-root input[type='range'] {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  accent-color: #f4f4f5;
+}
+.ce-root input[type='text'] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--ce-panel-2);
+  border: 1px solid var(--ce-line);
+  border-radius: 10px;
+  color: var(--ce-fg);
+  /* 16px stops iOS zooming the page when the field is focused. */
+  font-size: 16px;
+  padding: 11px 12px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.ce-group-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ce-dim);
+  margin-bottom: -6px;
+}
+.ce-track-list { display: flex; flex-direction: column; gap: 6px; }
+.ce-track {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--ce-panel-2);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 0 6px 0 0;
+}
+.ce-track.is-selected { border-color: var(--ce-fg); }
+.ce-root .ce-track-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 12px;
+  text-align: left;
+}
+.ce-track-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--ce-dim);
+  box-sizing: border-box;
+}
+.ce-track.is-selected .ce-radio { border: 5px solid var(--ce-fg); }
+.ce-root .ce-mini {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 19px;
+  background: #2e2e33;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+}
+.ce-upload {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  border: 1px dashed #55555d;
+  border-radius: 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ce-upload.is-busy { opacity: 0.6; cursor: default; }
+.ce-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.ce-note { font-size: 12.5px; color: var(--ce-dim); line-height: 1.45; }
+.ce-note-error { color: var(--ce-error); }
+.ce-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.ce-stepper > div { display: flex; align-items: center; gap: 12px; }
+.ce-stepper-value { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
+.ce-segmented {
+  display: flex;
+  gap: 4px;
+  background: var(--ce-panel-2);
+  border-radius: 10px;
+  padding: 4px;
+}
+.ce-root .ce-segmented button {
+  flex: 1;
+  min-height: 38px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  color: var(--ce-dim);
+}
+.ce-root .ce-segmented button.is-selected { background: var(--ce-fg); color: #0c0c0e; font-weight: 700; }
+.ce-root .ce-ghost {
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #55555d;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+
+/* saving overlay */
+.ce-busy {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: rgba(12, 12, 14, 0.88);
+}
+.ce-busy span { color: var(--ce-dim); font-size: 13px; }
+.ce-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid #3a3a41;
+  border-top-color: #fff;
+  animation: ce-spin 0.9s linear infinite;
+}
+@keyframes ce-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ce-spinner { animation-duration: 2.4s; } }
+
+/* On a wide screen the editor stays a phone-width column, centred. */
+@media (min-width: 720px) {
+  .ce-root { align-items: center; }
+  .ce-root > *:not(.ce-busy) { width: 100%; max-width: 520px; }
+}

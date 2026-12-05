@@ -114,12 +114,15 @@ export class DriveLibraryIngestService {
       await logActivity(item.id, 'Manager', 'Approved', review.feedback);
     }
 
-    // Finishing pass: burns in the (possibly revised) hook line above +
-    // mixes in the same royalty-free music bed the AUTOMATED pipeline
-    // uses, under the clip's own original audio (see drive-clip-polish.ts).
-    // Best-effort — falls back to the raw clip unmodified on any failure,
-    // never blocks ingestion.
-    const { bytes: polishedBytes, musicAdded } = await polishDriveClip(rawBytes, this.brandRenderStyle, hookOverlay, true);
+    // Finishing pass: burns in the (possibly revised) hook line above and
+    // leaves the clip's own sound exactly as shot (see drive-clip-polish.ts).
+    // Drafts used to get the procedural chord-pad bed mixed in here too;
+    // that was dropped on the owner's request — it isn't music anyone
+    // would choose to publish. Real music is now a human choice, added in
+    // the in-page clip editor (apps/web/app/clip-editor.tsx) from the
+    // account's own library before approving. Best-effort — falls back to
+    // the raw clip unmodified on any failure, never blocks ingestion.
+    const { bytes: polishedBytes, musicAdded } = await polishDriveClip(rawBytes, this.brandRenderStyle, hookOverlay, false);
     const [rawAssetPath, assetPath] = await Promise.all([
       uploadClip(this.brandSlug, `${claimed.driveFileId}-raw`, rawBytes),
       uploadClip(this.brandSlug, claimed.driveFileId, polishedBytes),
@@ -137,7 +140,7 @@ export class DriveLibraryIngestService {
       item.id,
       'Video Editor',
       'Polished your clip',
-      musicAdded ? 'burned in the hook text and mixed in royalty-free music' : 'burned in the hook text (no music added)',
+      musicAdded ? 'burned in the hook text and mixed in music' : 'burned in the hook text, kept your original sound — add music in the editor',
     );
     return result;
   }

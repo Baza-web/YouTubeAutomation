@@ -852,3 +852,62 @@ a scheduled task so a day is never missed. No secrets (passwords, API
 keys, tokens) are ever included in any backup — the database snapshot
 excludes `Account.passwordHash`/`AdminUser.passwordHash` and any
 credential-bearing columns.
+
+## In-page clip editor + music library (2026-12-05)
+
+**Why:** the owner didn't want to publish the procedural chord-pad "music"
+on Human Studio drafts and asked for a CapCut-style editor in the approval
+card: the AI drafts, a human puts real music on it, then approves.
+CapCut's own audio library can't be embedded (it's licensed for use inside
+CapCut/TikTok only and has no API), so the library here is the business's
+own uploads.
+
+**What shipped**
+
+- `apps/web/app/clip-editor.tsx` — full-screen, phone-style editor opened
+  from a pending Drive Library item ("🎬 Edit video — music, text, trim"):
+  preview of the original clip with the text drawn live over it, timeline
+  thumbnail strip with drag handles for trim, "Mute clip audio", an audio
+  row and a text row, and a Trim / Audio / Text toolbar. Only tools that
+  really change the saved video are present. The chosen song plays in sync
+  with the preview. Nothing renders until **Save**.
+- Music library: `MusicTrack` (per **Account**, shared across that
+  account's brands). Upload goes browser → Blob via
+  `api/music/upload` (token only issued for `music/<accountId>/…`);
+  `registerMusicTrack` refuses any URL outside that folder, and every
+  lookup filters by the requesting account. MP3/M4A/WAV, or a video whose
+  sound should be used.
+- `saveClipEdit` (actions.ts) — re-renders from `rawAssetPath` with the
+  editor's trim, text (position / size / first 4s or whole video), the
+  chosen track, music volume, clip-sound volume and song start offset.
+  PENDING_APPROVAL items only, status never changes — approval is still
+  the separate human step. Strict: a failed render changes nothing and
+  shows an error (ingestion's polish stays best-effort).
+- `ContentItem.editorState` — last saved editor settings (JSON) so
+  reopening continues where the person left off; the card badge names the
+  song.
+- `polishDriveClip` gained an `options` argument (real music file, both
+  volumes, text placement, `strict`). Existing callers are unchanged.
+
+**Behaviour changes to know about**
+
+- New Human Studio drafts no longer get the chord-pad bed mixed in at
+  ingestion — they keep the clip's own sound, and music is added by hand in
+  the editor. (The old "Music mood" picker under "Make changes before you
+  decide" still exists.)
+- **Bug fix:** burned-in text was sized against libass's default 384x288
+  canvas, so on a 1080x1920 phone clip it rendered ~300px tall and ran off
+  both sides of the frame. The ASS file now declares the clip's real frame
+  size (rotation-aware) and sizes/wraps text against it.
+
+**Schema (applied to Supabase via SQL, additive):** `MusicTrack` table,
+`ContentItem.editorState` column.
+
+**Not done / caveats**
+
+- No stock music library yet — uploads only. Rights to uploaded music are
+  the uploader's responsibility; the editor says so.
+- iPhone browsers ignore per-element volume, so the preview there plays
+  song and clip at full volume (mute works); the saved video uses the set
+  levels. The editor shows a note when that applies.
+- Renders are capped at 48s, same as before.

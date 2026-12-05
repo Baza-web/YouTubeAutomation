@@ -33,6 +33,8 @@ import {
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 import { DriveFolderBrowser } from './drive-folder-browser';
 import { EditInStudio } from './edit-in-studio';
+import { ClipEditor } from './clip-editor';
+import { parseClipEdit } from './clip-edit-types';
 
 /**
  * One brand's whole "engine" — edit/delete, moodboard + brainstorm,
@@ -615,6 +617,11 @@ function StudioSection({
 function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
   const isPlayableVideo = !!item.assetPath && /^https?:\/\//.test(item.assetPath);
   const isLocalOnlyAsset = !!item.assetPath && !isPlayableVideo;
+  // Set once the clip has been saved from the in-page editor — lets the
+  // badge below name the actual song instead of a generic "music added".
+  const editedTrackName = item.editorState ? parseClipEdit(item.editorState, '').musicTrackName : null;
+  const canEditInPage =
+    item.status === 'PENDING_APPROVAL' && !!item.rawAssetPath && /^https?:\/\//.test(item.rawAssetPath);
 
   return (
     <article className="item">
@@ -642,8 +649,12 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
       {item.caption && <div className="item-detail">Caption: {item.caption}</div>}
       {item.rawAssetPath && (
         <div className="item-detail">
-          {item.musicAdded ? '🎵 Music added' : '🔇 Original audio kept as-is'}
-          {item.hookOverlay && <> · on-screen text: &quot;{item.hookOverlay}&quot;</>}
+          {item.musicAdded
+            ? editedTrackName
+              ? `🎵 Music: ${editedTrackName}`
+              : '🎵 Music added'
+            : '🔈 Original sound only — no music added'}
+          {item.hookOverlay ? <> · on-screen text: &quot;{item.hookOverlay}&quot;</> : <> · no on-screen text</>}
         </div>
       )}
 
@@ -674,6 +685,15 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
           )}
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           <video className="reel-preview" src={item.assetPath!} controls preload="metadata" />
+          {canEditInPage && (
+            <ClipEditor
+              contentItemId={item.id}
+              topic={item.topic}
+              rawAssetPath={item.rawAssetPath!}
+              hookOverlay={item.hookOverlay}
+              editorState={item.editorState}
+            />
+          )}
         </div>
       )}
 

@@ -8,7 +8,6 @@ import { resolveFontsDir, STYLE_CHORDS, DEFAULT_CHORD } from './ffmpeg-video-ren
 
 const execFileAsync = promisify(execFile);
 const FONTS_DIR = resolveFontsDir();
-const WRAP_COLUMNS = 26;
 
 // Polishing is a finishing pass on footage the user already shot, not a
 // re-cut — but a long source clip still needs a ceiling so one oversized
@@ -19,6 +18,10 @@ const WRAP_COLUMNS = 26;
 // app's serverless time budgets. Trims from the end only if hit.
 const MAX_DURATION_SECONDS = 48;
 const HOOK_DISPLAY_SECONDS = 4;
+
+function clamp01(value: number): number {
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+}
 
 function escapeAss(text: string): string {
   return text.replace(/\\/g, '/').replace(/[{}]/g, '');
@@ -41,25 +44,98 @@ function wordWrap(text: string, columns: number): string {
   return lines.join('\\N');
 }
 
-/** One-card ASS file — just the hook overlay, shown near the top for the clip's opening seconds. */
-function buildHookAss(hookOverlay: string): string {
+export type TextPosition = 'top' | 'middle' | 'bottom';
+export type TextSize = 's' | 'm' | 'l';
+
+export interface PolishOptions {
+  /**
+   * A real audio file (or a video — only its audio stream is used) to lay
+   * under the clip instead of the procedural chord pad. Loops if it's
+   * shorter than the clip; startSeconds skips into the song first.
+   */
+  music?: { bytes: Buffer; extension: string; volume?: number; startSeconds?: number };
+  /** 0 mutes the clip's own sound, 1 leaves it unchanged. Default 1. */
+  originalVolume?: number;
+  /** Where/how the on-screen text sits. Defaults match the original hook card: top, medium, first 4 seconds. */
+  text?: { position?: TextPosition; size?: TextSize; wholeClip?: boolean };
+  /**
+   * Throw on failure instead of quietly returning the unpolished original —
+   * for the manual editor, where "saved, but your music isn't on it" would
+   * be worse than an error the person can see and retry.
+   */
+  strict?: boolean;
+}
+
+const ASS_ALIGNMENT: Record<TextPosition, number> = { top: 8, middle: 5, bottom: 2 };
+// Text is sized against the clip's own frame, not a fixed number: the ASS
+// file declares PlayResX/Y as the real frame size, so one unit is one
+// pixel. Font size is a fraction of the frame WIDTH and each size wraps at
+// the column count that keeps a full line inside ~85% of that width
+// (DejaVu Sans Bold averages ~0.65em per character). Without PlayRes,
+// libass assumes a 384x288 canvas and scales by height — on a 1080x1920
+// phone clip that made the old fixed "46" render ~300px tall and run off
+// both edges of the frame.
+const TEXT_SIZING: Record<TextSize, { widthFraction: number; wrapColumns: number }> = {
+  s: { widthFraction: 0.042, wrapColumns: 30 },
+  m: { widthFraction: 0.055, wrapColumns: 24 },
+  l: { widthFraction: 0.07, wrapColumns: 18 },
+};
+// Vertical margin as a fraction of frame height. Bottom sits higher than
+// top does low, to stay clear of the caption/buttons strip Reels, Shorts
+// and TikTok all draw over the bottom of the video.
+const MARGIN_V_FRACTION: Record<TextPosition, number> = { top: 0.08, middle: 0, bottom: 0.2 };
+
+function assTime(seconds: number): string {
+  const total = Math.max(0, seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  return `${h}:${String(m).padStart(2, '0')}:${sec.toFixed(2).padStart(5, '0')}`;
+}
+
+/** One-card ASS file — just the on-screen text, shown for the clip's opening seconds (or the whole clip). */
+function buildHookAss(
+  hookOverlay: string,
+  text: PolishOptions['text'],
+  totalSeconds: number,
+  frame: { width: number; height: number },
+): string {
+  const position = text?.position ?? 'top';
+  const alignment = ASS_ALIGNMENT[position];
+  const sizing = TEXT_SIZING[text?.size ?? 'm'];
+  // Shorter side, so a landscape clip gets the same text scale as a portrait one rather than one sized for its extra width.
+  const fontSize = Math.round(Math.min(frame.width, frame.height) * sizing.widthFraction);
+  const outline = Math.max(2, Math.round(fontSize * 0.09));
+  const marginH = Math.round(frame.width * 0.05);
+  const marginV = Math.round(frame.height * MARGIN_V_FRACTION[position]);
+  const endSeconds = text?.wholeClip ? totalSeconds : Math.min(HOOK_DISPLAY_SECONDS, totalSeconds);
   return `[Script Info]
 ScriptType: v4.00+
+PlayResX: ${frame.width}
+PlayResY: ${frame.height}
 WrapStyle: 2
 ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Hook,DejaVu Sans,46,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,4,0,8,50,50,100,1
+Style: Hook,DejaVu Sans,${fontSize},&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,${outline},0,${alignment},${marginH},${marginH},${marginV},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:00.00,0:00:0${HOOK_DISPLAY_SECONDS}.00,Hook,,0,0,0,,{\\fad(300,400)}${wordWrap(escapeAss(hookOverlay), WRAP_COLUMNS)}
+Dialogue: 0,0:00:00.00,${assTime(endSeconds)},Hook,,0,0,0,,{\\fad(300,400)}${wordWrap(escapeAss(hookOverlay), sizing.wrapColumns)}
 `;
 }
 
-/** Parses ffmpeg's own `-i <file>` stderr for duration + whether an audio stream exists — no ffprobe binary bundled, so this reuses the one binary already shipped (ffmpeg-path.ts). */
-async function probeClip(ffmpegPath: string, filePath: string): Promise<{ durationSeconds: number; hasAudio: boolean }> {
+interface ClipProbe {
+  durationSeconds: number;
+  hasAudio: boolean;
+  /** Frame size as it will be DISPLAYED (after phone-rotation metadata), which is what the filter graph sees. */
+  width: number;
+  height: number;
+}
+
+/** Parses ffmpeg's own `-i <file>` stderr for duration, frame size + whether an audio stream exists — no ffprobe binary bundled, so this reuses the one binary already shipped (ffmpeg-path.ts). */
+async function probeClip(ffmpegPath: string, filePath: string): Promise<ClipProbe> {
   let stderr = '';
   try {
     await execFileAsync(ffmpegPath, ['-i', filePath], { timeout: 15_000 });
@@ -71,7 +147,18 @@ async function probeClip(ffmpegPath: string, filePath: string): Promise<{ durati
     ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(match[4]) / 100
     : 0;
   const hasAudio = /Stream #\d+:\d+.*Audio:/.test(stderr);
-  return { durationSeconds, hasAudio };
+
+  // Phone footage is very often stored sideways (e.g. 1920x1080) with a
+  // rotation flag; ffmpeg auto-rotates it before any filter runs, so the
+  // size the text is laid out against has to be swapped the same way.
+  // Falls back to a 1080x1920 portrait frame if the line can't be read.
+  const size = stderr.match(/Stream #\d+:\d+.*Video:.*?,\s*(\d{2,5})x(\d{2,5})[\s,\[]/);
+  let width = size ? Number(size[1]) : 1080;
+  let height = size ? Number(size[2]) : 1920;
+  const rotation = stderr.match(/rotation of (-?\d+(?:\.\d+)?) degrees/) ?? stderr.match(/rotate\s*:\s*(-?\d+)/);
+  if (rotation && Math.abs(Math.round(Number(rotation[1]))) % 180 === 90) [width, height] = [height, width];
+
+  return { durationSeconds, hasAudio, width, height };
 }
 
 export interface PolishResult {
@@ -99,6 +186,12 @@ export interface PolishResult {
  * trim (optional) cuts the clip to [startSeconds, endSeconds) of the
  * ORIGINAL file before anything else runs — hook timing, music fade and
  * MAX_DURATION_SECONDS all apply to the trimmed length, not the original.
+ *
+ * options (optional) is what the in-page clip editor (clip-editor.tsx)
+ * drives: a real music file instead of the chord pad, separate volumes for
+ * the music and the clip's own sound, and where the text sits. An empty
+ * hookOverlay means no on-screen text at all. Automatic ingestion passes
+ * none of this and behaves exactly as before.
  */
 export async function polishDriveClip(
   clipBytes: Buffer,
@@ -106,6 +199,7 @@ export async function polishDriveClip(
   hookOverlay: string,
   addMusic: boolean,
   trim?: { startSeconds?: number; endSeconds?: number },
+  options: PolishOptions = {},
 ): Promise<PolishResult> {
   let workDir: string | null = null;
   try {
@@ -115,9 +209,8 @@ export async function polishDriveClip(
     const assPath = join(workDir, 'hook.ass');
     const outPath = join(workDir, 'out.mp4');
     await writeFile(inPath, clipBytes);
-    await writeFile(assPath, buildHookAss(hookOverlay), 'utf8');
 
-    const { durationSeconds, hasAudio } = await probeClip(ffmpegPath, inPath);
+    const { durationSeconds, hasAudio, width, height } = await probeClip(ffmpegPath, inPath);
 
     // Trim is always relative to the pristine original clip (same "always
     // start fresh from rawAssetPath" rule Regenerate already follows) —
@@ -137,10 +230,37 @@ export async function polishDriveClip(
     const totalSeconds = Math.min(availableSeconds, MAX_DURATION_SECONDS);
     const seekArgs = trimStart > 0 ? ['-ss', String(trimStart)] : [];
 
+    const hasText = hookOverlay.trim().length > 0;
+    if (hasText) await writeFile(assPath, buildHookAss(hookOverlay, options.text, totalSeconds, { width, height }), 'utf8');
+
+    const originalVolume = clamp01(options.originalVolume ?? 1);
+    const keepOriginal = hasAudio && originalVolume > 0;
+    const musicFadeOutStart = Math.max(0, totalSeconds - 2);
+
     const musicInputArgs: string[] = [];
     let audioFilter: string;
-    if (addMusic) {
-      const musicFadeOutStart = Math.max(0, totalSeconds - 2);
+    if (options.music) {
+      // A real track from the account's music library. Decoded by ffmpeg
+      // itself, so mp3/m4a/wav/ogg — or a video whose sound you want — all
+      // work the same way. -stream_loop keeps a short track going for the
+      // whole clip; atrim + -t on the output are what end it.
+      const musicPath = join(workDir, `music.${options.music.extension.replace(/[^a-z0-9]/gi, '') || 'mp3'}`);
+      await writeFile(musicPath, options.music.bytes);
+      const musicStart = Math.max(0, options.music.startSeconds ?? 0);
+      musicInputArgs.push(
+        ...(musicStart > 0 ? ['-ss', String(musicStart)] : []),
+        '-stream_loop', '-1',
+        '-i', musicPath,
+      );
+      const musicVolume = clamp01(options.music.volume ?? 1);
+      const musicChain = `[1:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${totalSeconds},volume=${musicVolume},afade=t=in:d=0.3,afade=t=out:st=${musicFadeOutStart}:d=2`;
+      // normalize=0 so each side plays at exactly the level the sliders
+      // asked for (amix otherwise halves both); the limiter catches the
+      // rare peak where the two add up past full scale.
+      audioFilter = keepOriginal
+        ? `${musicChain}[music];[0:a]aresample=44100,aformat=channel_layouts=stereo,volume=${originalVolume}[orig];[orig][music]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]`
+        : `${musicChain}[aout]`;
+    } else if (addMusic) {
       const [f1, f2, f3] = (renderStyle && STYLE_CHORDS[renderStyle]) || DEFAULT_CHORD;
       musicInputArgs.push(
         '-f', 'lavfi', '-i', `sine=frequency=${f1}:duration=${totalSeconds}`,
@@ -148,16 +268,19 @@ export async function polishDriveClip(
         '-f', 'lavfi', '-i', `sine=frequency=${f3}:duration=${totalSeconds}`,
       );
       const musicMix = `[1:a][2:a][3:a]amix=inputs=3:duration=longest:dropout_transition=0,volume=0.12,afade=t=in:d=1.5,afade=t=out:st=${musicFadeOutStart}:d=2[music]`;
-      audioFilter = hasAudio
-        ? `${musicMix};[0:a][music]amix=inputs=2:duration=first:dropout_transition=0:weights='1 1'[aout]`
+      audioFilter = keepOriginal
+        ? `${musicMix};[0:a]volume=${originalVolume}[orig];[orig][music]amix=inputs=2:duration=first:dropout_transition=0:weights='1 1'[aout]`
         : `${musicMix.replace('[music]', '[aout]')}`;
     } else {
       // No music requested — original audio passes straight through the
       // same filter graph (or no audio output at all if the clip had none),
-      // so the hook text is the only change.
-      audioFilter = hasAudio ? `[0:a]anull[aout]` : '';
+      // so the on-screen text is the only change. Muted keeps a silent
+      // track rather than dropping audio entirely — some platforms treat a
+      // file with no audio stream differently from a quiet one.
+      audioFilter = hasAudio ? `[0:a]volume=${originalVolume}[aout]` : '';
     }
 
+    const videoFilter = hasText ? `[0:v]subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout]` : `[0:v]null[vout]`;
     const outputMaps = ['-map', '[vout]', ...(audioFilter ? ['-map', '[aout]'] : [])];
 
     await execFileAsync(
@@ -168,7 +291,7 @@ export async function polishDriveClip(
         '-i', inPath,
         ...musicInputArgs,
         '-filter_complex',
-        `[0:v]subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout]` + (audioFilter ? `;${audioFilter}` : ''),
+        videoFilter + (audioFilter ? `;${audioFilter}` : ''),
         ...outputMaps,
         '-t', String(totalSeconds),
         '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
@@ -179,8 +302,9 @@ export async function polishDriveClip(
       { timeout: 100_000, maxBuffer: 1024 * 1024 * 16 },
     );
 
-    return { bytes: await readFile(outPath), musicAdded: addMusic };
+    return { bytes: await readFile(outPath), musicAdded: addMusic || !!options.music };
   } catch (err) {
+    if (options.strict) throw err;
     console.error('[drive-clip-polish] polishDriveClip failed, using original clip unmodified', err);
     return { bytes: clipBytes, musicAdded: false };
   } finally {

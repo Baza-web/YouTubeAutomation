@@ -6,6 +6,7 @@ export { ContentPipelineService } from './pipeline/pipeline.service.js';
 export { DriveLibraryIngestService, uploadClip as uploadDriveLibraryClip } from './pipeline/drive-library-ingest.service.js';
 export { DriveAutoPostIngestService } from './pipeline/drive-auto-post-ingest.service.js';
 export { polishDriveClip } from './render/drive-clip-polish.js';
+export type { PolishOptions, TextPosition, TextSize } from './render/drive-clip-polish.js';
 export { logActivity } from './activity/activity-log.service.js';
 export type { ActivityRole } from './activity/activity-log.service.js';
 export {

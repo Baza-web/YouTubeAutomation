@@ -35,7 +35,26 @@ model Account {
   subscriptionStatus   String   @default("ACTIVE")
   createdAt            DateTime @default(now())
 
-  brands Brand[]
+  brands      Brand[]
+  musicTracks MusicTrack[]
+}
+
+// The account's own music library for the in-page clip editor
+// (apps/web/app/clip-editor.tsx): tracks the business uploaded itself, kept
+// so one upload can be reused on any clip of any of its brands. Scoped to
+// the Account, not a Brand — a business's music isn't brand-specific, but it
+// must never be visible to another business. url is always a file in this
+// app's own Blob store (registerMusicTrack refuses anything else), because
+// the render step fetches it server-side.
+model MusicTrack {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id])
+  name      String
+  url       String
+  createdAt DateTime @default(now())
+
+  @@index([accountId])
 }
 
 model Brand {
@@ -178,6 +197,12 @@ model ContentItem {
   // clips got new audio vs. kept their original soundtrack as-is. Null =
   // not applicable (AUTOMATED items always render with music baked in).
   musicAdded   Boolean?
+  // JSON-encoded last-saved settings from the in-page clip editor (which
+  // track, both volumes, trim, text position/size) so reopening the editor
+  // picks up where the person left off instead of resetting. Null until a
+  // clip has been saved from the editor at least once. Purely a UI
+  // convenience — assetPath is the only thing that ever gets published.
+  editorState  String?
   publishedUrl String?
   // Set at approval time (ApprovalService.decide) when the approver picks a
   // future publish time instead of publishing right away. Null means "no

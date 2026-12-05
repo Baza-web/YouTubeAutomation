@@ -19,6 +19,7 @@ import {
 } from '@baza/api';
 import type { ConnectablePlatform, MoodboardContext } from '@baza/api';
 import { resolveRequestAccountId } from '../lib/account-context';
+import { sanitizeClipEdit, MAX_CLIP_SECONDS, type ClipEdit, type MusicTrackView } from './clip-edit-types';
 
 function brandArgs(brand: {
   id: string;
@@ -366,6 +367,179 @@ export async function attachEditedDriveClip(id: string, assetPath: string): Prom
   const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
   await contentRepo.setStatus(id, contentItem.status as ContentStatus, { assetPath });
   await logActivity(id, 'Video Editor', 'Replaced with a manually edited export', 'Uploaded from FreeCut (Human Studio editor)');
+
+  revalidatePath(`/brands/${brand.slug}`);
+  return {};
+}
+
+/** Where this app's own Blob store serves public files from — the only host a music track may live on (see registerMusicTrack). */
+const BLOB_HOST_SUFFIX = '.public.blob.vercel-storage.com';
+
+/** True only for a file inside the given account's own music/<accountId>/ folder in this app's Blob store. */
+function isOwnMusicUrl(rawUrl: string, accountId: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    return (
+      url.protocol === 'https:' &&
+      url.hostname.endsWith(BLOB_HOST_SUFFIX) &&
+      decodeURIComponent(url.pathname).startsWith(`/music/${accountId}/`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The requesting account's music library for the clip editor, newest first,
+ * plus the Blob folder the browser must upload new songs into
+ * (api/music/upload only issues a token for that exact prefix).
+ */
+export async function listMusicTracks(): Promise<{ tracks: MusicTrackView[]; uploadPrefix: string }> {
+  const accountId = await resolveRequestAccountId();
+  const tracks = await prisma.musicTrack.findMany({
+    where: { accountId },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, name: true, url: true },
+  });
+  return { tracks, uploadPrefix: `music/${accountId}` };
+}
+
+/**
+ * Second half of "Upload a song": the browser already put the file in Blob
+ * storage, this records it in the account's library. The URL is checked,
+ * not trusted — the render step later fetches it from the server, so it
+ * must be a file in this account's own music folder and nothing else.
+ */
+export async function registerMusicTrack(name: string, url: string): Promise<{ track?: MusicTrackView; error?: string }> {
+  const accountId = await resolveRequestAccountId();
+  if (!isOwnMusicUrl(url, accountId)) return { error: 'That upload could not be verified — please try uploading again.' };
+
+  const cleanName = name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Untitled track';
+  const track = await prisma.musicTrack.create({
+    data: { accountId, name: cleanName, url },
+    select: { id: true, name: true, url: true },
+  });
+  return { track };
+}
+
+/** Removes a track from the account's library (and its file). Clips already rendered with it are untouched — the music is baked into their video. */
+export async function deleteMusicTrack(id: string): Promise<{ error?: string }> {
+  const accountId = await resolveRequestAccountId();
+  const track = await prisma.musicTrack.findFirst({ where: { id, accountId } });
+  if (!track) return { error: 'Track not found' };
+
+  await prisma.musicTrack.delete({ where: { id: track.id } });
+  try {
+    const { del } = await import('@vercel/blob');
+    await del(track.url);
+  } catch (err) {
+    // The library entry is already gone, which is what the person asked
+    // for; a leftover file is storage clutter, not a reason to fail.
+    console.error('[deleteMusicTrack] could not delete the blob', err);
+  }
+  return {};
+}
+
+/**
+ * Save from the in-page clip editor (clip-editor.tsx): re-renders the
+ * pending item from its pristine original (rawAssetPath — never the
+ * already-polished assetPath, same rule as regenerateDriveClip) with the
+ * editor's trim, text and — if one was picked — a real music track from the
+ * account's own library, at the volumes the person set.
+ *
+ * Only ever touches a PENDING_APPROVAL item and never changes its status:
+ * this produces the file the human then approves (or doesn't) with the
+ * normal approval form. An item that's already approved can't be edited
+ * here — that would swap the video out from under a decision already made.
+ *
+ * Unlike ingestion's best-effort polish, this is strict: if the render
+ * fails, the item is left exactly as it was and the error is returned, so
+ * "Saved" always means the preview really has the chosen music and text.
+ */
+export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error?: string }> {
+  if (!id) return { error: 'Missing content item' };
+  const edit = sanitizeClipEdit(input);
+
+  const contentItem = await prisma.contentItem.findUnique({ where: { id } });
+  if (!contentItem) return { error: 'This clip no longer exists.' };
+
+  const brand = await brandService.getById(contentItem.brandId);
+  const requestAccountId = await resolveRequestAccountId();
+  if (brand.accountId !== requestAccountId) return { error: 'Brand not found' };
+  if (contentItem.status !== 'PENDING_APPROVAL') {
+    return { error: 'Only clips that are still waiting for approval can be edited.' };
+  }
+  if (!contentItem.rawAssetPath) {
+    return { error: 'This clip has no original footage saved to edit from. Re-sync it from Drive first.' };
+  }
+
+  try {
+    let music: { bytes: Buffer; extension: string; volume: number; startSeconds: number } | undefined;
+    let trackName: string | null = null;
+    if (edit.musicTrackId) {
+      // Scoped by account in the query itself — a track id from another
+      // business's library simply isn't found.
+      const track = await prisma.musicTrack.findFirst({ where: { id: edit.musicTrackId, accountId: requestAccountId } });
+      if (!track) return { error: 'That song is no longer in your library — pick another one.' };
+      if (!isOwnMusicUrl(track.url, requestAccountId)) return { error: 'That song\u2019s file could not be verified.' };
+      const musicResponse = await fetch(track.url);
+      if (!musicResponse.ok) throw new Error(`Could not load the song (HTTP ${musicResponse.status})`);
+      music = {
+        bytes: Buffer.from(await musicResponse.arrayBuffer()),
+        extension: new URL(track.url).pathname.split('.').pop() ?? 'mp3',
+        volume: edit.musicVolume,
+        startSeconds: edit.musicStart,
+      };
+      trackName = track.name;
+    }
+
+    const rawResponse = await fetch(contentItem.rawAssetPath);
+    if (!rawResponse.ok) throw new Error(`Could not load the original clip (HTTP ${rawResponse.status})`);
+    const rawBytes = Buffer.from(await rawResponse.arrayBuffer());
+
+    const { bytes: editedBytes, musicAdded } = await polishDriveClip(
+      rawBytes,
+      brand.renderStyle,
+      edit.text,
+      false,
+      { startSeconds: edit.trimStart, endSeconds: edit.trimEnd ?? undefined },
+      {
+        strict: true,
+        music,
+        originalVolume: edit.originalVolume,
+        text: { position: edit.textPosition, size: edit.textSize, wholeClip: edit.textWholeClip },
+      },
+    );
+    const assetPath = await uploadDriveLibraryClip(brand.slug, `${id}-edit-${Date.now()}`, editedBytes);
+
+    const saved: ClipEdit = { ...edit, musicTrackName: trackName };
+    const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
+    await contentRepo.setStatus(id, 'PENDING_APPROVAL', {
+      assetPath,
+      hookOverlay: edit.text || null,
+      musicAdded,
+      editorState: JSON.stringify(saved),
+    });
+
+    const detail = [
+      trackName ? `music: "${trackName}" at ${Math.round(edit.musicVolume * 100)}%` : 'no added music',
+      edit.originalVolume === 0 ? 'original sound muted' : `original sound at ${Math.round(edit.originalVolume * 100)}%`,
+      edit.text ? `text at the ${edit.textPosition}${edit.textWholeClip ? ' for the whole clip' : ''}` : 'no on-screen text',
+      edit.trimStart > 0 || edit.trimEnd != null ? `trimmed to ${edit.trimStart}s\u2013${edit.trimEnd ?? 'end'}${edit.trimEnd == null ? '' : 's'}` : null,
+    ]
+      .filter(Boolean)
+      .join(' \u00b7 ');
+    await logActivity(id, 'Video Editor', 'Edited by hand in the clip editor', detail);
+  } catch (err) {
+    console.error('[saveClipEdit] render failed', err);
+    return {
+      error: `The video couldn\u2019t be rendered, so nothing was changed. ${
+        err instanceof Error && /timed out|ETIMEDOUT|SIGTERM/i.test(err.message)
+          ? `It took too long \u2014 try a shorter trim (the limit is ${MAX_CLIP_SECONDS}s).`
+          : 'Please try again; if a song was just uploaded, it may be a format that can\u2019t be read.'
+      }`,
+    };
+  }
 
   revalidatePath(`/brands/${brand.slug}`);
   return {};
