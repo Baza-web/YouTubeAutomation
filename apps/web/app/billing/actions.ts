@@ -25,23 +25,29 @@ export async function startCheckout(formData: FormData) {
   if (!isPlan(planRaw)) redirect(`/billing?error=${encodeURIComponent('Invalid plan')}`);
 
   const account = await prisma.account.findUniqueOrThrow({ where: { id: accountId! } });
-  const stripe = stripeClient();
   const headerList = await headers();
   const host = headerList.get('x-forwarded-host') ?? headerList.get('host');
   const proto = headerList.get('x-forwarded-proto') ?? 'https';
   const origin = `${proto}://${host}`;
 
-  const session = await stripe.checkout.sessions.create({
-    mode: 'subscription',
-    customer: account.stripeCustomerId ?? undefined,
-    customer_email: account.stripeCustomerId ? undefined : account.email,
-    line_items: [{ price: stripePriceIdForPlan(planRaw), quantity: 1 }],
-    success_url: `${origin}/billing?notice=${encodeURIComponent('Subscription updated — this page will reflect it in a moment.')}`,
-    cancel_url: `${origin}/billing?notice=${encodeURIComponent('Checkout canceled — no changes made.')}`,
-    metadata: { accountId: account.id, plan: planRaw },
-    subscription_data: { metadata: { accountId: account.id, plan: planRaw } },
-  });
+  let checkoutUrl: string | null;
+  try {
+    const stripe = stripeClient();
+    const session = await stripe.checkout.sessions.create({
+      mode: 'subscription',
+      customer: account.stripeCustomerId ?? undefined,
+      customer_email: account.stripeCustomerId ? undefined : account.email,
+      line_items: [{ price: stripePriceIdForPlan(planRaw), quantity: 1 }],
+      success_url: `${origin}/billing?notice=${encodeURIComponent('Subscription updated — this page will reflect it in a moment.')}`,
+      cancel_url: `${origin}/billing?notice=${encodeURIComponent('Checkout canceled — no changes made.')}`,
+      metadata: { accountId: account.id, plan: planRaw },
+      subscription_data: { metadata: { accountId: account.id, plan: planRaw } },
+    });
+    checkoutUrl = session.url;
+  } catch (err) {
+    redirect(`/billing?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
 
-  if (!session.url) redirect(`/billing?error=${encodeURIComponent('Stripe did not return a checkout URL')}`);
-  redirect(session.url!);
+  if (!checkoutUrl) redirect(`/billing?error=${encodeURIComponent('Stripe did not return a checkout URL')}`);
+  redirect(checkoutUrl);
 }
