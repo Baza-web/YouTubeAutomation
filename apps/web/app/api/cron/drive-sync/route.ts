@@ -52,13 +52,16 @@ export async function GET(request: NextRequest) {
         connected.composioConnectedAccountId,
       );
 
-      if (brand.contentMode !== 'DRIVE_LIBRARY') {
+      if (brand.contentMode !== 'DRIVE_LIBRARY' && brand.contentMode !== 'DRIVE_AUTO_POST') {
         return { brand: brand.slug, queued: added };
+      }
+      if (brand.contentMode === 'DRIVE_AUTO_POST' && brand.autoPostPaused) {
+        return { brand: brand.slug, queued: added, skipped: 'Auto Post paused for this brand' };
       }
 
       const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
       const platform = enabledPlatforms[0];
-      const { driveLibrary } = await buildAgentPipelineForBrand({
+      const { driveLibrary, driveAutoPost } = await buildAgentPipelineForBrand({
         id: brand.id,
         slug: brand.slug,
         niche: brand.niche,
@@ -71,7 +74,8 @@ export async function GET(request: NextRequest) {
       let ingested = 0;
       try {
         for (let i = 0; i < MAX_DRIVE_LIBRARY_INGEST_PER_TICK; i++) {
-          const item = await driveLibrary.ingestNext(platform);
+          const item =
+            brand.contentMode === 'DRIVE_AUTO_POST' ? await driveAutoPost.ingestNext(platform) : await driveLibrary.ingestNext(platform);
           if (!item) break;
           ingested++;
         }

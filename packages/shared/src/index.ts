@@ -13,13 +13,22 @@ export const PLATFORMS: readonly Platform[] = ['YOUTUBE', 'INSTAGRAM', 'FACEBOOK
 export type Audience = 'MADE_FOR_KIDS' | 'GENERAL';
 
 /**
- * How a brand's content gets made. AUTOMATED is the original pipeline:
- * AI brainstorms an idea, writes a script, and renders a video from
- * scratch. DRIVE_LIBRARY is for a brand whose real Drive footage IS the
- * content — no idea/script/render step, an AI caption writer just gives
- * each clip a title + caption before it's ready for approval.
+ * How a brand's content gets made:
+ *  - AUTOMATED ("Ai Studio"): AI brainstorms an idea, writes a script, and
+ *    renders a video from scratch.
+ *  - DRIVE_LIBRARY ("Human Studio"): the brand's own real Drive footage IS
+ *    the content, not yet edited. AI drafts a title/caption/on-screen hook
+ *    and picks a music mood; a human opens the finishing panel (hook text,
+ *    music mood, trim), regenerates, and one-click approves before it
+ *    posts — see DriveLibraryIngestService.
+ *  - DRIVE_AUTO_POST ("Auto Post"): the brand's own Drive footage is
+ *    already fully edited/ready to post as-is. AI only writes the
+ *    title/caption and it posts immediately — no finishing pass, no
+ *    human approval step at all. See DriveAutoPostIngestService; this is
+ *    the one place in the app that intentionally skips the ApprovalService
+ *    human gate, by explicit per-brand opt-in.
  */
-export type ContentMode = 'AUTOMATED' | 'DRIVE_LIBRARY';
+export type ContentMode = 'AUTOMATED' | 'DRIVE_LIBRARY' | 'DRIVE_AUTO_POST';
 
 /**
  * Lifecycle of a single piece of content, one brand at a time.

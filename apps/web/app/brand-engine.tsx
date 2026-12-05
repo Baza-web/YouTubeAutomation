@@ -28,6 +28,7 @@ import {
   renderContent,
   syncDriveNow,
   regenerateDriveClip,
+  toggleAutoPostPaused,
 } from './actions';
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 import { DriveFolderBrowser } from './drive-folder-browser';
@@ -176,6 +177,11 @@ export function BrandEngine({
           pending={pending.length}
           driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
         />
+      ) : brand.contentMode === 'DRIVE_AUTO_POST' ? (
+        <AutoPostSection
+          brand={brand}
+          driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
+        />
       ) : (
         <StudioSection brand={brand} moodboard={moodboard} pillars={pillars} competitors={competitors} images={images} pending={pending.length} />
       )}
@@ -292,7 +298,7 @@ function DriveLibrarySection({
 
   return (
     <section className="card studio-card">
-      <h2>📁 Drive Library</h2>
+      <h2>🎬 Human Studio</h2>
       <p className="section-hint">
         This brand posts your own real footage, not AI-generated video. New clips from the Drive folder you pick
         below get a title and caption written automatically, checked by an AI Manager before anything&apos;s
@@ -358,6 +364,110 @@ function DriveLibrarySection({
   );
 }
 
+const AUTO_POST_STAGES: { icon: string; label: string }[] = [
+  { icon: '📁', label: 'Your ready-made clip' },
+  { icon: '✍️', label: 'AI caption' },
+  { icon: '🔍', label: 'Manager review' },
+  { icon: '⚡', label: 'Posted — no approval step' },
+];
+
+/**
+ * "Auto Post" brands: for footage that's already fully edited and ready to
+ * post as-is — no finishing pass, no human approval. The ONE control the
+ * operator has over this is the pause toggle below, since otherwise
+ * nothing here waits on a person at all before something goes out on a
+ * real connected account.
+ */
+function AutoPostSection({
+  brand,
+  driveConnected,
+}: {
+  brand: Brand & { contentItems: ContentItemWithTrail[] };
+  driveConnected: boolean;
+}) {
+  const published = brand.contentItems.filter((item) => item.status === 'PUBLISHED').length;
+  const failed = brand.contentItems.filter((item) => item.status === 'FAILED').length;
+
+  return (
+    <section className="card studio-card">
+      <h2>⚡ Auto Post</h2>
+      <p className="section-hint">
+        This brand posts your own already-edited footage exactly as uploaded — no hook text burned in, no music
+        mixed in, nothing cropped or trimmed. New clips from the Drive folder you pick below get a title and caption
+        written automatically, checked once by an AI Manager, and then <strong>post immediately — nobody reviews
+        them first.</strong> Open &quot;Who did what&quot; on any item below to see every step, including the
+        auto-approval.
+      </p>
+
+      <div className="studio-pipeline" aria-label="Auto Post pipeline">
+        {AUTO_POST_STAGES.map((stage, i) => (
+          <span key={stage.label} className="studio-stage-wrap">
+            <span className="studio-stage">
+              <span aria-hidden="true">{stage.icon}</span> {stage.label}
+            </span>
+            {i < AUTO_POST_STAGES.length - 1 && (
+              <span className="studio-stage-arrow" aria-hidden="true">
+                →
+              </span>
+            )}
+          </span>
+        ))}
+      </div>
+
+      <div className={brand.autoPostPaused ? 'notice-banner' : 'info-banner'} style={{ marginTop: '0.8rem' }}>
+        {brand.autoPostPaused ? (
+          <>⏸ Auto Post is <strong>paused</strong> for this brand — new clips won&apos;t post until you resume it.</>
+        ) : (
+          <>
+            ⚡ Auto Post is <strong>live</strong> for this brand — new clips post immediately with no review. Pause it
+            anytime below.
+          </>
+        )}
+        <form action={toggleAutoPostPaused} style={{ marginTop: '0.5rem' }}>
+          <input type="hidden" name="brandId" value={brand.id} />
+          <button type="submit" className={brand.autoPostPaused ? undefined : 'danger'}>
+            {brand.autoPostPaused ? '▶️ Resume Auto Post' : '⏸ Pause Auto Post'}
+          </button>
+        </form>
+      </div>
+
+      <div className="studio-stats">
+        <div className="stat-tile">
+          <div className="stat-num">{published}</div>
+          <div className="stat-label">Posted</div>
+        </div>
+        <div className="stat-tile">
+          <div className="stat-num">{failed}</div>
+          <div className="stat-label">Failed to post</div>
+        </div>
+      </div>
+
+      {driveConnected ? (
+        <>
+          <div className="section-hint">
+            {brand.driveFolderId ? <>Currently pulling from folder ID <code>{brand.driveFolderId}</code>.</> : 'No folder picked yet.'}
+          </div>
+          <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
+        </>
+      ) : (
+        <div className="section-hint">Connect Google Drive below first, then come back here to pick a folder.</div>
+      )}
+
+      {brand.driveFolderId && (
+        <form action={syncDriveNow} className="brainstorm-bar" style={{ marginTop: '0.8rem' }}>
+          <input type="hidden" name="brandId" value={brand.id} />
+          <button type="submit" className="brainstorm-cta" disabled={brand.autoPostPaused}>
+            📥 Check Drive for new videos now
+          </button>
+          <span className="section-hint" style={{ margin: 0 }}>
+            Also checked automatically every hour — this just does it right now instead of waiting.
+          </span>
+        </form>
+      )}
+    </section>
+  );
+}
+
 /**
  * Each brand's own AI Studio: pick a skill pack (sets tone + pillars + a
  * matching video accent color in one click), see the automated pipeline
@@ -386,7 +496,7 @@ function StudioSection({
 
   return (
     <section className="card studio-card">
-      <h2>🎬 AI Studio</h2>
+      <h2>🤖 Ai Studio</h2>
       <p className="section-hint">
         Fully automated: pick a skill pack below, hit brainstorm, and the AI writes the idea and the script, an AI
         Manager reviews the script before anything gets rendered (sending it back for one automatic redo if it&apos;s

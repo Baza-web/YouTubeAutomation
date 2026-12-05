@@ -3,6 +3,7 @@ import { BrandService } from './brand/brand.service.js';
 import { BrandContext, BrandScopedContentRepository } from './common/tenancy/brand-scoped.repository.js';
 import { ContentPipelineService } from './pipeline/pipeline.service.js';
 import { DriveLibraryIngestService } from './pipeline/drive-library-ingest.service.js';
+import { DriveAutoPostIngestService } from './pipeline/drive-auto-post-ingest.service.js';
 import { ApprovalService } from './approval/approval.service.js';
 import { MockScriptWriter } from './render/mock-script-writer.js';
 import { AIScriptWriter } from './render/ai-script-writer.js';
@@ -205,5 +206,21 @@ export async function buildAgentPipelineForBrand(brand: {
     managerReviewer,
   );
 
-  return { contentRepo, pipeline, approval, driveLibrary };
+  // Same "built regardless, caller decides by contentMode" convention —
+  // see driveLibrary above. publishFn reuses this same pipeline's own
+  // publish() so PublishLog/activity-log/FAILED-on-error all stay in one
+  // place instead of being duplicated for this mode.
+  const driveAutoPost = new DriveAutoPostIngestService(
+    contentRepo,
+    brand.id,
+    brand.slug,
+    brand.niche,
+    brand.audience,
+    driveConnected?.composioConnectedAccountId ?? null,
+    captionWriter,
+    managerReviewer,
+    (contentItemId) => pipeline.publish(contentItemId),
+  );
+
+  return { contentRepo, pipeline, approval, driveLibrary, driveAutoPost };
 }

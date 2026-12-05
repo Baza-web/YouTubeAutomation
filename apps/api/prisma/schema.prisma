@@ -36,12 +36,18 @@ model Brand {
   // brand must also connect GOOGLE_DRIVE (SocialConnection) for it to do
   // anything.
   driveFolderId   String?
-  // "AUTOMATED" (brainstorm -> AI script -> ffmpeg render, the original
-  // pipeline) or "DRIVE_LIBRARY" (the brand's own real Drive footage IS
-  // the content — no script/render step; an AI caption writer just gives
-  // each clip a title + post caption before it goes to approval — see
-  // DriveLibraryIngestService). Chosen once at brand creation.
+  // "AUTOMATED" (Ai Studio — brainstorm -> AI script -> ffmpeg render),
+  // "DRIVE_LIBRARY" (Human Studio — raw Drive footage, AI drafts hook/
+  // caption/music, a human finishes + one-click approves before it posts),
+  // or "DRIVE_AUTO_POST" (Auto Post — already-edited Drive footage, AI
+  // only writes the caption and it posts immediately, no human approval
+  // step — see DriveAutoPostIngestService). Chosen once at brand creation.
   contentMode     String   @default("AUTOMATED")
+  // Per-brand kill switch for DRIVE_AUTO_POST brands only — since that mode
+  // skips the human ApprovalService gate entirely, this is the one control
+  // the operator has to stop it posting without deleting/reconfiguring the
+  // brand. No effect on AUTOMATED/DRIVE_LIBRARY brands.
+  autoPostPaused  Boolean  @default(false)
   enabledPlatforms String  // JSON-encoded Platform[] — SQLite has no native array type
   createdAt       DateTime @default(now())
 

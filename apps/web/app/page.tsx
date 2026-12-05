@@ -17,13 +17,16 @@ export default async function BrandListPage({
     orderBy: { createdAt: 'asc' },
     include: { contentItems: { select: { status: true } } },
   });
-  // The two content modes (schema.prisma's Brand.contentMode) work
-  // completely differently day to day — one is AI end to end, the other
-  // is "your own footage, AI just captions it" — so they get kept visibly
-  // apart here instead of mixed into one list, matching how the operator
-  // actually thinks about them.
-  const aiBrands = brands.filter((b) => b.contentMode !== 'DRIVE_LIBRARY');
-  const driveBrands = brands.filter((b) => b.contentMode === 'DRIVE_LIBRARY');
+  // The three content modes (schema.prisma's Brand.contentMode) work
+  // completely differently day to day — so they get kept visibly apart
+  // here instead of mixed into one list, matching how the operator
+  // actually thinks about them: Ai Studio (AI does everything), Human
+  // Studio (your own raw footage, AI drafts + you finish + approve), and
+  // Auto Post (your own ready-made footage, AI just captions it and it
+  // posts immediately — no approval step).
+  const aiStudioBrands = brands.filter((b) => b.contentMode === 'AUTOMATED');
+  const humanStudioBrands = brands.filter((b) => b.contentMode === 'DRIVE_LIBRARY');
+  const autoPostBrands = brands.filter((b) => b.contentMode === 'DRIVE_AUTO_POST');
 
   return (
     <div className="wrap">
@@ -64,14 +67,26 @@ export default async function BrandListPage({
               <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
                 <input type="radio" name="contentMode" value="AUTOMATED" defaultChecked />
                 <span>
-                  <strong>Automated</strong> — AI brainstorms ideas, writes the script, and renders the video from scratch.
+                  <strong>Ai Studio</strong> — AI brainstorms ideas, writes the script, and renders the video from scratch.
+                  You only approve.
                 </span>
               </label>
               <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
                 <input type="radio" name="contentMode" value="DRIVE_LIBRARY" />
                 <span>
-                  <strong>Drive library</strong> — your own real footage from Google Drive is the content; AI just writes a
-                  title and caption for each clip. No brainstorming, no AI-generated video.
+                  <strong>Human Studio</strong> — your own raw footage from Google Drive. AI drafts a title, caption and
+                  on-screen hook; you open the finishing panel (music mood, trim, wording), regenerate, then one-click
+                  approve before it posts.
+                </span>
+              </label>
+              <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
+                <input type="radio" name="contentMode" value="DRIVE_AUTO_POST" />
+                <span>
+                  <strong>Auto Post</strong> — your own footage is already fully edited and ready to post as-is. AI only
+                  writes the caption, then it posts immediately — <strong>no approval step at all.</strong> Only pick
+                  this for footage you trust completely; you can pause it anytime from the brand page. Today this
+                  actually posts to your first enabled platform below (real posting to Instagram/TikTok/Facebook isn&apos;t
+                  built yet — only YouTube).
                 </span>
               </label>
             </div>
@@ -94,17 +109,24 @@ export default async function BrandListPage({
       <div className="channel-columns">
         <ChannelColumn
           icon="🤖"
-          title="AI Channels"
+          title="Ai Studio"
           hint="Fully automated — AI brainstorms, writes, and renders the video from scratch. You only approve."
-          brands={aiBrands}
-          emptyHint='Add a brand above and pick "Automated" to start one.'
+          brands={aiStudioBrands}
+          emptyHint='Add a brand above and pick "Ai Studio" to start one.'
         />
         <ChannelColumn
-          icon="📁"
-          title="Drive Channels"
-          hint="Your own real footage is the content — AI just captions, polishes, and schedules it."
-          brands={driveBrands}
-          emptyHint='Add a brand above and pick "Drive library" to start one.'
+          icon="🎬"
+          title="Human Studio"
+          hint="Your own raw footage — AI drafts it, you finish it in the panel (music, trim, wording), then approve."
+          brands={humanStudioBrands}
+          emptyHint='Add a brand above and pick "Human Studio" to start one.'
+        />
+        <ChannelColumn
+          icon="⚡"
+          title="Auto Post"
+          hint="Your own ready-made footage — AI just captions it and it posts immediately. No approval step."
+          brands={autoPostBrands}
+          emptyHint='Add a brand above and pick "Auto Post" to start one.'
         />
       </div>
 
@@ -159,6 +181,7 @@ function BrandCard({ brand }: { brand: BrandWithCounts }) {
       <div className="brand-card-top">
         <h2>{brand.name}</h2>
         {pendingCount > 0 && <span className="pill status-PENDING_APPROVAL">{pendingCount} pending</span>}
+        {brand.contentMode === 'DRIVE_AUTO_POST' && brand.autoPostPaused && <span className="pill">⏸ paused</span>}
       </div>
       <div className="brand-meta">
         {brand.niche} · {enabledPlatforms.join(', ')}

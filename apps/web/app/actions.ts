@@ -179,7 +179,7 @@ export async function syncDriveNow(formData: FormData) {
     connected!.composioConnectedAccountId,
   );
 
-  if (brand.contentMode !== 'DRIVE_LIBRARY') {
+  if (brand.contentMode !== 'DRIVE_LIBRARY' && brand.contentMode !== 'DRIVE_AUTO_POST') {
     redirect(
       `/brands/${brand.slug}?notice=${encodeURIComponent(
         added > 0
@@ -189,14 +189,23 @@ export async function syncDriveNow(formData: FormData) {
     );
   }
 
+  if (brand.contentMode === 'DRIVE_AUTO_POST' && brand.autoPostPaused) {
+    redirect(
+      `/brands/${brand.slug}?notice=${encodeURIComponent(
+        `Found ${added} new video${added === 1 ? '' : 's'} — Auto Post is paused for this brand, so nothing was ingested. Resume it below first.`,
+      )}`,
+    );
+  }
+
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   const platform = enabledPlatforms[0];
-  const { driveLibrary } = await buildAgentPipelineForBrand(brandArgs(brand));
+  const { driveLibrary, driveAutoPost } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   let ingested = 0;
   try {
     for (let i = 0; i < MAX_DRIVE_LIBRARY_INGEST_PER_SYNC; i++) {
-      const item = await driveLibrary.ingestNext(platform);
+      const item =
+        brand.contentMode === 'DRIVE_AUTO_POST' ? await driveAutoPost.ingestNext(platform) : await driveLibrary.ingestNext(platform);
       if (!item) break;
       ingested++;
     }
@@ -208,10 +217,28 @@ export async function syncDriveNow(formData: FormData) {
   redirect(
     `/brands/${brand.slug}?notice=${encodeURIComponent(
       ingested > 0
-        ? `${ingested} new video${ingested === 1 ? '' : 's'} captioned and waiting for your approval below.`
+        ? brand.contentMode === 'DRIVE_AUTO_POST'
+          ? `${ingested} new video${ingested === 1 ? '' : 's'} captioned and posted automatically — check below.`
+          : `${ingested} new video${ingested === 1 ? '' : 's'} captioned and waiting for your approval below.`
         : added > 0
           ? `Found ${added} new video${added === 1 ? '' : 's'} — still processing, check back in a moment.`
           : 'No new videos found in that Drive folder (already processed, or none there yet).',
+    )}`,
+  );
+}
+
+/** Per-brand kill switch for DRIVE_AUTO_POST brands — the one control the operator has over a mode that otherwise posts with no human review at all. */
+export async function toggleAutoPostPaused(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
+
+  const brand = await brandService.getById(brandId);
+  await prisma.brand.update({ where: { id: brandId }, data: { autoPostPaused: !brand.autoPostPaused } });
+
+  revalidatePath(`/brands/${brand.slug}`);
+  redirect(
+    `/brands/${brand.slug}?notice=${encodeURIComponent(
+      brand.autoPostPaused ? 'Auto Post resumed for this brand.' : 'Auto Post paused for this brand — nothing will post until you resume it.',
     )}`,
   );
 }
