@@ -17,10 +17,13 @@ import { MockIdeaGenerator } from './render/mock-idea-generator.js';
 import { AIIdeaGenerator } from './render/ai-idea-generator.js';
 import { MockDriveCaptionWriter } from './render/mock-drive-caption-writer.js';
 import { AIDriveCaptionWriter } from './render/ai-drive-caption-writer.js';
+import { MockManagerReviewer } from './review/mock-manager-reviewer.js';
+import { AIManagerReviewer } from './review/ai-manager-reviewer.js';
 import type { ScriptWriter } from './render/renderer.interface.js';
 import type { Publisher } from './integration/publisher.interface.js';
 import type { IdeaGenerator } from './render/idea-generator.interface.js';
 import type { DriveCaptionWriter } from './render/drive-caption-writer.interface.js';
+import type { ManagerReviewer } from './review/manager-reviewer.interface.js';
 
 export const brandService = new BrandService();
 export const moodboardService = new MoodboardService();
@@ -91,6 +94,7 @@ export function buildPipelineForBrand(brand: {
     new MockVideoRenderer(),
     new MockYouTubePublisher(),
     new MockIdeaGenerator(),
+    new MockManagerReviewer(),
   );
   const approval = new ApprovalService(contentRepo);
   return { contentRepo, pipeline, approval };
@@ -121,15 +125,18 @@ export async function buildAgentPipelineForBrand(brand: {
   let scriptWriter: ScriptWriter;
   let ideaGenerator: IdeaGenerator;
   let captionWriter: DriveCaptionWriter;
+  let managerReviewer: ManagerReviewer;
   if (anthropicKey) {
     scriptWriter = new AIScriptWriter({ apiKey: anthropicKey });
     ideaGenerator = new AIIdeaGenerator({ apiKey: anthropicKey });
     captionWriter = new AIDriveCaptionWriter({ apiKey: anthropicKey });
+    managerReviewer = new AIManagerReviewer({ apiKey: anthropicKey });
   } else {
     console.warn('[agent] ANTHROPIC_API_KEY not set — falling back to MockScriptWriter (deterministic placeholder script).');
     scriptWriter = new MockScriptWriter();
     ideaGenerator = new MockIdeaGenerator();
     captionWriter = new MockDriveCaptionWriter();
+    managerReviewer = new MockManagerReviewer();
   }
 
   // Real, free rendering: a captioned vertical "text reel" built from the
@@ -179,6 +186,7 @@ export async function buildAgentPipelineForBrand(brand: {
     videoRenderer,
     publisher,
     ideaGenerator,
+    managerReviewer,
   );
   const approval = new ApprovalService(contentRepo);
 
@@ -194,6 +202,7 @@ export async function buildAgentPipelineForBrand(brand: {
     brand.renderStyle ?? null,
     driveConnected?.composioConnectedAccountId ?? null,
     captionWriter,
+    managerReviewer,
   );
 
   return { contentRepo, pipeline, approval, driveLibrary };

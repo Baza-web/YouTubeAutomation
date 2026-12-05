@@ -6,6 +6,7 @@ import type { Publisher } from '../integration/publisher.interface.js';
 import type { IdeaGenerator, MoodboardContext } from '../render/idea-generator.interface.js';
 import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js';
 import { logActivity } from '../activity/activity-log.service.js';
+import type { ManagerReviewer } from '../review/manager-reviewer.interface.js';
 
 /**
  * Orchestrates one content item through the full lifecycle:
@@ -29,6 +30,7 @@ export class ContentPipelineService {
     private readonly videoRenderer: VideoRenderer,
     private readonly publisher: Publisher,
     private readonly ideaGenerator: IdeaGenerator,
+    private readonly managerReviewer: ManagerReviewer,
   ) {}
 
   /**
@@ -74,12 +76,51 @@ export class ContentPipelineService {
     return item;
   }
 
+  /**
+   * Writes the script (Content Creator), then has the Manager review it
+   * before it's allowed to reach SCRIPT_READY (and from there, a real
+   * render) — see manager-reviewer.interface.ts. At most one revision: if
+   * the Manager flags it, the Content Creator gets one chance to address
+   * the exact feedback, and that revision is trusted without a second
+   * review call — bounded to 3 AI calls per item worst case (write,
+   * review, revise), so a big brainstorm batch can't blow the route's time
+   * budget. The human approver (ApprovalService) is always the real
+   * backstop regardless; this is just a cheap pass to catch obvious
+   * breakage before it reaches you.
+   */
   async generateScript(contentItemId: string) {
     const item = await this.contentRepo.findById(contentItemId);
-    const scriptText = await this.scriptWriter.writeScript(item.topic, this.brandNiche, this.brandAudience);
-    const result = await this.contentRepo.setStatus(contentItemId, 'SCRIPT_READY', { scriptText });
+    let scriptText = await this.scriptWriter.writeScript(item.topic, this.brandNiche, this.brandAudience);
     await logActivity(contentItemId, 'Content Creator', 'Wrote the script', item.topic);
-    return result;
+
+    const moodboard = await prisma.moodboard.findUnique({ where: { brandId: this.brandId } });
+    const review = await this.safeManagerReview({
+      niche: this.brandNiche,
+      audience: this.brandAudience,
+      toneNotes: moodboard?.toneNotes ?? null,
+      topic: item.topic,
+      contentText: scriptText,
+    });
+
+    if (!review.approved) {
+      await logActivity(contentItemId, 'Manager', 'Flagged the script for a revision', review.feedback);
+      scriptText = await this.scriptWriter.writeScript(item.topic, this.brandNiche, this.brandAudience, review.feedback);
+      await logActivity(contentItemId, 'Content Creator', 'Revised the script to address Manager feedback', review.feedback);
+    } else {
+      await logActivity(contentItemId, 'Manager', 'Approved', review.feedback);
+    }
+
+    return this.contentRepo.setStatus(contentItemId, 'SCRIPT_READY', { scriptText });
+  }
+
+  /** Never lets a flaky review call block the pipeline — same best-effort convention as everything else here. */
+  private async safeManagerReview(input: Parameters<ManagerReviewer['review']>[0]) {
+    try {
+      return await this.managerReviewer.review(input);
+    } catch (err) {
+      console.error('[pipeline] Manager review failed, approving by default', err);
+      return { approved: true, feedback: 'Review unavailable — approved by default.' };
+    }
   }
 
   async render(contentItemId: string) {

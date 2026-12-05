@@ -13,7 +13,12 @@ export interface ScriptWriter {
    * (no frightening imagery, no calls to action aimed at adults, nothing
    * that reads as an ad), not just a tag to carry through.
    */
-  writeScript(topic: string, brandNiche: string, audience: Audience): Promise<string>;
+  /**
+   * `revisionNote`, when present, is the Manager's feedback (manager-reviewer.interface.ts)
+   * on a first draft that got flagged — a real adapter should address it,
+   * not just regenerate blind. Omitted on the normal first-draft call.
+   */
+  writeScript(topic: string, brandNiche: string, audience: Audience, revisionNote?: string): Promise<string>;
 }
 
 export interface VideoRenderer {

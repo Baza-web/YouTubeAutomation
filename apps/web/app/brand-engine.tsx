@@ -8,6 +8,7 @@ type ContentItemWithTrail = ContentItem & { activityLog: ActivityLogEntry[] };
 
 const ROLE_ICON: Record<string, string> = {
   'Content Creator': '✍️',
+  Manager: '🔍',
   'Video Editor': '🎬',
   CFO: '💰',
   CEO: '✅',
@@ -256,6 +257,7 @@ const PIPELINE_STAGES: { icon: string; label: string }[] = [
   { icon: '🧠', label: 'Skill pack' },
   { icon: '💡', label: 'Idea' },
   { icon: '✍️', label: 'Script' },
+  { icon: '🔍', label: 'Manager review' },
   { icon: '🎬', label: 'Render' },
   { icon: '✅', label: 'Your approval' },
 ];
@@ -263,6 +265,7 @@ const PIPELINE_STAGES: { icon: string; label: string }[] = [
 const DRIVE_LIBRARY_STAGES: { icon: string; label: string }[] = [
   { icon: '📁', label: 'Your Drive clip' },
   { icon: '✍️', label: 'AI caption' },
+  { icon: '🔍', label: 'Manager review' },
   { icon: '🎵', label: 'Music + POV text' },
   { icon: '✅', label: 'Your approval' },
   { icon: '⏱', label: 'Scheduled' },
@@ -292,9 +295,11 @@ function DriveLibrarySection({
       <h2>📁 Drive Library</h2>
       <p className="section-hint">
         This brand posts your own real footage, not AI-generated video. New clips from the Drive folder you pick
-        below get a title and caption written automatically, a royalty-free music bed mixed under the clip&apos;s
-        own audio, and a short &quot;POV: …&quot; hook burned onto the video — then they wait right here for your
-        approval. Pick a schedule time and approve, and it goes out on its own.
+        below get a title and caption written automatically, checked by an AI Manager before anything&apos;s
+        burned in (it sends obviously broken or off-brief drafts back for one redo, automatically), then a
+        royalty-free music bed mixed under the clip&apos;s own audio and a short &quot;POV: …&quot; hook burned
+        onto the video — then they wait right here for your approval. Pick a schedule time and approve, and it
+        goes out on its own. Open &quot;Who did what&quot; on any item below to see every step.
       </p>
 
       <div className="studio-pipeline" aria-label="Drive library pipeline">
@@ -383,8 +388,10 @@ function StudioSection({
     <section className="card studio-card">
       <h2>🎬 AI Studio</h2>
       <p className="section-hint">
-        Fully automated: pick a skill pack below, hit brainstorm, and the AI writes the idea, the script, and renders
-        a free animated reel on its own. The only thing it ever waits on you for is the final approval.
+        Fully automated: pick a skill pack below, hit brainstorm, and the AI writes the idea and the script, an AI
+        Manager reviews the script before anything gets rendered (sending it back for one automatic redo if it&apos;s
+        off-brief or broken), then it renders a free animated reel on its own. The only thing it ever waits on you
+        for is the final approval. Open &quot;Who did what&quot; on any item below to see every step.
       </p>
 
       <div className="studio-pipeline" aria-label="Automated pipeline">

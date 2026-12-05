@@ -61,6 +61,9 @@ export class AIDriveCaptionWriter implements DriveCaptionWriter {
       input.previewFrames.length > 0
         ? `Below are ${input.previewFrames.length} real still frames from this clip, in order.`
         : '(No preview frames available — write from the filename/niche alone.)',
+      input.revisionNote
+        ? `You already wrote a draft of this, and the studio's manager flagged it: "${input.revisionNote}" — write a corrected version that actually addresses that.`
+        : null,
     ]
       .filter((line): line is string => line !== null)
       .join('\n');

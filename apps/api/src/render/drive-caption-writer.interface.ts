@@ -15,6 +15,8 @@ export interface DriveCaptionInput {
    * writer has no vision support (MockDriveCaptionWriter ignores this).
    */
   previewFrames: Buffer[];
+  /** The Manager's feedback (manager-reviewer.interface.ts) on a first draft that got flagged — present only on the one allowed revision call. */
+  revisionNote?: string;
 }
 
 export interface DriveCaptionResult {

@@ -6,6 +6,7 @@ import { polishDriveClip } from '../render/drive-clip-polish.js';
 import { extractPreviewFrames } from '../render/drive-frame-extractor.js';
 import type { DriveCaptionWriter } from '../render/drive-caption-writer.interface.js';
 import { logActivity } from '../activity/activity-log.service.js';
+import type { ManagerReviewer } from '../review/manager-reviewer.interface.js';
 
 /**
  * "Drive library" brands skip brainstorm/script/render entirely — the
@@ -33,6 +34,7 @@ export class DriveLibraryIngestService {
     private readonly brandRenderStyle: string | null,
     private readonly brandDriveConnectedAccountId: string | null,
     private readonly captionWriter: DriveCaptionWriter,
+    private readonly managerReviewer: ManagerReviewer,
   ) {}
 
   /** Ingests at most one clip. Returns the created item, or null if there was nothing to claim/download. */
@@ -49,39 +51,29 @@ export class DriveLibraryIngestService {
     const previewFrames = await extractPreviewFrames(rawBytes);
 
     const moodboard = await prisma.moodboard.findUnique({ where: { brandId: this.brandId } });
-    const { topic, caption, hookOverlay } = await this.captionWriter.write({
+    const contentPillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
+    const toneNotes = moodboard?.toneNotes ?? null;
+
+    let { topic, caption, hookOverlay } = await this.captionWriter.write({
       fileName: claimed.fileName,
       niche: this.brandNiche,
       audience: this.brandAudience,
-      toneNotes: moodboard?.toneNotes ?? null,
-      contentPillars: moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [],
+      toneNotes,
+      contentPillars,
       platform,
       previewFrames,
     });
 
-    // Finishing pass: burns in the hook line above + mixes in the same
-    // royalty-free music bed the AUTOMATED pipeline uses, under the clip's
-    // own original audio (see drive-clip-polish.ts). Best-effort — falls
-    // back to the raw clip unmodified on any failure, never blocks ingestion.
-    const { bytes: polishedBytes, musicAdded } = await polishDriveClip(rawBytes, this.brandRenderStyle, hookOverlay, true);
-    const [rawAssetPath, assetPath] = await Promise.all([
-      uploadClip(this.brandSlug, `${claimed.driveFileId}-raw`, rawBytes),
-      uploadClip(this.brandSlug, claimed.driveFileId, polishedBytes),
-    ]);
-
+    // Content Creator's draft is created as an item right away (not just
+    // held in memory) so the Manager review below — and any revision —
+    // has a real contentItemId to log against; see pipeline.service.ts for
+    // the same pattern on the AUTOMATED side.
     const item = await this.contentRepo.create({
       platform,
       topic,
       caption,
       madeForKids: this.brandAudience === 'MADE_FOR_KIDS',
     });
-    const result = await this.contentRepo.setStatus(item.id, 'PENDING_APPROVAL', {
-      assetPath,
-      rawAssetPath,
-      hookOverlay,
-      musicAdded,
-    });
-
     await logActivity(
       item.id,
       'Content Creator',
@@ -90,6 +82,57 @@ export class DriveLibraryIngestService {
         ? `looked at ${previewFrames.length} real frames from your clip "${claimed.fileName}"`
         : `no preview frames available — went off the filename "${claimed.fileName}" only`,
     );
+
+    const review = await this.safeManagerReview({
+      niche: this.brandNiche,
+      audience: this.brandAudience,
+      toneNotes,
+      topic,
+      contentText: `Caption: ${caption}\nOn-screen hook: ${hookOverlay}`,
+    });
+
+    if (!review.approved) {
+      await logActivity(item.id, 'Manager', 'Flagged the caption/hook for a revision', review.feedback);
+      const revised = await this.captionWriter.write({
+        fileName: claimed.fileName,
+        niche: this.brandNiche,
+        audience: this.brandAudience,
+        toneNotes,
+        contentPillars,
+        platform,
+        previewFrames,
+        revisionNote: review.feedback,
+      });
+      topic = revised.topic;
+      caption = revised.caption;
+      hookOverlay = revised.hookOverlay;
+      // Trusted without a second review call — bounds this to one extra
+      // AI round-trip worst case, same reasoning as pipeline.service.ts's
+      // generateScript(). The human approver is the real backstop either way.
+      await logActivity(item.id, 'Content Creator', 'Revised the caption/hook to address Manager feedback', review.feedback);
+    } else {
+      await logActivity(item.id, 'Manager', 'Approved', review.feedback);
+    }
+
+    // Finishing pass: burns in the (possibly revised) hook line above +
+    // mixes in the same royalty-free music bed the AUTOMATED pipeline
+    // uses, under the clip's own original audio (see drive-clip-polish.ts).
+    // Best-effort — falls back to the raw clip unmodified on any failure,
+    // never blocks ingestion.
+    const { bytes: polishedBytes, musicAdded } = await polishDriveClip(rawBytes, this.brandRenderStyle, hookOverlay, true);
+    const [rawAssetPath, assetPath] = await Promise.all([
+      uploadClip(this.brandSlug, `${claimed.driveFileId}-raw`, rawBytes),
+      uploadClip(this.brandSlug, claimed.driveFileId, polishedBytes),
+    ]);
+
+    const result = await this.contentRepo.setStatus(item.id, 'PENDING_APPROVAL', {
+      topic,
+      caption,
+      assetPath,
+      rawAssetPath,
+      hookOverlay,
+      musicAdded,
+    });
     await logActivity(
       item.id,
       'Video Editor',
@@ -97,6 +140,16 @@ export class DriveLibraryIngestService {
       musicAdded ? 'burned in the hook text and mixed in royalty-free music' : 'burned in the hook text (no music added)',
     );
     return result;
+  }
+
+  /** Never lets a flaky review call block ingestion — same best-effort convention as every other step here. */
+  private async safeManagerReview(input: Parameters<ManagerReviewer['review']>[0]) {
+    try {
+      return await this.managerReviewer.review(input);
+    } catch (err) {
+      console.error('[drive-library-ingest] Manager review failed, approving by default', err);
+      return { approved: true, feedback: 'Review unavailable — approved by default.' };
+    }
   }
 }
 
