@@ -813,3 +813,45 @@ export async function publishContent(formData: FormData) {
 
   revalidatePath('/');
 }
+
+/** "Cancel — send back to review" on an APPROVED item that hasn't gone out yet (see ApprovalService.withdraw). */
+export async function withdrawApproval(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  if (!id) redirect(`/?error=${encodeURIComponent('Missing content item id')}`);
+
+  const contentItem = await prisma.contentItem.findUnique({ where: { id } });
+  if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
+
+  const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
+  const { approval } = await buildAgentPipelineForBrand(brandArgs(brand));
+
+  try {
+    await approval.withdraw(id, 'operator');
+  } catch (err) {
+    redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  revalidatePath('/');
+}
+
+/** "Try publishing again" on a FAILED item — see ContentPipelineService.retryPublish for what it will and won't resend. */
+export async function retryPublishContent(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  if (!id) redirect(`/?error=${encodeURIComponent('Missing content item id')}`);
+
+  const contentItem = await prisma.contentItem.findUnique({ where: { id } });
+  if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
+
+  const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
+  const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
+
+  try {
+    await pipeline.retryPublish(id);
+  } catch (err) {
+    redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  revalidatePath('/');
+}

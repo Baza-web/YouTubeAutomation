@@ -20,6 +20,8 @@ import {
   createContent,
   decideApproval,
   publishContent,
+  retryPublishContent,
+  withdrawApproval,
   disconnectSocialConnection,
   saveMoodboard,
   brainstormIdeas,
@@ -620,6 +622,17 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
   // Set once the clip has been saved from the in-page editor — lets the
   // badge below name the actual song instead of a generic "music added".
   const editedTrackName = item.editorState ? parseClipEdit(item.editorState, '').musicTrackName : null;
+  // Why the last publish attempt failed, in plain words, for the retry row
+  // on a FAILED card. The newest "Publish failed" entry wins whichever way
+  // the trail happens to be sorted.
+  const lastFailure = item.activityLog
+    .filter((entry) => entry.action === 'Publish failed')
+    .reduce<ActivityLogEntry | null>((latest, entry) => (!latest || entry.createdAt > latest.createdAt ? entry : latest), null);
+  const lastPublishError = lastFailure?.detail
+    ? lastFailure.detail.includes('videoFile.s3key')
+      ? "the video file never reached YouTube — a fault on our side, since fixed. It's safe to try again."
+      : lastFailure.detail.slice(0, 220)
+    : null;
   const canEditInPage =
     item.status === 'PENDING_APPROVAL' && !!item.rawAssetPath && /^https?:\/\//.test(item.rawAssetPath);
 
@@ -853,9 +866,26 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
               ⏱ Scheduled to auto-publish at {item.scheduledFor.toISOString().replace('T', ' ').slice(0, 16)} UTC
             </div>
           )}
-          <form action={publishContent}>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <form action={publishContent}>
+              <input type="hidden" name="id" value={item.id} />
+              <button type="submit">{item.scheduledFor ? 'Publish now instead' : 'Publish'}</button>
+            </form>
+            <form action={withdrawApproval}>
+              <input type="hidden" name="id" value={item.id} />
+              <button type="submit" className="danger">
+                {item.scheduledFor ? 'Cancel schedule — back to review' : 'Cancel — back to review'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+      {item.status === 'FAILED' && (
+        <div className="actions" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '0.4rem' }}>
+          {lastPublishError && <div className="item-detail">⚠️ Last attempt: {lastPublishError}</div>}
+          <form action={retryPublishContent}>
             <input type="hidden" name="id" value={item.id} />
-            <button type="submit">{item.scheduledFor ? 'Publish now instead' : 'Publish'}</button>
+            <button type="submit">Try publishing again</button>
           </form>
         </div>
       )}

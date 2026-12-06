@@ -218,6 +218,30 @@ export class ContentPipelineService {
   }
 
   /**
+   * A second attempt at a publish that failed (status FAILED). publish()
+   * itself only accepts APPROVED, which left a failed item stuck with no
+   * way forward short of regenerating it. This is not a way around the
+   * approval gate: it only runs for an item that already has an APPROVED
+   * decision on record and has never gone out on its platform, and it
+   * resends exactly the asset that was approved.
+   */
+  async retryPublish(contentItemId: string, opts?: { visibility?: 'public' | 'private' }) {
+    const item = await this.contentRepo.findById(contentItemId);
+    if (item.status !== 'FAILED') {
+      throw new Error(`Content item ${contentItemId} is "${item.status}", not a failed publish`);
+    }
+    const approval = await prisma.approvalDecision.findFirst({ where: { contentItemId, decision: 'APPROVED' } });
+    if (!approval) throw new Error(`Content item ${contentItemId} was never approved, so it can't be published`);
+    const alreadyOut = await prisma.publishLog.findFirst({ where: { contentItemId, platform: item.platform } });
+    if (alreadyOut) {
+      throw new Error(`Content item ${contentItemId} already went out to ${item.platform} (${alreadyOut.url}) — not sending it twice`);
+    }
+    await this.contentRepo.setStatus(contentItemId, 'APPROVED', { scheduledFor: null });
+    await logActivity(contentItemId, 'Publishing', 'Retrying publish');
+    return this.publish(contentItemId, opts);
+  }
+
+  /**
    * Auto Post's fan-out path: the one already-approved asset goes out to
    * every platform in `platforms` that has a wired publisher (real or
    * mock), independently and concurrently — one platform failing (bad

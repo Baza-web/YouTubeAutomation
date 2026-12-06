@@ -3,8 +3,11 @@ import { prisma, brandService, buildAgentPipelineForBrand } from '@baza/api';
 import type { Platform } from '@baza/shared';
 
 // Just a publish per due item (upload to the brand's connected account) —
-// no AI calls, no ffmpeg — so this can run often; see vercel.json.
-export const maxDuration = 60;
+// no AI calls, no ffmpeg — so this can run often; see vercel.json. Each
+// item is still a download + a hand-off of the whole video file, and
+// several can be due at once, so it gets the same headroom as the brand
+// page's manual Publish rather than 60s.
+export const maxDuration = 180;
 
 /**
  * The other half of scheduled publishing (see ApprovalService.decide and

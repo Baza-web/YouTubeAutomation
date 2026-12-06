@@ -920,3 +920,45 @@ own uploads.
   with a song — the test sandbox's network blocks the storage host
   (vercel.com). The music mix was tested locally with the same ffmpeg
   build.
+
+## Publishing fix: nothing was reaching YouTube (2026-12-06)
+
+**Symptom:** every Publish (manual and scheduled) ended as FAILED; four
+items across gem-boutique and lifestyle, and `PublishLog` was empty — no
+video had ever gone out from the site.
+
+**Cause:** `ComposioYouTubePublisher` gave the upload tool a local file
+`path` and relied on the SDK to stage the file. In `@composio/core` 0.31
+that automatic staging is off unless the client is created with
+`dangerouslyAllowAutoUploadDownloadFiles`, so the request went out without
+the staged-file key and was rejected up front:
+`Following fields are missing: {'videoFile.s3key'}`. Not an account or
+login problem — both brands' YouTube connections were CONNECTED.
+
+**Fix:** stage the file explicitly with `composio.files.upload()` and pass
+`{ name, mimetype, s3key }` (the tool's live schema, re-checked today).
+
+**Also in this change**
+
+- Titles are made to fit YouTube's limit (100 chars, no angle brackets)
+  instead of failing the upload; the full topic stays in the description.
+- The follow-up `videos?part=status` call now restates the privacy chosen
+  at upload, since that call replaces the whole status part.
+- **Try publishing again** on a FAILED card (`retryPublish`): only for an
+  item with an APPROVED decision on record that has not already gone out
+  on its platform; resends the approved asset as-is.
+- **Cancel — back to review** on an APPROVED card
+  (`ApprovalService.withdraw`): returns it to PENDING_APPROVAL and clears
+  the schedule. Before this an approved/scheduled item could only be
+  published.
+- publish-scheduled cron: 60s → 180s.
+
+**Not verified end to end:** an actual upload. That means posting to the
+live channels, which needs the owner's go-ahead. Checked instead: the
+tool's live input schema, the SDK's own documentation of the staging
+route, the same staged-descriptor shape already working for the Drive
+backups, and a clean production build.
+
+**Unchanged, worth knowing:** a manual or scheduled Publish uploads as
+**Private** on YouTube (only Auto Post goes Public). Instagram/Facebook
+publishers pass a URL, not a file, so they were not affected by this bug.

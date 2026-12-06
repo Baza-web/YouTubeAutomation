@@ -56,4 +56,22 @@ export class ApprovalService {
 
     return result;
   }
+
+  /**
+   * Takes an approval back before the item has gone out: APPROVED returns
+   * to PENDING_APPROVAL and any scheduled publish time is cleared, so the
+   * publish-scheduled cron will not pick it up. Without this an approved
+   * (and especially a scheduled) item could only ever be published — there
+   * was no way to change your mind. It tightens the human gate rather than
+   * loosening it: the item needs a fresh approval before it can publish.
+   */
+  async withdraw(contentItemId: string, decidedBy: string) {
+    const item = await this.contentRepo.findById(contentItemId); // enforces brand scoping
+    if (item.status !== 'APPROVED') {
+      throw new Error(`Content item ${contentItemId} is "${item.status}", not approved-and-waiting`);
+    }
+    const result = await this.contentRepo.setStatus(contentItemId, 'PENDING_APPROVAL', { scheduledFor: null });
+    await logActivity(contentItemId, 'CEO', 'Approval withdrawn', `${decidedBy} · sent back for review`);
+    return result;
+  }
 }

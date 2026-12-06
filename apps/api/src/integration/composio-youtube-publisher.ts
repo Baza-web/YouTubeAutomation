@@ -24,6 +24,23 @@ async function resolveLocalVideoPath(assetPath: string): Promise<{ path: string;
   return { path: tmpPath, cleanup: () => rm(tmpPath, { force: true }) };
 }
 
+const UPLOAD_TOOL = 'YOUTUBE_MULTIPART_UPLOAD_VIDEO';
+
+/**
+ * YouTube rejects the whole upload if the title is over 100 characters or
+ * contains an angle bracket. Topics are free text (some written by AI, some
+ * typed by hand), so make them fit rather than fail the publish — cut at a
+ * word boundary where there is one. The full topic still goes in the
+ * description.
+ */
+function youTubeTitle(topic: string): string {
+  const clean = topic.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled';
+  if (clean.length <= 100) return clean;
+  const cut = clean.slice(0, 99);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > 60 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
 export interface ComposioYouTubePublisherOptions {
   /**
    * In this project's cloud environment, backend.composio.dev has a saved
@@ -52,7 +69,8 @@ export interface ComposioYouTubePublisherOptions {
  *
  * 1. `YOUTUBE_MULTIPART_UPLOAD_VIDEO` — the predefined tool. Uploads the
  *    video plus title/description/tags. `videoFile` is file_uploadable:
- *    Composio reads a local path and stages the upload itself.
+ *    the file is staged first with `composio.files.upload()` and the tool
+ *    is given the staged descriptor (see publish()).
  * 2. A direct PUT to the YouTube Data API's `videos?part=status` via
  *    `session.proxyExecute()`. This is NOT optional: checked against both
  *    `YOUTUBE_MULTIPART_UPLOAD_VIDEO` and `YOUTUBE_UPDATE_VIDEO`'s live
@@ -88,19 +106,29 @@ export class ComposioYouTubePublisher implements Publisher {
       connectedAccounts: { youtube: this.opts.connectedAccountId },
     });
 
+    const privacyStatus = args.visibility ?? this.opts.privacyStatus ?? 'private';
     const { path: localVideoPath, cleanup } = await resolveLocalVideoPath(args.assetPath);
     let uploadResult;
     try {
-      uploadResult = await session.execute('YOUTUBE_MULTIPART_UPLOAD_VIDEO', {
-        title: args.topic,
+      // Stage the file with Composio ourselves, then hand the tool the
+      // resulting { name, mimetype, s3key } descriptor. Passing a local
+      // `path` and letting the SDK stage it only works when the SDK is
+      // created with dangerouslyAllowAutoUploadDownloadFiles — off by
+      // default — so every publish was rejected up front with
+      // "Following fields are missing: {'videoFile.s3key'}" and nothing
+      // ever reached YouTube. Explicit staging is the SDK's documented
+      // route and doesn't depend on that flag or its directory allowlist.
+      const staged = await this.composio.files.upload({
+        file: localVideoPath,
+        toolSlug: UPLOAD_TOOL,
+        toolkitSlug: 'youtube',
+      });
+      uploadResult = await session.execute(UPLOAD_TOOL, {
+        title: youTubeTitle(args.topic),
         description: `${args.topic} — ${args.brandSlug}`,
         categoryId: this.opts.categoryId ?? '27',
-        privacyStatus: args.visibility ?? this.opts.privacyStatus ?? 'private',
-        videoFile: {
-          name: basename(localVideoPath),
-          mimetype: 'video/mp4',
-          path: localVideoPath,
-        },
+        privacyStatus,
+        videoFile: { name: basename(localVideoPath), mimetype: 'video/mp4', s3key: staged.s3key },
       });
     } finally {
       await cleanup();
@@ -114,7 +142,9 @@ export class ComposioYouTubePublisher implements Publisher {
       toolkit: 'youtube',
       endpoint: '/videos?part=status',
       method: 'PUT',
-      body: { id: videoId, status: { selfDeclaredMadeForKids: args.madeForKids } },
+      // videos.update replaces the whole `status` part, so the privacy
+      // chosen at upload is restated here rather than left to be reset.
+      body: { id: videoId, status: { privacyStatus, selfDeclaredMadeForKids: args.madeForKids } },
     });
     if (statusResult.resultType !== 'completed') {
       throw new Error(
