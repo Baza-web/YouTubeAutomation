@@ -1,7 +1,7 @@
 import type { Brand } from '@prisma/client';
 import { prisma, socialConnectionService } from '@baza/api';
 import { PLATFORMS } from '@baza/shared';
-import { createBrand } from './actions';
+import { createBrand, renameBrand, deleteBrand } from './actions';
 import { tenantLogout } from './login/actions';
 import { resolveRequestAccountId, resolveTenantAccountId } from '../lib/account-context';
 
@@ -87,18 +87,18 @@ export default async function BrandListPage({
             <label>How does this brand make content?</label>
             <div style={{ display: 'flex', gap: '1rem', paddingBlock: '0.3rem' }}>
               <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
-                <input type="radio" name="contentMode" value="AUTOMATED" defaultChecked />
-                <span>
-                  <strong>Ai Studio</strong> — AI brainstorms ideas, writes the script, and renders the video from scratch.
-                  You only approve.
-                </span>
-              </label>
-              <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
                 <input type="radio" name="contentMode" value="DRIVE_LIBRARY" />
                 <span>
                   <strong>Human Studio</strong> — your own raw footage from Google Drive. AI drafts a title, caption and
                   on-screen hook; you open the finishing panel (music mood, trim, wording), regenerate, then one-click
                   approve before it posts.
+                </span>
+              </label>
+              <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
+                <input type="radio" name="contentMode" value="AUTOMATED" defaultChecked />
+                <span>
+                  <strong>Ai Studio</strong> — AI brainstorms ideas, writes the script, and renders the video from scratch.
+                  You only approve.
                 </span>
               </label>
               <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
@@ -130,19 +130,20 @@ export default async function BrandListPage({
       </details>
 
       <div className="channel-columns">
-        <ChannelColumn
-          icon="🤖"
-          title="Ai Studio"
-          hint="Fully automated — AI brainstorms, writes, and renders the video from scratch. You only approve."
-          brands={aiStudioBrands}
-          emptyHint='Add a brand above and pick "Ai Studio" to start one.'
-        />
+        {/* Human Studio first: it's the one worked in every day, so it's what a phone shows without scrolling. */}
         <ChannelColumn
           icon="🎬"
           title="Human Studio"
           hint="Your own raw footage — AI drafts it, you finish it in the panel (music, trim, wording), then approve."
           brands={humanStudioBrands}
           emptyHint='Add a brand above and pick "Human Studio" to start one.'
+        />
+        <ChannelColumn
+          icon="🤖"
+          title="Ai Studio"
+          hint="Fully automated — AI brainstorms, writes, and renders the video from scratch. You only approve."
+          brands={aiStudioBrands}
+          emptyHint='Add a brand above and pick "Ai Studio" to start one.'
         />
         <ChannelColumn
           icon="⚡"
@@ -200,17 +201,58 @@ function BrandCard({ brand }: { brand: BrandWithCounts }) {
   const enabledPlatforms: string[] = JSON.parse(brand.enabledPlatforms);
   const pendingCount = brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').length;
   return (
-    <a className="brand-card" href={`/brands/${brand.slug}`}>
-      <div className="brand-card-top">
-        <h2>{brand.name}</h2>
-        {pendingCount > 0 && <span className="pill status-PENDING_APPROVAL">{pendingCount} pending</span>}
-        {brand.contentMode === 'DRIVE_AUTO_POST' && brand.autoPostPaused && <span className="pill">⏸ paused</span>}
-      </div>
-      <div className="brand-meta">
-        {brand.niche} · {enabledPlatforms.join(', ')}
-        {brand.audience === 'MADE_FOR_KIDS' ? ' · made for kids' : ''}
-      </div>
-      <div className="brand-card-open">Open brand engine →</div>
-    </a>
+    <div className="brand-card-wrap">
+      <a className="brand-card" href={`/brands/${brand.slug}`}>
+        <div className="brand-card-top">
+          <h2>{brand.name}</h2>
+          {pendingCount > 0 && <span className="pill status-PENDING_APPROVAL">{pendingCount} pending</span>}
+          {brand.contentMode === 'DRIVE_AUTO_POST' && brand.autoPostPaused && <span className="pill">⏸ paused</span>}
+        </div>
+        <div className="brand-meta">
+          {brand.niche} · {enabledPlatforms.join(', ')}
+          {brand.audience === 'MADE_FOR_KIDS' ? ' · made for kids' : ''}
+        </div>
+        <div className="brand-card-open">Open brand engine →</div>
+      </a>
+
+      {/* Rename / edit / delete right on the card, so managing a brand doesn't mean opening it and hunting for the form. */}
+      <details className="brand-card-manage">
+        <summary>✏️ Rename · ⚙️ Edit · 🗑 Delete</summary>
+
+        <form action={renameBrand} className="brand-card-manage-row">
+          <input type="hidden" name="brandId" value={brand.id} />
+          <div style={{ flex: 1, minWidth: 140 }}>
+            <label htmlFor={`rename-${brand.id}`}>Name</label>
+            <input type="text" name="name" id={`rename-${brand.id}`} defaultValue={brand.name} required maxLength={80} />
+          </div>
+          <button type="submit">Rename</button>
+        </form>
+
+        <a className="brand-card-manage-link" href={`/brands/${brand.slug}?manage=1#manage`}>
+          ⚙️ Edit everything else — niche, audience, platforms, Drive folder →
+        </a>
+
+        <form action={deleteBrand} className="brand-card-manage-row">
+          <input type="hidden" name="brandId" value={brand.id} />
+          <div style={{ flex: 1, minWidth: 140 }}>
+            <label htmlFor={`delete-${brand.id}`}>
+              Type &quot;{brand.slug}&quot; to delete this brand and all its content for good
+            </label>
+            <input
+              type="text"
+              name="confirmSlug"
+              id={`delete-${brand.id}`}
+              placeholder={brand.slug}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          </div>
+          <button type="submit" className="danger">
+            Delete
+          </button>
+        </form>
+      </details>
+    </div>
   );
 }

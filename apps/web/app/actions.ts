@@ -113,6 +113,33 @@ export async function updateBrand(formData: FormData) {
 }
 
 /**
+ * Rename only — the quick form on each brand card on the home page. Every
+ * other setting is carried over untouched. The slug (and so the brand's
+ * URL and its connected accounts) deliberately stays the same: see
+ * UpdateBrandInput's doc comment.
+ */
+export async function renameBrand(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const name = String(formData.get('name') ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
+  if (!name) redirect(`/?error=${encodeURIComponent('A brand needs a name')}`);
+
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  await brandService.update(brandId, {
+    name,
+    niche: brand.niche,
+    audience: brand.audience as Audience,
+    renderStyle: brand.renderStyle ?? undefined,
+    useAiBackground: brand.useAiBackground,
+    driveFolderId: brand.driveFolderId ?? undefined,
+    enabledPlatforms: JSON.parse(brand.enabledPlatforms),
+  });
+  revalidatePath('/');
+  revalidatePath(`/brands/${brand.slug}`);
+}
+
+/**
  * Deletes a brand: best-effort revokes its upstream Composio connections,
  * then removes the brand and everything scoped to it (content items,
  * approval/publish history, social connections). Irreversible, so the form
@@ -138,6 +165,9 @@ export async function deleteBrand(formData: FormData) {
 
   await brandService.delete(brandId);
   revalidatePath('/');
+  // Back to the brand list: when this runs from the brand's own page, that
+  // page no longer exists.
+  redirect('/');
 }
 
 /**

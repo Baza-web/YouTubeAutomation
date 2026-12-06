@@ -986,3 +986,17 @@ recorded as FAILED. That one item's record was corrected by hand
   under that rule.
 - Still not exercised live: the `videos?part=status` follow-up call (the
   test upload stopped before it). It can no longer fail a publish.
+
+## Brand management on the home page; Human Studio first (2026-12-06)
+
+- Home page column order is now Human Studio → Ai Studio → Auto Post
+  (same order in the "Add a brand" choices), so on a phone Human Studio
+  is what shows first.
+- Every brand card has a "Rename · Edit · Delete" row: an inline rename
+  (`renameBrand`, name only — slug/URL and connected accounts unchanged),
+  a link that opens the brand's full settings form already expanded
+  (`/brands/<slug>?manage=1#manage`), and delete with the same
+  type-the-slug confirmation as before.
+- The brand page's settings toggle is now a visible button
+  ("Rename / edit / delete this brand") instead of small grey text.
+- Deleting a brand now returns to the brand list.

@@ -50,11 +50,14 @@ export function BrandEngine({
   connections,
   moodboard,
   driveFolders,
+  manageOpen = false,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
   connections: SocialConnectionView[];
   moodboard: Moodboard | null;
   driveFolders: { id: string; name: string }[];
+  /** Arriving from a brand card's "Edit" link on the home page: start with the settings form already open. */
+  manageOpen?: boolean;
 }) {
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   const pillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
@@ -73,8 +76,8 @@ export function BrandEngine({
         {brand.renderStyle ? ` · render style: ${brand.renderStyle}` : ''}
       </div>
 
-      <details className="brand-manage">
-        <summary>Edit / delete this brand</summary>
+      <details className="brand-manage" id="manage" open={manageOpen}>
+        <summary>⚙️ Rename / edit / delete this brand</summary>
 
         <form action={updateBrand} className="form-row" style={{ marginTop: '0.8rem' }}>
           <input type="hidden" name="brandId" value={brand.id} />

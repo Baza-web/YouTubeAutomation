@@ -17,10 +17,10 @@ export default async function BrandEnginePage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ error?: string; notice?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; manage?: string }>;
 }) {
   const { slug } = await params;
-  const { error, notice } = await searchParams;
+  const { error, notice, manage } = await searchParams;
 
   const brand = await prisma.brand.findUnique({
     where: { slug },
@@ -77,7 +77,13 @@ export default async function BrandEnginePage({
         </div>
       )}
 
-      <BrandEngine brand={brand} connections={connections} moodboard={moodboard} driveFolders={driveFolders} />
+      <BrandEngine
+        brand={brand}
+        connections={connections}
+        moodboard={moodboard}
+        driveFolders={driveFolders}
+        manageOpen={manage === '1'}
+      />
     </div>
   );
 }

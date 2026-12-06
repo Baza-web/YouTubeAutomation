@@ -545,10 +545,61 @@ button.danger {
   margin-bottom: 0.9rem;
 }
 
+.brand-manage {
+  scroll-margin-top: 1rem;
+}
+
 .brand-manage summary {
+  display: inline-block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.brand-manage summary::-webkit-details-marker {
+  display: none;
+}
+
+.brand-card-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.brand-card-manage summary {
   font-size: 0.8rem;
+  font-weight: 600;
   color: var(--muted);
   cursor: pointer;
+  padding: 0.25rem 0.2rem;
+}
+
+.brand-card-manage[open] {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.5rem 0.9rem 0.9rem;
+}
+
+.brand-card-manage-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: flex-end;
+  margin-top: 0.7rem;
+}
+
+.brand-card-manage-link {
+  display: block;
+  margin-top: 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .brand-section h2 {
