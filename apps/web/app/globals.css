@@ -595,6 +595,17 @@ button.danger {
   margin-top: 0.7rem;
 }
 
+.brand-card-manage-row input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* The delete label quotes the exact text to type, so it must not be upper-cased like other labels. */
+.brand-card-manage-row label {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 .brand-card-manage-link {
   display: block;
   margin-top: 0.8rem;
