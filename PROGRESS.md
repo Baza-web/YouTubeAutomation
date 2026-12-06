@@ -1000,3 +1000,30 @@ recorded as FAILED. That one item's record was corrected by hand
 - The brand page's settings toggle is now a visible button
   ("Rename / edit / delete this brand") instead of small grey text.
 - Deleting a brand now returns to the brand list.
+
+## Neon theme + dashboard (2026-12-06)
+
+Owner's brief: a reference image of dark, neon-edged app screens — "look
+and feel like these, show a dashboard too, should look very expensive".
+
+- **Theme** (`globals.css`): one always-dark theme. Tokens at the top of
+  the file (deep navy canvas, mint / violet / magenta accents), and a
+  "Neon theme" section near the end for what tokens can't express: fixed
+  colour wash + fine grid behind the page, glass panels, a lit gradient
+  edge with bloom on brand cards / studio cards / dashboard cards,
+  gradient buttons, focus rings. The clip editor keeps its own look
+  (`.ce-root` resets the new button glow).
+- **Fonts**: Inter + Space Grotesk are now actually loaded (`layout.tsx`);
+  the CSS had always named them but nothing fetched them.
+- **Dashboard** (`dashboard.tsx`, `dashboard-charts.tsx`,
+  `dashboard-types.ts`) at the top of the Brands page, above Human Studio:
+  four headline tiles (waiting for approval, scheduled, published, failed),
+  a 14-day drafted/published column chart, a "where every video stands"
+  segmented bar, and a per-brand breakdown. Hover/focus readouts on the
+  charts, a "View as table" under each, and it is computed only from the
+  requesting account's own rows.
+- Chart colours: the two activity series pass the dataviz palette
+  validator on the dark surface; stage colours are the fixed
+  good / warning / critical set, ordered so green and red never touch.
+  A donut was deliberately not used — a segmented bar reads the same split
+  more accurately.

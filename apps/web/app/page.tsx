@@ -2,12 +2,13 @@ import type { Brand } from '@prisma/client';
 import { prisma, socialConnectionService } from '@baza/api';
 import { PLATFORMS } from '@baza/shared';
 import { createBrand, renameBrand, deleteBrand } from './actions';
+import { Dashboard } from './dashboard';
 import { tenantLogout } from './login/actions';
 import { resolveRequestAccountId, resolveTenantAccountId } from '../lib/account-context';
 
 export const dynamic = 'force-dynamic';
 
-type BrandWithCounts = Brand & { contentItems: { status: string }[] };
+type BrandWithCounts = Brand & { contentItems: { status: string; createdAt: Date; scheduledFor: Date | null }[] };
 
 export default async function BrandListPage({
   searchParams,
@@ -17,13 +18,19 @@ export default async function BrandListPage({
   const { error } = await searchParams;
   const tenantAccountId = await resolveTenantAccountId();
   const accountId = await resolveRequestAccountId();
-  const [brands, account] = await Promise.all([
+  const [brands, account, publishLogs] = await Promise.all([
     prisma.brand.findMany({
       where: { accountId },
       orderBy: { createdAt: 'asc' },
-      include: { contentItems: { select: { status: true } } },
+      include: { contentItems: { select: { status: true, createdAt: true, scheduledFor: true } } },
     }),
     tenantAccountId ? prisma.account.findUnique({ where: { id: tenantAccountId } }) : null,
+    // Scoped through the brand to this account, like everything else on this
+    // page — the dashboard only ever counts the requesting business's posts.
+    prisma.publishLog.findMany({
+      where: { contentItem: { brand: { accountId } } },
+      select: { publishedAt: true },
+    }),
   ]);
   // The three content modes (schema.prisma's Brand.contentMode) work
   // completely differently day to day — so they get kept visibly apart
@@ -63,6 +70,14 @@ export default async function BrandListPage({
         <div className="info-banner">
           Social connections aren&apos;t live yet — set <code>COMPOSIO_API_KEY</code> on this deployment.
         </div>
+      )}
+
+      {brands.length > 0 && (
+        <Dashboard
+          brands={brands.map((brand) => ({ slug: brand.slug, name: brand.name, items: brand.contentItems }))}
+          publishedAt={publishLogs.map((log) => log.publishedAt)}
+          now={new Date()}
+        />
       )}
 
       <details className="card">

@@ -1,39 +1,29 @@
+/* ---------------------------------------------------------------------------
+   Neon theme (2026-12-06). One dark theme, always on: deep navy canvas,
+   glass panels, mint -> violet -> magenta edge light. Every component below
+   is written against these tokens; the "Neon theme" section near the end of
+   this file adds the surfaces/glows the tokens alone can't express.
+   --------------------------------------------------------------------------- */
 :root {
-  --bg: #f5f3ee;
-  --surface: #ffffff;
-  --surface-2: #ece8df;
-  --fg: #1c1a16;
-  --muted: #6b6557;
-  --accent: #b3551e;
-  --accent-fg: #ffffff;
-  --line: #ddd7c9;
-  --good: #3f7d4a;
-  --good-bg: #e7f0e3;
-  --warn: #9a6b12;
-  --warn-bg: #f5ecd6;
-  --crit: #a83b3b;
-  --crit-bg: #f6e4e0;
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15130f;
-    --surface: #1e1b15;
-    --surface-2: #262219;
-    --fg: #efe9dd;
-    --muted: #a69a83;
-    --accent: #e07b3a;
-    --accent-fg: #15130f;
-    --line: #38331f;
-    --good: #7bc98c;
-    --good-bg: #1f2b1f;
-    --warn: #e0b352;
-    --warn-bg: #2e2715;
-    --crit: #e08383;
-    --crit-bg: #2e1c1a;
-    color-scheme: dark;
-  }
+  --bg: #060714;
+  --surface: #0f1330;
+  --surface-2: #181d42;
+  --fg: #eef0ff;
+  --muted: #9ba2cb;
+  --accent: #5ef2c8;
+  --accent-2: #a78bfa;
+  --accent-3: #e879f9;
+  --accent-fg: #04121a;
+  --line: rgba(148, 160, 255, 0.18);
+  --good: #4ade80;
+  --good-bg: rgba(74, 222, 128, 0.13);
+  --warn: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.13);
+  --crit: #fb7185;
+  --crit-bg: rgba(251, 113, 133, 0.13);
+  --edge: linear-gradient(135deg, rgba(94, 242, 200, 0.95), rgba(124, 58, 237, 0.45) 45%, rgba(232, 121, 249, 0.95));
+  --panel: linear-gradient(180deg, rgba(26, 31, 72, 0.86), rgba(13, 16, 42, 0.9));
+  color-scheme: dark;
 }
 
 * {
@@ -814,6 +804,10 @@ a { color: var(--accent); }
 }
 
 .ce-root button {
+  box-shadow: none;
+  text-shadow: none;
+  transform: none;
+  filter: none;
   background: none;
   border: none;
   border-radius: 0;
@@ -1298,4 +1292,731 @@ a { color: var(--accent); }
 @media (min-width: 720px) {
   .ce-root { align-items: center; }
   .ce-root > *:not(.ce-busy) { width: 100%; max-width: 520px; }
+}
+
+
+/* ---------------------------------------------------------------------------
+   Neon theme — surfaces, glows and controls (see the tokens at the top).
+   Kept after everything else so it wins over the older flat styles without
+   rewriting each of them. Nothing here reaches into .ce-root: the clip
+   editor resets buttons/inputs/labels for itself.
+   --------------------------------------------------------------------------- */
+html {
+  background: var(--bg);
+}
+
+body {
+  background: transparent;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Colour wash + the fine "circuit" grid, fixed behind the page. Two fixed
+   layers instead of background-attachment: fixed, which stutters on iOS. */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body::before {
+  background:
+    radial-gradient(60rem 34rem at 8% -6%, rgba(124, 58, 237, 0.34), transparent 62%),
+    radial-gradient(50rem 34rem at 104% 18%, rgba(45, 212, 191, 0.2), transparent 60%),
+    radial-gradient(46rem 38rem at 46% 112%, rgba(232, 121, 249, 0.18), transparent 62%);
+}
+
+body::after {
+  background-image:
+    linear-gradient(rgba(148, 160, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 160, 255, 0.055) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 10%, transparent 78%);
+  mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 10%, transparent 78%);
+}
+
+.wrap {
+  max-width: 1080px;
+}
+
+.eyebrow {
+  color: var(--accent);
+  letter-spacing: 0.22em;
+}
+
+.eyebrow a {
+  text-decoration: none;
+}
+
+header h1 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: linear-gradient(92deg, #ffffff 0%, #d9dcff 38%, #8ff5dc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* The pill inside a gradient h1 must keep its own colours. */
+header h1 .pill {
+  -webkit-text-fill-color: currentColor;
+  vertical-align: middle;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+/* --- panels --------------------------------------------------------------- */
+.card,
+.channel-column,
+.item,
+.drive-browser,
+.brand-card-manage[open] {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 24px 48px -28px rgba(0, 0, 0, 0.9);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.card,
+.channel-column {
+  border-radius: 18px;
+}
+
+.item {
+  border-radius: 16px;
+}
+
+/* Lit edge: a 1px gradient border with a soft bloom, for the panels that
+   should read as the "devices" on the page. */
+.brand-card,
+.studio-card,
+.dash-hero,
+.dash-card {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #171c46, #0c0f2a) padding-box,
+    var(--edge) border-box;
+  box-shadow:
+    0 0 34px -12px rgba(94, 242, 200, 0.45),
+    0 0 44px -14px rgba(232, 121, 249, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.brand-card {
+  border-radius: 16px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.brand-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 40px -8px rgba(94, 242, 200, 0.6),
+    0 0 54px -10px rgba(232, 121, 249, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.brand-card-open {
+  color: var(--accent);
+  letter-spacing: 0.02em;
+}
+
+.stat-tile,
+.studio-stage,
+.skillpack-card,
+.script-preview {
+  background: rgba(148, 160, 255, 0.07);
+  border-color: var(--line);
+}
+
+.stat-num {
+  font-family: inherit;
+  color: #ffffff;
+}
+
+.skillpack-card.active {
+  border-color: var(--accent);
+  background: rgba(94, 242, 200, 0.1);
+  box-shadow: 0 0 22px -8px rgba(94, 242, 200, 0.6);
+}
+
+.activity-trail li {
+  border-left-color: rgba(148, 160, 255, 0.3);
+}
+
+/* --- controls ------------------------------------------------------------- */
+input,
+select,
+textarea {
+  background: rgba(8, 10, 30, 0.7);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(94, 242, 200, 0.18);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: rgba(155, 162, 203, 0.6);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
+}
+
+button {
+  background: linear-gradient(135deg, #5ef2c8 0%, #38d6f5 100%);
+  color: var(--accent-fg);
+  border-radius: 10px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: 0 0 22px -6px rgba(94, 242, 200, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.12s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+button:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 0 30px -4px rgba(94, 242, 200, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+button:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  filter: saturate(0.4) brightness(0.8);
+  cursor: default;
+}
+
+button.secondary {
+  background: rgba(148, 160, 255, 0.1);
+  color: var(--fg);
+  border: 1px solid rgba(148, 160, 255, 0.32);
+  box-shadow: none;
+}
+
+button.secondary:hover {
+  border-color: var(--accent-2);
+  box-shadow: 0 0 20px -8px rgba(167, 139, 250, 0.9);
+}
+
+button.danger {
+  background: rgba(251, 113, 133, 0.1);
+  color: var(--crit);
+  border: 1px solid rgba(251, 113, 133, 0.55);
+  box-shadow: none;
+}
+
+button.danger:hover {
+  box-shadow: 0 0 20px -8px rgba(251, 113, 133, 0.9);
+}
+
+.link-button,
+.link-button:hover {
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+  filter: none;
+}
+
+.skillpack-card,
+.skillpack-card:hover {
+  box-shadow: none;
+  filter: none;
+  color: var(--fg);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.pill {
+  border: 1px solid transparent;
+}
+
+.pill.status-PENDING_APPROVAL,
+.pill.conn-PENDING {
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+.pill.status-APPROVED,
+.pill.status-PUBLISHED,
+.pill.conn-CONNECTED {
+  border-color: rgba(74, 222, 128, 0.4);
+}
+
+.pill.status-REJECTED,
+.pill.status-FAILED,
+.pill.conn-FAILED {
+  border-color: rgba(251, 113, 133, 0.45);
+}
+
+.brand-manage summary,
+.card summary {
+  color: var(--fg);
+}
+
+.brand-manage summary {
+  background: rgba(148, 160, 255, 0.1);
+  border-color: rgba(148, 160, 255, 0.32);
+}
+
+.error-banner,
+.notice-banner,
+.info-banner {
+  border-radius: 12px;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+video {
+  border-radius: 12px;
+}
+
+/* ---------------------------------------------------------------------------
+   Dashboard (dashboard.tsx / dashboard-charts.tsx) on the Brands page.
+   Chart colours are their own tokens: the two activity series were checked
+   with the dataviz palette validator against this surface (#10142e), and
+   the status colours are the fixed good/warning/critical set — always shown
+   with a label, never colour alone.
+   --------------------------------------------------------------------------- */
+.dash {
+  --viz-surface: #10142e;
+  --viz-ink: #eef0ff;
+  --viz-ink-2: #9ba2cb;
+  --viz-grid: rgba(148, 160, 255, 0.14);
+  --viz-axis: rgba(148, 160, 255, 0.34);
+  --viz-drafted: #9887ef;
+  --viz-published: #00a888;
+  --viz-good: #0aac23;
+  --viz-approved: #338ced;
+  --viz-warning: #fbb315;
+  --viz-critical: #dc3c3d;
+  --viz-progress: #7a83b5;
+  --viz-rejected: #474e78;
+  margin-bottom: 1.75rem;
+}
+
+.dash-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.dash-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.dash-kpis {
+  display: grid;
+  grid-template-columns: 1.35fr repeat(3, 1fr);
+  gap: 0.9rem;
+  margin-bottom: 0.9rem;
+}
+
+@media (max-width: 860px) {
+  /* Two by two, so no tile is left alone on a row at phone width. */
+  .dash-kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .dash-hero .dash-value {
+    font-size: 3rem;
+  }
+}
+
+.dash-hero,
+.dash-tile {
+  border-radius: 18px;
+  padding: 1.1rem 1.2rem;
+  min-width: 0;
+}
+
+.dash-tile {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 24px 48px -28px rgba(0, 0, 0, 0.9);
+}
+
+.dash-label {
+  font-size: 0.8rem;
+  color: var(--viz-ink-2);
+  font-weight: 600;
+}
+
+.dash-value {
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #ffffff;
+  margin-top: 0.35rem;
+}
+
+.dash-hero .dash-value {
+  font-size: 3.4rem;
+  letter-spacing: -0.03em;
+  text-shadow: 0 0 28px rgba(94, 242, 200, 0.45);
+}
+
+.dash-sub {
+  font-size: 0.78rem;
+  color: var(--viz-ink-2);
+  margin-top: 0.35rem;
+  line-height: 1.4;
+}
+
+.dash-sub strong {
+  color: var(--viz-ink);
+  font-weight: 600;
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 0.9rem;
+}
+
+@media (max-width: 860px) {
+  .dash-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dash-card {
+  border-radius: 18px;
+  padding: 1.15rem 1.2rem 1.2rem;
+  min-width: 0;
+}
+
+.dash-card h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.dash-card-sub {
+  font-size: 0.78rem;
+  color: var(--viz-ink-2);
+  margin: 0.2rem 0 0.9rem;
+}
+
+.dash-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  font-size: 0.78rem;
+  color: var(--viz-ink-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.dash-legend strong {
+  color: var(--viz-ink);
+  font-weight: 600;
+}
+
+.dash-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+
+/* column chart */
+.dash-cols {
+  position: relative;
+  margin-top: 0.9rem;
+  padding-left: 1.9rem;
+}
+
+.dash-cols-plot {
+  position: relative;
+  height: 150px;
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--viz-axis);
+}
+
+.dash-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--viz-grid);
+  pointer-events: none;
+}
+
+.dash-tick span {
+  position: absolute;
+  left: -1.9rem;
+  top: -0.55em;
+  width: 1.5rem;
+  text-align: right;
+  font-size: 0.7rem;
+  color: var(--viz-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-slot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  outline: none;
+  cursor: default;
+}
+
+.dash-slot.is-active {
+  background: rgba(148, 160, 255, 0.09);
+}
+
+.dash-slot:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.dash-bar {
+  width: min(10px, 38%);
+  border-radius: 4px 4px 0 0;
+  min-height: 0;
+}
+
+.dash-bar.drafted {
+  background: var(--viz-drafted);
+}
+
+.dash-bar.published {
+  background: var(--viz-published);
+}
+
+.dash-slot.is-active .dash-bar {
+  filter: brightness(1.25);
+}
+
+.dash-cols-x {
+  display: flex;
+  margin-top: 0.35rem;
+}
+
+.dash-cols-x span {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 0.7rem;
+  color: var(--viz-ink-2);
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.dash-tip {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  background: #1b2150;
+  border: 1px solid rgba(148, 160, 255, 0.4);
+  border-radius: 10px;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.76rem;
+  color: var(--viz-ink-2);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.9);
+}
+
+.dash-tip.at-start {
+  transform: translateX(-12%);
+}
+
+.dash-tip.at-end {
+  transform: translateX(-88%);
+}
+
+.dash-tip-title {
+  color: var(--viz-ink);
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+}
+
+.dash-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.dash-tip-row strong {
+  color: #ffffff;
+  font-weight: 700;
+  min-width: 1.2em;
+}
+
+.dash-key {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  flex: none;
+}
+
+/* segmented status bar */
+.dash-seg {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 28px;
+  margin-bottom: 0.8rem;
+}
+
+.dash-seg-part {
+  position: relative;
+  min-width: 3px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  padding-left: 0.45rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  outline: none;
+}
+
+.dash-seg-part.is-active {
+  filter: brightness(1.2);
+}
+
+.dash-seg-part:focus-visible {
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+.dash-seg-empty {
+  height: 28px;
+  border-radius: 4px;
+  background: rgba(148, 160, 255, 0.1);
+  margin-bottom: 0.8rem;
+}
+
+/* per-brand rows */
+.dash-brands {
+  list-style: none;
+  margin: 1.1rem 0 0;
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--viz-grid);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.dash-brand-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.8rem;
+  font-size: 0.84rem;
+  margin-bottom: 0.3rem;
+}
+
+.dash-brand-top a {
+  color: var(--viz-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.dash-brand-top a:hover {
+  color: var(--accent);
+}
+
+.dash-brand-top span {
+  color: var(--viz-ink-2);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.dash-thin {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+
+.dash-thin i {
+  display: block;
+  min-width: 2px;
+  border-radius: 999px;
+}
+
+.dash-thin-empty {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 160, 255, 0.1);
+}
+
+.dash-table {
+  margin-top: 0.9rem;
+  font-size: 0.78rem;
+  color: var(--viz-ink-2);
+}
+
+.dash-table {
+  overflow-x: auto;
+}
+
+.dash-table summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.dash-table table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-table th,
+.dash-table td {
+  text-align: left;
+  padding: 0.25rem 0.5rem 0.25rem 0;
+  border-bottom: 1px solid var(--viz-grid);
+  font-weight: 400;
+}
+
+.dash-table th {
+  color: var(--viz-ink);
+  font-weight: 600;
+}
+
+.dash-table td.num,
+.dash-table th.num {
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .brand-card {
+    transition: none;
+  }
 }
