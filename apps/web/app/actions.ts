@@ -16,7 +16,7 @@ import {
   uploadDriveLibraryClip,
   logActivity,
   topUpDriveLibrary,
-  removeRejectedClipFromDrive,
+  noteRejectedDriveClip,
   DRIVE_PULL_LIMIT,
   CONNECTABLE_PLATFORMS,
   SKILL_PACKS,
@@ -852,15 +852,16 @@ export async function decideApproval(formData: FormData) {
     redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
   }
 
-  // Rejecting a Human Studio clip also takes the original out of the Drive
-  // folder and loads the next one in its place (owner's rule, 2026-12-06).
-  // Both run after the response has gone, so the reject itself is instant;
-  // the brand page shows a "loading the next clip" placeholder meanwhile.
+  // Rejecting a Human Studio clip removes it from the app only — the file
+  // in Drive is never touched (owner's rule, 2026-12-06) — and loads the
+  // next clip in its place. Both run after the response has gone, so the
+  // reject itself is instant; the brand page shows a "loading the next
+  // clip" placeholder meanwhile.
   if (decision === 'REJECTED' && brand.contentMode === 'DRIVE_LIBRARY') {
     const rejected = { id, rawAssetPath: contentItem!.rawAssetPath };
     after(async () => {
       try {
-        await removeRejectedClipFromDrive(brand, rejected);
+        await noteRejectedDriveClip(brand, rejected);
         await topUpDriveLibrary(brand, { maxClips: 1 });
       } catch (err) {
         console.error('[decideApproval] clean-up after reject failed', brand.slug, id, err);

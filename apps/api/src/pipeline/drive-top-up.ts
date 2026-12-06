@@ -5,7 +5,6 @@ import {
   DRIVE_PULL_LIMIT,
   syncDriveQueue,
   driveFileForItem,
-  trashDriveFile,
   markDriveClipRejected,
 } from '../render/drive-source.js';
 import { logActivity } from '../activity/activity-log.service.js';
@@ -107,49 +106,30 @@ export async function topUpDriveLibrary(
 }
 
 /**
- * After the owner rejects a Human Studio clip: takes the original file out
- * of the Drive folder (to Drive's trash — recoverable there for 30 days, so
- * a mis-tap isn't permanent) and writes what happened onto the item's
- * trail. Only ever touches a file this same brand pulled; an item that
- * didn't come from Drive is left alone. Never throws — the reject itself
- * has already been recorded and must stand either way.
+ * After the owner rejects a Human Studio clip: remembers that this Drive
+ * file was turned down, so it is never drafted again, and says so on the
+ * item's trail. The file itself stays exactly where it is — a reject only
+ * ever happens inside the app, and nothing here deletes, moves or trashes
+ * anything in the owner's Drive (owner's rule, 2026-12-06). Never throws:
+ * the reject has already been recorded and must stand either way.
  */
-export async function removeRejectedClipFromDrive(
+export async function noteRejectedDriveClip(
   brand: { id: string; slug: string },
   item: { id: string; rawAssetPath: string | null },
-): Promise<'removed' | 'failed' | 'not-from-drive'> {
+): Promise<'noted' | 'not-from-drive' | 'failed'> {
   try {
     const source = await driveFileForItem(brand.id, item.rawAssetPath);
     if (!source) return 'not-from-drive';
-
-    const connected = socialConnectionService.isConfigured
-      ? await socialConnectionService.getConnectedAccount(brand.id, 'GOOGLE_DRIVE')
-      : null;
-    const removed = connected
-      ? await trashDriveFile(brand.slug, connected.composioConnectedAccountId, source.driveFileId)
-      : false;
-
-    if (removed) {
-      await markDriveClipRejected(brand.id, source.driveFileId);
-      await logActivity(
-        item.id,
-        'CEO',
-        'Removed from your Drive folder',
-        `"${source.fileName}" moved to the Drive trash — you can restore it there for 30 days`,
-      );
-      return 'removed';
-    }
+    await markDriveClipRejected(brand.id, source.driveFileId);
     await logActivity(
       item.id,
       'CEO',
-      'Could not remove from your Drive folder',
-      connected
-        ? `Drive refused to move "${source.fileName}" to the trash — delete it by hand if you want it gone. It will not be pulled again either way.`
-        : `Google Drive is not connected, so "${source.fileName}" is still in the folder. It will not be pulled again.`,
+      'Rejected in the app only',
+      `"${source.fileName}" is still in your Drive folder, untouched. It will not be loaded here again.`,
     );
-    return 'failed';
+    return 'noted';
   } catch (err) {
-    console.error('[drive-top-up] removeRejectedClipFromDrive threw', brand.slug, err);
+    console.error('[drive-top-up] noteRejectedDriveClip threw', brand.slug, err);
     return 'failed';
   }
 }

@@ -1077,3 +1077,14 @@ Not testable from the sandbox: the real Drive trash call (no Drive
 connection here). It was exercised on sample data up to the Drive call;
 the first real reject is the live proof, and its trail entry says
 "Removed from your Drive folder" or "Could not remove…".
+
+### Correction the same day: a reject never touches Drive
+
+Owner's follow-up: "reject from the app, don't delete anything from the
+drive". The Drive trash step was removed entirely — `trashDriveFile` and
+the `GOOGLEDRIVE_TRASH_FILE` call no longer exist anywhere in the code.
+A reject now only removes the clip from the app: the source row is marked
+`REJECTED` so the same file is never loaded again, the trail says
+"Rejected in the app only", and one replacement clip is loaded. Nothing in
+this app deletes, moves or trashes anything in the owner's Drive. The
+earlier bullet above describing the trash step is superseded by this.

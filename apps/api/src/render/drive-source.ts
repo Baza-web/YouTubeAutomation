@@ -248,40 +248,10 @@ export async function driveFileForItem(
 }
 
 /**
- * Moves one file to the Drive trash, so it is gone from the folder but the
- * owner can still restore it from Drive's own trash for 30 days. Returns
- * whether Drive confirmed it. Best-effort like everything else here.
+ * Records that the owner rejected a pulled file, so it is never drafted
+ * again. The file itself is not touched — nothing in this app deletes,
+ * moves or trashes anything in the owner's Drive (owner's rule, 2026-12-06).
  */
-export async function trashDriveFile(
-  brandSlug: string,
-  connectedAccountId: string,
-  driveFileId: string,
-): Promise<boolean> {
-  const apiKey = process.env.COMPOSIO_API_KEY;
-  if (!apiKey) return false;
-  try {
-    const composio = new Composio({ apiKey });
-    const session = await composio.create(brandSlug, {
-      toolkits: ['googledrive'],
-      connectedAccounts: { googledrive: connectedAccountId },
-    });
-    const result = await withTimeout(
-      session.execute('GOOGLEDRIVE_TRASH_FILE', { file_id: driveFileId }),
-      15_000,
-      'Drive trash',
-    );
-    if (result.resultType !== 'completed') {
-      console.error('[drive-source] trashDriveFile: tool call did not complete', brandSlug, result);
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.error('[drive-source] trashDriveFile threw', brandSlug, err);
-    return false;
-  }
-}
-
-/** Records that a pulled file was rejected and removed, so the queue's history says why it is no longer in the folder. */
 export async function markDriveClipRejected(brandId: string, driveFileId: string): Promise<void> {
   await prisma.driveSourceClip
     .updateMany({ where: { brandId, driveFileId }, data: { status: 'REJECTED' } })

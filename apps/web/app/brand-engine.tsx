@@ -101,8 +101,8 @@ export function BrandEngine({
             <p className="section-hint">
               {isHumanStudio ? (
                 <>
-                  Up to {DRIVE_PULL_LIMIT} clips are loaded at a time. Approve one to schedule it. Reject one and it is
-                  taken out of your Drive folder (into Drive&apos;s trash) and the next clip loads in its place.
+                  Up to {DRIVE_PULL_LIMIT} clips are loaded at a time. Approve one to schedule it. Reject one and it
+                  leaves this list and the next clip loads in its place — the file in your Drive is never touched.
                 </>
               ) : (
                 <>Nothing posts until you approve it here.</>
@@ -148,7 +148,7 @@ export function BrandEngine({
         )}
 
         {visible.map((item) => (
-          <ContentItemCard key={item.id} item={item} removesFromDrive={isHumanStudio} />
+          <ContentItemCard key={item.id} item={item} fromDrive={isHumanStudio} />
         ))}
 
         {refilling && (
@@ -728,11 +728,11 @@ function StudioSection({
 
 function ContentItemCard({
   item,
-  removesFromDrive = false,
+  fromDrive = false,
 }: {
   item: ContentItemWithTrail;
-  /** Human Studio brands: rejecting this also takes the original clip out of the Drive folder. */
-  removesFromDrive?: boolean;
+  /** Human Studio brands: the clip came from Drive, so the reject note says the file there is left alone. */
+  fromDrive?: boolean;
 }) {
   const isPlayableVideo = !!item.assetPath && /^https?:\/\//.test(item.assetPath);
   const isLocalOnlyAsset = !!item.assetPath && !isPlayableVideo;
@@ -752,7 +752,7 @@ function ContentItemCard({
       : lastFailure.detail.slice(0, 220)
     : null;
   const canEditInPage = isPending && !!item.rawAssetPath && /^https?:\/\//.test(item.rawAssetPath);
-  const rejectRemovesFile = removesFromDrive && !!item.rawAssetPath;
+  const cameFromDrive = fromDrive && !!item.rawAssetPath;
 
   return (
     <article className={`item${isPlayableVideo ? ' has-media' : ''}${isPending ? ' is-review' : ''}`}>
@@ -976,10 +976,12 @@ function ContentItemCard({
               <input type="hidden" name="reject" value="true" />
               <input type="hidden" name="decidedBy" value="operator" />
               <SubmitButton className="danger" pendingLabel="Rejecting…">
-                <Icon name="x" size={16} /> {rejectRemovesFile ? 'Reject & remove from Drive' : 'Reject'}
+                <Icon name="x" size={16} /> Reject
               </SubmitButton>
-              {rejectRemovesFile && (
-                <span className="section-hint">Goes to Drive&apos;s trash, and the next clip loads in its place.</span>
+              {cameFromDrive && (
+                <span className="section-hint">
+                  Removed from this list only. The file stays in your Drive, and the next clip loads in its place.
+                </span>
               )}
             </form>
           </div>
