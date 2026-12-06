@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Composio } from '@composio/core';
-import type { Publisher, PublishResult } from './publisher.interface.js';
+import { UploadedButIncompleteError, type Publisher, type PublishResult } from './publisher.interface.js';
 
 /**
  * A real render's assetPath is a Vercel Blob URL when it was produced in a
@@ -80,11 +80,11 @@ export interface ComposioYouTubePublisherOptions {
  *    real adapter always makes it explicitly, true or false, rather than
  *    leave it to YouTube's own upload default.
  *
- * Privacy defaults to "private" unless the caller passes visibility:
- * 'public' (args.visibility, from ContentPipelineService.publish) — a human
- * who approved the content item still has to flip it public, for every
- * content mode except Auto Post, which explicitly skips human review
- * end-to-end and so passes 'public' itself (see drive-auto-post-ingest.ts).
+ * Privacy is whatever the caller passes as args.visibility. Since
+ * 2026-12-06 (the owner's decision) every publish from the site passes
+ * 'public': a person's approval is the gate, and a post that landed as
+ * Private read as "it didn't post". Auto Post has always passed 'public'.
+ * With nothing passed, the adapter still falls back to 'private'.
  */
 export class ComposioYouTubePublisher implements Publisher {
   readonly platform = 'YOUTUBE' as const;
@@ -133,29 +133,48 @@ export class ComposioYouTubePublisher implements Publisher {
     } finally {
       await cleanup();
     }
-    if (uploadResult.resultType !== 'completed' || !uploadResult.data?.id) {
+    // The tool wraps YouTube's video resource: the id is at data.video.id.
+    // (Reading data.id — where it was first assumed to be — made the very
+    // first upload that actually reached YouTube get recorded as a failure.)
+    // The flatter shapes are kept as fallbacks in case the wrapper changes.
+    const data = uploadResult.data as { id?: unknown; video?: { id?: unknown }; response_data?: { id?: unknown } } | undefined;
+    const videoId = [data?.video?.id, data?.id, data?.response_data?.id].find(
+      (candidate): candidate is string => typeof candidate === 'string' && candidate.length > 0,
+    );
+    if (uploadResult.resultType !== 'completed' || !videoId) {
       throw new Error(`YouTube upload did not return a video id: ${JSON.stringify(uploadResult)}`);
     }
-    const videoId = uploadResult.data.id as string;
+    const result: PublishResult = { externalId: videoId, url: `https://youtube.com/watch?v=${videoId}` };
 
-    const statusResult = await session.proxyExecute({
-      toolkit: 'youtube',
-      endpoint: '/videos?part=status',
-      method: 'PUT',
-      // videos.update replaces the whole `status` part, so the privacy
-      // chosen at upload is restated here rather than left to be reset.
-      body: { id: videoId, status: { privacyStatus, selfDeclaredMadeForKids: args.madeForKids } },
-    });
-    if (statusResult.resultType !== 'completed') {
-      throw new Error(
-        `Uploaded video ${videoId} but failed to set selfDeclaredMadeForKids=${args.madeForKids}: ` +
-          JSON.stringify(statusResult),
+    // From here on the video exists on YouTube, so nothing below may surface
+    // as a plain failure — that would invite a retry and a duplicate upload.
+    let statusProblem: string | null = null;
+    for (let attempt = 1; attempt <= 2 && (attempt === 1 || statusProblem); attempt++) {
+      try {
+        const statusResult = await session.proxyExecute({
+          toolkit: 'youtube',
+          endpoint: '/videos?part=status',
+          method: 'PUT',
+          // videos.update replaces the whole `status` part, so the privacy
+          // chosen at upload is restated here rather than left to be reset.
+          body: { id: videoId, status: { privacyStatus, selfDeclaredMadeForKids: args.madeForKids } },
+        });
+        statusProblem = statusResult.resultType === 'completed' ? null : JSON.stringify(statusResult).slice(0, 600);
+      } catch (err) {
+        statusProblem = err instanceof Error ? err.message : String(err);
+      }
+    }
+    if (statusProblem && args.madeForKids) {
+      // A kids item without its COPPA declaration is not "published" in any
+      // sense we can stand behind — report it, with the video's location.
+      throw new UploadedButIncompleteError(
+        `Uploaded to ${result.url} but the made-for-kids declaration did not go through — set "Made for kids" on it in YouTube Studio. (${statusProblem})`,
+        result,
       );
     }
-
-    return {
-      externalId: videoId,
-      url: `https://youtube.com/watch?v=${videoId}`,
-    };
+    if (statusProblem) {
+      result.warning = `Uploaded, but the audience ("not made for kids") setting could not be confirmed, so the channel's own default applies. (${statusProblem})`;
+    }
+    return result;
   }
 }

@@ -2,7 +2,7 @@ import { prisma } from '../prisma/client.js';
 import type { Audience, Platform } from '@baza/shared';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
 import type { ScriptWriter, VideoRenderer } from '../render/renderer.interface.js';
-import type { Publisher, PublishResult } from '../integration/publisher.interface.js';
+import { UploadedButIncompleteError, type Publisher, type PublishResult } from '../integration/publisher.interface.js';
 import type { IdeaGenerator, MoodboardContext } from '../render/idea-generator.interface.js';
 import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js';
 import { logActivity } from '../activity/activity-log.service.js';
@@ -209,8 +209,26 @@ export class ContentPipelineService {
       });
       const published = await this.contentRepo.setStatus(contentItemId, 'PUBLISHED', { publishedUrl: result.url });
       await logActivity(contentItemId, 'Publishing', `Published to ${publisher.platform}`, result.url);
+      if (result.warning) await logActivity(contentItemId, 'Publishing', 'Published with a note', result.warning);
       return published;
     } catch (err) {
+      if (err instanceof UploadedButIncompleteError) {
+        // The video is on the platform. Record where, so the card links to
+        // it and retryPublish (which refuses anything with a PublishLog
+        // row) can't upload it a second time.
+        await prisma.publishLog.create({
+          data: {
+            contentItemId,
+            platform: publisher.platform,
+            externalId: err.result.externalId,
+            url: err.result.url,
+            madeForKids: item.madeForKids,
+          },
+        });
+        await this.contentRepo.setStatus(contentItemId, 'FAILED', { publishedUrl: err.result.url });
+        await logActivity(contentItemId, 'Publishing', 'Uploaded, but needs attention', err.message);
+        throw err;
+      }
       await this.contentRepo.setStatus(contentItemId, 'FAILED');
       await logActivity(contentItemId, 'Publishing', 'Publish failed', err instanceof Error ? err.message : String(err));
       throw err;

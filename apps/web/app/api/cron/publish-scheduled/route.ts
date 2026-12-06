@@ -9,6 +9,9 @@ import type { Platform } from '@baza/shared';
 // page's manual Publish rather than 60s.
 export const maxDuration = 180;
 
+/** When publishes from the site switched from Private to Public (the owner's decision). */
+const PUBLIC_SINCE = new Date('2026-12-06T03:30:00Z');
+
 /**
  * The other half of scheduled publishing (see ApprovalService.decide and
  * the approval form's "Schedule publish for" field): an approver can pick
@@ -47,7 +50,17 @@ export async function GET(request: NextRequest) {
           driveFolderId: brand.driveFolderId,
           enabledPlatforms: JSON.parse(brand.enabledPlatforms) as Platform[],
         });
-        const published = await pipeline.publish(item.id);
+        // Public, same as a manual Publish (see publishContent in
+        // actions.ts) — except for an item approved before Public became the
+        // rule. That approval was given when a scheduled publish uploaded as
+        // Private, and nobody is pressing a button now to say otherwise, so
+        // it keeps the visibility it was approved under.
+        const approval = await prisma.approvalDecision.findFirst({
+          where: { contentItemId: item.id, decision: 'APPROVED' },
+          orderBy: { decidedAt: 'desc' },
+        });
+        const visibility = approval && approval.decidedAt >= PUBLIC_SINCE ? 'public' : 'private';
+        const published = await pipeline.publish(item.id, { visibility });
         return { contentItemId: item.id, brand: brand.slug, publishedUrl: published.publishedUrl };
       } catch (err) {
         return { contentItemId: item.id, error: err instanceof Error ? err.message : String(err) };

@@ -962,3 +962,27 @@ backups, and a clean production build.
 **Unchanged, worth knowing:** a manual or scheduled Publish uploads as
 **Private** on YouTube (only Auto Post goes Public). Instagram/Facebook
 publishers pass a URL, not a file, so they were not affected by this bug.
+
+### Follow-up the same day: first real upload, and Public by default
+
+The owner approved one real test. Retrying "Purple oval gemstone ring"
+reached YouTube (video `i5V0MI9hQbM`, Private, 15s end to end) — the
+staging fix works. It also exposed a second bug: the tool returns the id
+at `data.video.id`, the code read `data.id`, so a successful upload was
+recorded as FAILED. That one item's record was corrected by hand
+(PUBLISHED + PublishLog row) so it cannot be sent twice.
+
+- Video id is read from `data.video.id` (flatter shapes kept as fallbacks).
+- After the upload succeeds nothing surfaces as a plain failure any more:
+  the audience/status call is tried twice; if it still fails on a general
+  item the publish stands with a note on the trail, and on a kids item it
+  raises `UploadedButIncompleteError`, which records the video's URL and a
+  PublishLog row — so "Try publishing again" is replaced by a link and a
+  duplicate upload is impossible.
+- **Publishes from the site are now Public** (owner's decision): manual
+  Publish, retry, and scheduled publishes. Exception: a scheduled item
+  whose approval predates the switch (`PUBLIC_SINCE` in the
+  publish-scheduled cron) still uploads Private, since it was approved
+  under that rule.
+- Still not exercised live: the `videos?part=status` follow-up call (the
+  test upload stopped before it). It can no longer fail a publish.

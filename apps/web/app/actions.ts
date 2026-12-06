@@ -806,7 +806,9 @@ export async function publishContent(formData: FormData) {
   const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {
-    await pipeline.publish(id);
+    // Public, by the owner's decision (2026-12-06): a person approved this
+    // item and pressed Publish, and a Private upload read as "it didn't post".
+    await pipeline.publish(id, { visibility: 'public' });
   } catch (err) {
     redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
   }
@@ -848,7 +850,7 @@ export async function retryPublishContent(formData: FormData) {
   const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {
-    await pipeline.retryPublish(id);
+    await pipeline.retryPublish(id, { visibility: 'public' });
   } catch (err) {
     redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
   }

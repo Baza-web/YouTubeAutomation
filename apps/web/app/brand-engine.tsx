@@ -626,7 +626,7 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
   // on a FAILED card. The newest "Publish failed" entry wins whichever way
   // the trail happens to be sorted.
   const lastFailure = item.activityLog
-    .filter((entry) => entry.action === 'Publish failed')
+    .filter((entry) => entry.action === 'Publish failed' || entry.action === 'Uploaded, but needs attention')
     .reduce<ActivityLogEntry | null>((latest, entry) => (!latest || entry.createdAt > latest.createdAt ? entry : latest), null);
   const lastPublishError = lastFailure?.detail
     ? lastFailure.detail.includes('videoFile.s3key')
@@ -866,6 +866,12 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
               ⏱ Scheduled to auto-publish at {item.scheduledFor.toISOString().replace('T', ' ').slice(0, 16)} UTC
             </div>
           )}
+          {item.platform === 'YOUTUBE' && (
+            <div className="section-hint">
+              Publish uploads as Public — visible on the channel straight away. (A schedule set before 6 Dec 2026
+              03:30 UTC still uploads as Private.)
+            </div>
+          )}
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             <form action={publishContent}>
               <input type="hidden" name="id" value={item.id} />
@@ -883,10 +889,21 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
       {item.status === 'FAILED' && (
         <div className="actions" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '0.4rem' }}>
           {lastPublishError && <div className="item-detail">⚠️ Last attempt: {lastPublishError}</div>}
-          <form action={retryPublishContent}>
-            <input type="hidden" name="id" value={item.id} />
-            <button type="submit">Try publishing again</button>
-          </form>
+          {item.publishedUrl ? (
+            // The video did upload — sending it again would only duplicate it.
+            <div className="item-detail">
+              The video is on the platform:{' '}
+              <a href={item.publishedUrl} target="_blank" rel="noreferrer">
+                open it
+              </a>{' '}
+              and finish the step above there.
+            </div>
+          ) : (
+            <form action={retryPublishContent}>
+              <input type="hidden" name="id" value={item.id} />
+              <button type="submit">Try publishing again</button>
+            </form>
+          )}
         </div>
       )}
     </article>
