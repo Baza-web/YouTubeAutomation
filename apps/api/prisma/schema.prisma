@@ -155,7 +155,7 @@ model DriveSourceClip {
   brand       Brand     @relation(fields: [brandId], references: [id])
   driveFileId String
   fileName    String
-  // QUEUED | USED
+  // QUEUED | USED | REJECTED (rejected by the owner and moved to the Drive trash)
   status      String    @default("QUEUED")
   createdAt   DateTime  @default(now())
   usedAt      DateTime?

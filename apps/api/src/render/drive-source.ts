@@ -1,7 +1,17 @@
 import { Composio } from '@composio/core';
 import { prisma } from '../prisma/client.js';
 
-const LIST_PAGE_SIZE = 25;
+/**
+ * The owner's cap (2026-12-06): a brand never has more than this many Drive
+ * videos loaded for review at once, and one pull never takes more than this
+ * many new files from the folder. Used for the queue here and for the
+ * "waiting for approval" count wherever clips are ingested.
+ */
+export const DRIVE_PULL_LIMIT = 20;
+/** Files asked for per listing call. Larger than the limit so files already pulled don't hide newer ones behind them. */
+const LIST_PAGE_SIZE = 100;
+/** Stops a very large folder from being walked forever in one pull. */
+const MAX_LIST_PAGES = 10;
 const DOWNLOAD_TIMEOUT_MS = 20_000;
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -46,6 +56,21 @@ export async function syncDriveQueue(
   const apiKey = process.env.COMPOSIO_API_KEY;
   if (!apiKey) return 0;
   try {
+    // Never holds more than DRIVE_PULL_LIMIT clips in the queue: a pull only
+    // takes what's needed to fill it back up, so a folder of hundreds of
+    // videos can't flood a brand in one go.
+    const alreadyQueued = await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED' } });
+    const room = DRIVE_PULL_LIMIT - alreadyQueued;
+    if (room <= 0) return 0;
+
+    // Every file this brand has ever pulled (queued, used, or rejected) —
+    // the listing is walked past these to reach files not seen before.
+    const known = new Set(
+      (await prisma.driveSourceClip.findMany({ where: { brandId: brand.id }, select: { driveFileId: true } })).map(
+        (clip) => clip.driveFileId,
+      ),
+    );
+
     const composio = new Composio({ apiKey });
     // Composio's session auto-discovery by userId doesn't reliably find an
     // existing connected account (confirmed empirically — it threw "No
@@ -55,29 +80,38 @@ export async function syncDriveQueue(
       toolkits: ['googledrive'],
       connectedAccounts: { googledrive: connectedAccountId },
     });
-    const result = await withTimeout(
-      session.execute('GOOGLEDRIVE_FIND_FILE', {
-        folder_id: brand.driveFolderId,
-        q: "mimeType contains 'video/' and trashed = false",
-        fields: 'files(id,name)',
-        pageSize: LIST_PAGE_SIZE,
-        orderBy: 'createdTime',
-      }),
-      15_000,
-      'Drive folder listing',
-    );
-    if (result.resultType !== 'completed') {
-      console.error('[drive-source] syncDriveQueue: tool call did not complete', brand.slug, result);
-      return 0;
-    }
-    const files = (result.data as { files?: { id: string; name: string }[] } | undefined)?.files ?? [];
 
     let added = 0;
-    for (const file of files) {
-      const inserted = await prisma.driveSourceClip
-        .create({ data: { brandId: brand.id, driveFileId: file.id, fileName: file.name, status: 'QUEUED' } })
-        .catch(() => null); // unique(brandId, driveFileId) — already-queued/used files just no-op
-      if (inserted) added++;
+    let pageToken: string | undefined;
+    for (let page = 0; page < MAX_LIST_PAGES && added < room; page++) {
+      const result = await withTimeout(
+        session.execute('GOOGLEDRIVE_FIND_FILE', {
+          folder_id: brand.driveFolderId,
+          q: "mimeType contains 'video/' and trashed = false",
+          fields: 'nextPageToken,files(id,name)',
+          pageSize: LIST_PAGE_SIZE,
+          orderBy: 'createdTime',
+          ...(pageToken ? { pageToken } : {}),
+        }),
+        15_000,
+        'Drive folder listing',
+      );
+      if (result.resultType !== 'completed') {
+        console.error('[drive-source] syncDriveQueue: tool call did not complete', brand.slug, result);
+        break;
+      }
+      const data = result.data as { files?: { id: string; name: string }[]; nextPageToken?: string } | undefined;
+      for (const file of data?.files ?? []) {
+        if (added >= room) break;
+        if (known.has(file.id)) continue;
+        const inserted = await prisma.driveSourceClip
+          .create({ data: { brandId: brand.id, driveFileId: file.id, fileName: file.name, status: 'QUEUED' } })
+          .catch(() => null); // unique(brandId, driveFileId) — a concurrent pull got there first
+        if (inserted) added++;
+        known.add(file.id);
+      }
+      pageToken = data?.nextPageToken || undefined;
+      if (!pageToken) break;
     }
     return added;
   } catch (err) {
@@ -169,19 +203,89 @@ export async function listDriveFolders(
   }
 }
 
-/** FIFO-claims (marks USED) the oldest queued clip for this brand, or null if the queue is empty. */
+/**
+ * FIFO-claims (marks USED) the oldest queued clip for this brand, or null if
+ * the queue is empty. The claim itself is a conditional update, so two pulls
+ * running at once (the hourly check, a manual pull, a refill after a
+ * reject) can never both take the same clip and draft it twice.
+ */
 export async function claimNextDriveClip(brandId: string): Promise<{ driveFileId: string; fileName: string } | null> {
   try {
-    const next = await prisma.driveSourceClip.findFirst({
-      where: { brandId, status: 'QUEUED' },
-      orderBy: { createdAt: 'asc' },
-    });
-    if (!next) return null;
-    await prisma.driveSourceClip.update({ where: { id: next.id }, data: { status: 'USED', usedAt: new Date() } });
-    return { driveFileId: next.driveFileId, fileName: next.fileName };
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const next = await prisma.driveSourceClip.findFirst({
+        where: { brandId, status: 'QUEUED' },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (!next) return null;
+      const claimed = await prisma.driveSourceClip.updateMany({
+        where: { id: next.id, status: 'QUEUED' },
+        data: { status: 'USED', usedAt: new Date() },
+      });
+      if (claimed.count === 1) return { driveFileId: next.driveFileId, fileName: next.fileName };
+    }
+    return null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Which Drive file a Human Studio item was made from. Not stored on the item
+ * itself — the original footage is saved as ".../<driveFileId>-raw.mp4"
+ * (drive-library-ingest.service.ts), so it is read back from there, and only
+ * believed if this same brand really pulled a file with that id.
+ */
+export async function driveFileForItem(
+  brandId: string,
+  rawAssetPath: string | null,
+): Promise<{ driveFileId: string; fileName: string } | null> {
+  const match = rawAssetPath?.match(/\/([A-Za-z0-9_-]{10,})-raw\.mp4(?:[?#].*)?$/);
+  if (!match) return null;
+  const clip = await prisma.driveSourceClip.findUnique({
+    where: { brandId_driveFileId: { brandId, driveFileId: match[1]! } },
+  });
+  return clip ? { driveFileId: clip.driveFileId, fileName: clip.fileName } : null;
+}
+
+/**
+ * Moves one file to the Drive trash, so it is gone from the folder but the
+ * owner can still restore it from Drive's own trash for 30 days. Returns
+ * whether Drive confirmed it. Best-effort like everything else here.
+ */
+export async function trashDriveFile(
+  brandSlug: string,
+  connectedAccountId: string,
+  driveFileId: string,
+): Promise<boolean> {
+  const apiKey = process.env.COMPOSIO_API_KEY;
+  if (!apiKey) return false;
+  try {
+    const composio = new Composio({ apiKey });
+    const session = await composio.create(brandSlug, {
+      toolkits: ['googledrive'],
+      connectedAccounts: { googledrive: connectedAccountId },
+    });
+    const result = await withTimeout(
+      session.execute('GOOGLEDRIVE_TRASH_FILE', { file_id: driveFileId }),
+      15_000,
+      'Drive trash',
+    );
+    if (result.resultType !== 'completed') {
+      console.error('[drive-source] trashDriveFile: tool call did not complete', brandSlug, result);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('[drive-source] trashDriveFile threw', brandSlug, err);
+    return false;
+  }
+}
+
+/** Records that a pulled file was rejected and removed, so the queue's history says why it is no longer in the folder. */
+export async function markDriveClipRejected(brandId: string, driveFileId: string): Promise<void> {
+  await prisma.driveSourceClip
+    .updateMany({ where: { brandId, driveFileId }, data: { status: 'REJECTED' } })
+    .catch(() => undefined);
 }
 
 /** Downloads one claimed clip's real bytes. */

@@ -1,5 +1,6 @@
 import { ActivityColumns, StatusBar } from './dashboard-charts';
 import { SHOWS_OWN_NUMBER, type ActivityDay, type StatusPart } from './dashboard-types';
+import { Icon } from './icons';
 
 /**
  * The overview at the top of the Brands page: what needs the owner, what is
@@ -33,7 +34,7 @@ const BUCKETS: { key: string; label: string; statuses: string[]; color: string; 
   { key: 'rejected', label: 'Rejected', statuses: ['REJECTED'], color: 'var(--viz-rejected)', ink: '#ffffff' },
 ];
 
-function bucketCounts(items: { status: string }[]): StatusPart[] {
+export function bucketCounts(items: { status: string }[]): StatusPart[] {
   return BUCKETS.map((bucket) => ({
     key: bucket.key,
     label: bucket.label,
@@ -51,11 +52,14 @@ export function Dashboard({
   brands,
   publishedAt,
   now,
+  review,
 }: {
   brands: DashboardBrand[];
   /** One entry per successful publish, any brand of this account. */
   publishedAt: Date[];
   now: Date;
+  /** Where "Start reviewing" goes: the brand with the most waiting. Absent when nothing is waiting. */
+  review?: { href: string; brandName: string; count: number };
 }) {
   const allItems = brands.flatMap((brand) => brand.items);
   const parts = bucketCounts(allItems);
@@ -91,9 +95,11 @@ export function Dashboard({
     ).padStart(2, '0')} UTC`;
 
   return (
-    <section className="dash" aria-label="Dashboard">
+    <section className="dash" id="dashboard" aria-label="Dashboard">
       <div className="dash-head">
-        <h2>Dashboard</h2>
+        <h2>
+          <Icon name="chart" /> Dashboard
+        </h2>
         <span className="section-hint" style={{ margin: 0 }}>
           All brands · {total} {total === 1 ? 'video' : 'videos'}
         </span>
@@ -101,35 +107,60 @@ export function Dashboard({
 
       <div className="dash-kpis">
         <div className="dash-hero">
-          <div className="dash-label">Waiting for your approval</div>
+          <div className="dash-label">
+            <span className="dash-badge is-waiting">
+              <Icon name="eye" size={16} />
+            </span>
+            Waiting for your approval
+          </div>
           <div className="dash-value">{count('waiting')}</div>
           <div className="dash-sub">
             {count('waiting') === 0 ? (
               'Nothing to review right now.'
             ) : (
               <>
-                Across <strong>{brandsWaiting}</strong> {brandsWaiting === 1 ? 'brand' : 'brands'} — open a brand below
-                to review.
+                Across <strong>{brandsWaiting}</strong> {brandsWaiting === 1 ? 'brand' : 'brands'}.
               </>
             )}
           </div>
+          {review && (
+            <a className="dash-cta" href={review.href}>
+              Review <span className="dash-cta-name">{review.brandName}</span> <span className="dash-cta-count">{review.count}</span>
+              <Icon name="arrow" size={16} />
+            </a>
+          )}
         </div>
         <div className="dash-tile">
-          <div className="dash-label">Scheduled to post</div>
+          <div className="dash-label">
+            <span className="dash-badge is-scheduled">
+              <Icon name="clock" size={16} />
+            </span>
+            Scheduled to post
+          </div>
           <div className="dash-value">{upcoming.length}</div>
           <div className="dash-sub">{upcoming[0] ? <>Next: <strong>{formatWhen(upcoming[0])}</strong></> : 'Nothing lined up.'}</div>
         </div>
         <div className="dash-tile">
-          <div className="dash-label">Published</div>
+          <div className="dash-label">
+            <span className="dash-badge is-published">
+              <Icon name="send" size={16} />
+            </span>
+            Published
+          </div>
           <div className="dash-value">{count('published')}</div>
           <div className="dash-sub">
             <strong>{publishedThisWeek}</strong> in the last 7 days
           </div>
         </div>
         <div className="dash-tile">
-          <div className="dash-label">Failed to post</div>
+          <div className="dash-label">
+            <span className={`dash-badge ${count('failed') > 0 ? 'is-failed' : 'is-clear'}`}>
+              <Icon name={count('failed') > 0 ? 'alert' : 'check'} size={16} />
+            </span>
+            Failed to post
+          </div>
           <div className="dash-value">{count('failed')}</div>
-          <div className="dash-sub">{count('failed') > 0 ? '⚠️ Open the brand and try again.' : '✓ Nothing stuck.'}</div>
+          <div className="dash-sub">{count('failed') > 0 ? 'Open the brand and try again.' : 'Nothing stuck.'}</div>
         </div>
       </div>
 

@@ -1,0 +1,45 @@
+import type { ReactNode } from 'react';
+import { Icon } from './icons';
+
+/**
+ * The bar that stays at the top of the Brands page and every brand page:
+ * where you are, the sections of this page, and anything that needs you.
+ * One component for both so the two pages read as one product.
+ */
+export function SiteNav({
+  crumb,
+  links,
+  right,
+}: {
+  /** On a brand page: the brand's name, shown after "Brands". */
+  crumb?: string;
+  links: { label: string; href: string; count?: number }[];
+  right?: ReactNode;
+}) {
+  return (
+    <nav className="site-nav" aria-label="Main">
+      <a className="site-brand" href="/" aria-label="Baza Content Engine — all brands">
+        <span className="site-logo">
+          <Icon name="gem" size={18} />
+        </span>
+        <span className="site-wordmark">
+          Baza<span> Content Engine</span>
+        </span>
+      </a>
+      {crumb && (
+        <span className="site-crumb">
+          <span aria-hidden="true">/</span> {crumb}
+        </span>
+      )}
+      <div className="site-links">
+        {links.map((link) => (
+          <a key={link.href} href={link.href}>
+            {link.label}
+            {link.count != null && link.count > 0 && <span className="site-count">{link.count}</span>}
+          </a>
+        ))}
+      </div>
+      {right && <div className="site-right">{right}</div>}
+    </nav>
+  );
+}

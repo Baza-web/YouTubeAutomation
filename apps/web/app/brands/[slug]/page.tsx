@@ -1,6 +1,9 @@
 import { notFound } from 'next/navigation';
 import { prisma, socialConnectionService, moodboardService, listDriveFolders } from '@baza/api';
+import type { Platform } from '@baza/shared';
 import { BrandEngine } from '../../brand-engine';
+import { SiteNav } from '../../site-nav';
+import { BrandAvatar, Icon, PlatformMarks } from '../../icons';
 import { resolveRequestAccountId } from '../../../lib/account-context';
 
 export const dynamic = 'force-dynamic';
@@ -53,19 +56,46 @@ export default async function BrandEnginePage({
     ? await listDriveFolders(brand.slug, driveConnection.composioConnectedAccountId)
     : [];
 
+  const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
+  const waiting = brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').length;
+  const MODE: Record<string, { label: string; icon: 'film' | 'sparkles' | 'bolt' }> = {
+    DRIVE_LIBRARY: { label: 'Human Studio', icon: 'film' },
+    AUTOMATED: { label: 'Ai Studio', icon: 'sparkles' },
+    DRIVE_AUTO_POST: { label: 'Auto Post', icon: 'bolt' },
+  };
+  const mode = MODE[brand.contentMode] ?? MODE.AUTOMATED!;
+
   return (
     <div className="wrap">
-      <header>
-        <div className="eyebrow">
-          <a href="/">← All brands</a>
+      <SiteNav
+        crumb={brand.name}
+        links={[
+          { label: 'Review', href: '#review', count: waiting },
+          { label: 'Studio', href: '#studio' },
+          { label: 'Accounts', href: '#accounts' },
+          { label: 'History', href: '#history' },
+          { label: 'Settings', href: '#manage' },
+        ]}
+      />
+
+      <header className="hero brand-hero">
+        <BrandAvatar slug={brand.slug} name={brand.name} size={68} />
+        <div className="hero-copy">
+          <div className="eyebrow">
+            <a href="/">
+              <Icon name="arrow" size={13} className="flip" /> All brands
+            </a>
+          </div>
+          <h1>{brand.name}</h1>
+          <div className="hero-chips">
+            <span className="tag is-accent">
+              <Icon name={mode.icon} size={13} /> {mode.label}
+            </span>
+            <span className="tag">{brand.audience === 'MADE_FOR_KIDS' ? 'Made for kids' : 'General audience'}</span>
+            <span className="tag">{brand.niche}</span>
+            <PlatformMarks platforms={enabledPlatforms} />
+          </div>
         </div>
-        <h1>
-          {brand.name}
-          <span className="pill" style={{ color: 'var(--muted)', background: 'var(--surface-2)', marginLeft: '0.6rem' }}>
-            {brand.audience === 'MADE_FOR_KIDS' ? 'Made for kids' : 'General audience'}
-          </span>
-        </h1>
-        <p>This brand&apos;s own engine — its moodboard, connections, pending approvals, and schedule.</p>
       </header>
 
       {error && <div className="error-banner">{error}</div>}

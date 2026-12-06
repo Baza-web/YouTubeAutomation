@@ -37,5 +37,7 @@ export type { MoodboardContext, Idea } from './render/idea-generator.interface.j
 export { SKILL_PACKS } from './skills/skill-packs.js';
 export type { SkillPack } from './skills/skill-packs.js';
 export { synthesizeEdgeTtsWavs } from './render/edge-tts-speech.js';
-export { syncDriveQueue, listDriveFolders, listDriveFolderChildren } from './render/drive-source.js';
+export { syncDriveQueue, listDriveFolders, listDriveFolderChildren, DRIVE_PULL_LIMIT } from './render/drive-source.js';
+export { topUpDriveLibrary, removeRejectedClipFromDrive } from './pipeline/drive-top-up.js';
+export type { DriveTopUpResult } from './pipeline/drive-top-up.js';
 export { suggestPublishTime, toDatetimeLocalUtc } from './render/schedule-suggestion.js';

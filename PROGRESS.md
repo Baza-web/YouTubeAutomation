@@ -1027,3 +1027,53 @@ and feel like these, show a dashboard too, should look very expensive".
   good / warning / critical set, ordered so green and red never touch.
   A donut was deliberately not used — a segmented bar reads the same split
   more accurately.
+
+## Studio pass + 20-per-brand Drive limit + reject removes from Drive (2026-12-06)
+
+Owner's brief: "make it wow", limit each brand to 20 Drive clips, and a
+reject must reject the clip, delete it from the Drive folder and load
+another one in its place.
+
+**Drive limit and reject**
+
+- `DRIVE_PULL_LIMIT = 20` (`render/drive-source.ts`). A Human Studio brand
+  never has more than 20 clips waiting for approval, and the Drive queue
+  never holds more than 20 files. Existing clips above the limit are not
+  deleted — the page shows 20 and holds the rest back.
+- `pipeline/drive-top-up.ts` is the one place the review queue is filled
+  (`topUpDriveLibrary`): hourly check, "Pull from Drive" button, and the
+  refill after a reject all go through it. Each clip takes 30–60 s to
+  prepare, so a pull is time-budgeted and loads a few per call.
+- Folder listing now pages through the whole folder (it used to see only
+  the first 25 files) and skips files already pulled.
+- Claiming the next queued clip is atomic, so two pulls running together
+  cannot draft the same file twice.
+- Reject on a Human Studio clip (`decideApproval`): the decision is saved
+  first, then — after the response — the original file is moved to Google
+  Drive's trash (`GOOGLEDRIVE_TRASH_FILE`, restorable for 30 days), the
+  source row is marked `REJECTED`, and one replacement clip is loaded.
+  The outcome is written on the item's "Who did what" trail. It only ever
+  touches a file the same brand pulled, and it never blocks or undoes the
+  reject if Drive refuses.
+- Auto Post is unchanged apart from the 20-file queue limit.
+
+**Design**
+
+- New shared pieces: `icons.tsx` (one line-icon set, platform marks, a
+  per-brand avatar colour), `ui.tsx` (`SubmitButton` with a busy state,
+  `AutoRefresh`), `site-nav.tsx` (sticky glass top bar with section links).
+- Home page: headline with a one-sentence summary and a "Next up" card
+  that goes straight to the brand with the most waiting; dashboard tiles
+  with icon badges; redesigned brand cards (avatar, stats, stage bar,
+  platforms, "N/20 loaded").
+- Brand page: review queue moved to the top, then Studio, Accounts,
+  History, Settings. Each clip is a two-column card — the video on the
+  left, caption and the approve / reject panel on the right — with a
+  20-slot meter above the queue and a placeholder card while a
+  replacement clip loads. Emoji replaced with icons throughout.
+- Phone layout checked at 390px: no sideways scroll, cards stack.
+
+Not testable from the sandbox: the real Drive trash call (no Drive
+connection here). It was exercised on sample data up to the Drive call;
+the first real reject is the live proof, and its trail entry says
+"Removed from your Drive folder" or "Could not remove…".

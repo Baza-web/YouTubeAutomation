@@ -52,7 +52,7 @@ export function ClipEditor(props: ClipEditorProps) {
   return (
     <>
       <button type="button" className="ce-open" onClick={() => setOpen(true)}>
-        🎬 Edit video — music, text, trim
+        Edit video — music, text, trim
       </button>
       {open && createPortal(<EditorScreen {...props} onClose={() => setOpen(false)} />, document.body)}
     </>

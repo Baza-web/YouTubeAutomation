@@ -1,19 +1,22 @@
 import type { ConnectablePlatform, SocialConnectionView } from '@baza/api';
-import { SKILL_PACKS, suggestPublishTime, toDatetimeLocalUtc } from '@baza/api';
+import { SKILL_PACKS, suggestPublishTime, toDatetimeLocalUtc, DRIVE_PULL_LIMIT } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
 import type { ActivityLogEntry, Brand, ContentItem, Moodboard } from '@prisma/client';
 
 type ContentItemWithTrail = ContentItem & { activityLog: ActivityLogEntry[] };
 
-const ROLE_ICON: Record<string, string> = {
-  'Content Creator': '✍️',
-  Manager: '🔍',
-  'Video Editor': '🎬',
-  CFO: '💰',
-  CEO: '✅',
-  Publishing: '📤',
+const ROLE_ICON: Record<string, IconName> = {
+  'Content Creator': 'pencil',
+  Manager: 'eye',
+  'Video Editor': 'film',
+  CFO: 'chart',
+  CEO: 'check',
+  Publishing: 'send',
 };
+
+/** How long after a reject the page keeps showing "loading the next clip" and re-checking for it. */
+const REFILL_WINDOW_MS = 150_000;
 import {
   updateBrand,
   deleteBrand,
@@ -37,6 +40,8 @@ import { DriveFolderBrowser } from './drive-folder-browser';
 import { EditInStudio } from './edit-in-studio';
 import { ClipEditor } from './clip-editor';
 import { parseClipEdit } from './clip-edit-types';
+import { Icon, PlatformMarks, type IconName } from './icons';
+import { SubmitButton, AutoRefresh } from './ui';
 
 /**
  * One brand's whole "engine" — edit/delete, moodboard + brainstorm,
@@ -69,15 +74,196 @@ export function BrandEngine({
     (item) => item.status !== 'PENDING_APPROVAL' && item.status !== 'SCRIPT_READY' && item.status !== 'IDEA',
   );
 
+  const isHumanStudio = brand.contentMode === 'DRIVE_LIBRARY';
+  // The owner's cap: 20 on screen at a time. Anything already loaded beyond
+  // that is held back, not lost — it moves up as the ones above are cleared.
+  const visible = pending.slice(0, DRIVE_PULL_LIMIT);
+  const heldBack = pending.length - visible.length;
+  // A reject removes the clip from Drive and loads the next one in the
+  // background (actions.ts, decideApproval). For a short while afterwards
+  // the queue shows a placeholder and re-checks itself, so the new clip
+  // appears without a manual reload.
+  const lastReject = rest
+    .filter((item) => item.status === 'REJECTED')
+    .reduce((latest, item) => Math.max(latest, item.updatedAt.getTime()), 0);
+  const refilling =
+    isHumanStudio && !!brand.driveFolderId && pending.length < DRIVE_PULL_LIMIT && Date.now() - lastReject < REFILL_WINDOW_MS;
+
   return (
     <>
-      <div className="brand-meta">
-        {brand.niche} · {enabledPlatforms.join(', ')}
-        {brand.renderStyle ? ` · render style: ${brand.renderStyle}` : ''}
+      <section className="review" id="review">
+        <div className="review-head">
+          <div>
+            <h2>
+              <Icon name="eye" /> Review queue
+              <span className="review-count">{pending.length}</span>
+            </h2>
+            <p className="section-hint">
+              {isHumanStudio ? (
+                <>
+                  Up to {DRIVE_PULL_LIMIT} clips are loaded at a time. Approve one to schedule it. Reject one and it is
+                  taken out of your Drive folder (into Drive&apos;s trash) and the next clip loads in its place.
+                </>
+              ) : (
+                <>Nothing posts until you approve it here.</>
+              )}
+            </p>
+          </div>
+          {isHumanStudio && brand.driveFolderId && (
+            <form action={syncDriveNow}>
+              <input type="hidden" name="brandId" value={brand.id} />
+              <SubmitButton className="secondary" pendingLabel="Pulling from Drive… about a minute">
+                <Icon name="cloud-down" size={16} /> Pull from Drive
+              </SubmitButton>
+            </form>
+          )}
+        </div>
+
+        {isHumanStudio && (
+          <div className="slots" role="img" aria-label={`${visible.length} of ${DRIVE_PULL_LIMIT} review slots filled`}>
+            <div className="slots-pips">
+              {Array.from({ length: DRIVE_PULL_LIMIT }, (_, index) => (
+                <i key={index} className={index < visible.length ? 'is-filled' : undefined} />
+              ))}
+            </div>
+            <span className="slots-label">
+              <strong>{visible.length}</strong> of {DRIVE_PULL_LIMIT} loaded
+              {heldBack > 0 && <> · {heldBack} more held back</>}
+            </span>
+          </div>
+        )}
+
+        {pending.length === 0 && !refilling && (
+          <div className="empty-state">
+            <Icon name="check" size={22} />
+            <div>
+              <strong>You&apos;re all caught up.</strong>
+              <span>
+                {isHumanStudio
+                  ? 'New clips load from your Drive folder every hour, or pull now.'
+                  : 'New videos land here as soon as they are rendered.'}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {visible.map((item) => (
+          <ContentItemCard key={item.id} item={item} removesFromDrive={isHumanStudio} />
+        ))}
+
+        {refilling && (
+          <div className="item skeleton-card" aria-live="polite">
+            <div className="skeleton-media" />
+            <div className="skeleton-body">
+              <strong>Loading the next clip from your Drive folder…</strong>
+              <span>It is being downloaded and captioned. This usually takes about a minute and appears here by itself.</span>
+              <i />
+              <i />
+            </div>
+          </div>
+        )}
+        <AutoRefresh active={refilling} />
+
+        {heldBack > 0 && (
+          <div className="review-more">
+            <Icon name="grid" size={16} /> {heldBack} more already loaded — they move up as you clear the ones above.
+          </div>
+        )}
+      </section>
+
+      {awaitingRender.length > 0 && (
+        <section>
+          <h3 className="section-title">
+            <Icon name="film" /> Scripts ready to render ({awaitingRender.length})
+          </h3>
+          <p className="section-hint">
+            Idea and script are written — rendering (real voice, captions, music) is its own quick step so it
+            never blocks the next brainstorm.
+          </p>
+          {awaitingRender.map((item) => (
+            <ContentItemCard key={item.id} item={item} />
+          ))}
+        </section>
+      )}
+
+      <div id="studio" className="anchor-section">
+        {brand.contentMode === 'DRIVE_LIBRARY' ? (
+          <DriveLibrarySection
+            brand={brand}
+            pending={pending.length}
+            driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
+          />
+        ) : brand.contentMode === 'DRIVE_AUTO_POST' ? (
+          <AutoPostSection
+            brand={brand}
+            driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
+          />
+        ) : (
+          <StudioSection brand={brand} moodboard={moodboard} pillars={pillars} competitors={competitors} images={images} pending={pending.length} />
+        )}
       </div>
 
-      <details className="brand-manage" id="manage" open={manageOpen}>
-        <summary>⚙️ Rename / edit / delete this brand</summary>
+      <section className="card" id="accounts">
+        <h2>
+          <Icon name="link" /> Connected accounts
+        </h2>
+        <div className="connections">
+        {connections.map((conn) => (
+          <div className="connection" key={conn.platform}>
+            <span className={`pill conn-${conn.status}`}>
+              {CONNECTION_LABEL[conn.platform as ConnectablePlatform]}
+              {conn.status === 'CONNECTED' && ` · ${conn.externalLabel ?? 'connected'}`}
+              {conn.status === 'PENDING' && ' · connecting…'}
+              {conn.status === 'FAILED' && ' · failed'}
+              {conn.status === 'NOT_CONNECTED' && ' · not connected'}
+            </span>
+            {conn.status === 'CONNECTED' ? (
+              <form action={disconnectSocialConnection}>
+                <input type="hidden" name="brandId" value={brand.id} />
+                <input type="hidden" name="platform" value={conn.platform} />
+                <SubmitButton className="secondary" pendingLabel="Disconnecting…">
+                  Disconnect
+                </SubmitButton>
+              </form>
+            ) : (
+              <form action="/api/connections/start" method="GET">
+                <input type="hidden" name="brandSlug" value={brand.slug} />
+                <input type="hidden" name="platform" value={conn.platform} />
+                <button type="submit" className="secondary">
+                  {conn.status === 'FAILED' ? 'Retry' : conn.status === 'PENDING' ? 'Reconnect' : 'Connect'}
+                </button>
+              </form>
+            )}
+          </div>
+        ))}
+        </div>
+
+        {brand.contentMode !== 'DRIVE_LIBRARY' && (
+          <form action={createContent} className="form-row" style={{ marginTop: '1rem' }}>
+            <input type="hidden" name="brandSlug" value={brand.slug} />
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <label htmlFor="topic">Or add one topic manually</label>
+              <input type="text" name="topic" id="topic" placeholder="e.g. Five Little Ducks — counting song" required />
+            </div>
+            <SubmitButton pendingLabel="Creating…">Create</SubmitButton>
+          </form>
+        )}
+      </section>
+
+      <section id="history" className="anchor-section">
+        <h3 className="section-title">
+          <Icon name="clock" /> Schedule &amp; history
+        </h3>
+        {rest.length === 0 && <div className="item-detail">No other content yet for this brand.</div>}
+        {rest.map((item) => (
+          <ContentItemCard key={item.id} item={item} />
+        ))}
+      </section>
+
+      <details className="card brand-manage" id="manage" open={manageOpen}>
+        <summary>
+          <Icon name="sliders" /> Brand settings — rename, edit or delete
+        </summary>
 
         <form action={updateBrand} className="form-row" style={{ marginTop: '0.8rem' }}>
           <input type="hidden" name="brandId" value={brand.id} />
@@ -144,9 +330,9 @@ export function BrandEngine({
           {brand.driveFolderId && (
             <div>
               <label>&nbsp;</label>
-              <button type="submit" formAction={syncDriveNow} className="secondary">
-                📥 Sync Drive now
-              </button>
+              <SubmitButton formAction={syncDriveNow} className="secondary" pendingLabel="Pulling from Drive…">
+                <Icon name="cloud-down" size={16} /> Pull from Drive now
+              </SubmitButton>
               <div className="section-hint" style={{ marginTop: '0.2rem' }}>
                 Pulls new videos from that folder right away, instead of waiting for the hourly auto-sync. Save the
                 folder above first if you just changed it.
@@ -164,7 +350,7 @@ export function BrandEngine({
               ))}
             </div>
           </div>
-          <button type="submit">Save changes</button>
+          <SubmitButton pendingLabel="Saving…">Save changes</SubmitButton>
         </form>
 
         <form action={deleteBrand} className="form-row" style={{ marginTop: '0.6rem' }}>
@@ -173,116 +359,31 @@ export function BrandEngine({
             <label htmlFor="delete-confirm">Type &quot;{brand.slug}&quot; to permanently delete this brand and all its content</label>
             <input type="text" name="confirmSlug" id="delete-confirm" placeholder={brand.slug} />
           </div>
-          <button type="submit" className="danger">
-            Delete brand
-          </button>
+          <SubmitButton className="danger" pendingLabel="Deleting…">
+            <Icon name="trash" size={16} /> Delete brand
+          </SubmitButton>
         </form>
       </details>
-
-      {brand.contentMode === 'DRIVE_LIBRARY' ? (
-        <DriveLibrarySection
-          brand={brand}
-          pending={pending.length}
-          driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
-        />
-      ) : brand.contentMode === 'DRIVE_AUTO_POST' ? (
-        <AutoPostSection
-          brand={brand}
-          driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
-        />
-      ) : (
-        <StudioSection brand={brand} moodboard={moodboard} pillars={pillars} competitors={competitors} images={images} pending={pending.length} />
-      )}
-
-      <section className="card">
-        <h2>Connected accounts</h2>
-        <div className="connections">
-        {connections.map((conn) => (
-          <div className="connection" key={conn.platform}>
-            <span className={`pill conn-${conn.status}`}>
-              {CONNECTION_LABEL[conn.platform as ConnectablePlatform]}
-              {conn.status === 'CONNECTED' && ` · ${conn.externalLabel ?? 'connected'}`}
-              {conn.status === 'PENDING' && ' · connecting…'}
-              {conn.status === 'FAILED' && ' · failed'}
-              {conn.status === 'NOT_CONNECTED' && ' · not connected'}
-            </span>
-            {conn.status === 'CONNECTED' ? (
-              <form action={disconnectSocialConnection}>
-                <input type="hidden" name="brandId" value={brand.id} />
-                <input type="hidden" name="platform" value={conn.platform} />
-                <button type="submit" className="secondary">
-                  Disconnect
-                </button>
-              </form>
-            ) : (
-              <form action="/api/connections/start" method="GET">
-                <input type="hidden" name="brandSlug" value={brand.slug} />
-                <input type="hidden" name="platform" value={conn.platform} />
-                <button type="submit" className="secondary">
-                  {conn.status === 'FAILED' ? 'Retry' : conn.status === 'PENDING' ? 'Reconnect' : 'Connect'}
-                </button>
-              </form>
-            )}
-          </div>
-        ))}
-        </div>
-
-        {brand.contentMode !== 'DRIVE_LIBRARY' && (
-          <form action={createContent} className="form-row" style={{ marginTop: '1rem' }}>
-            <input type="hidden" name="brandSlug" value={brand.slug} />
-            <div style={{ flex: 1, minWidth: 220 }}>
-              <label htmlFor="topic">Or add one topic manually</label>
-              <input type="text" name="topic" id="topic" placeholder="e.g. Five Little Ducks — counting song" required />
-            </div>
-            <button type="submit">Create</button>
-          </form>
-        )}
-      </section>
-
-      {awaitingRender.length > 0 && (
-        <>
-          <h3 className="section-title">Scripts ready to render ({awaitingRender.length})</h3>
-          <p className="section-hint">
-            Idea and script are written — rendering (real voice, captions, music) is its own quick step so it
-            never blocks the next brainstorm.
-          </p>
-          {awaitingRender.map((item) => (
-            <ContentItemCard key={item.id} item={item} />
-          ))}
-        </>
-      )}
-
-      <h3 className="section-title">Pending your approval ({pending.length})</h3>
-      {pending.length === 0 && <div className="item-detail">Nothing waiting on you right now.</div>}
-      {pending.map((item) => (
-        <ContentItemCard key={item.id} item={item} />
-      ))}
-
-      <h3 className="section-title">Schedule &amp; history</h3>
-      {rest.length === 0 && <div className="item-detail">No other content yet for this brand.</div>}
-      {rest.map((item) => (
-        <ContentItemCard key={item.id} item={item} />
-      ))}
     </>
   );
 }
 
-const PIPELINE_STAGES: { icon: string; label: string }[] = [
-  { icon: '🧠', label: 'Skill pack' },
-  { icon: '💡', label: 'Idea' },
-  { icon: '✍️', label: 'Script' },
-  { icon: '🔍', label: 'Manager review' },
-  { icon: '🎬', label: 'Render' },
-  { icon: '✅', label: 'Your approval' },
+const PIPELINE_STAGES: { icon: IconName; label: string }[] = [
+  { icon: 'grid', label: 'Skill pack' },
+  { icon: 'sparkles', label: 'Idea' },
+  { icon: 'pencil', label: 'Script' },
+  { icon: 'eye', label: 'Manager review' },
+  { icon: 'film', label: 'Render' },
+  { icon: 'check', label: 'Your approval' },
 ];
 
-const DRIVE_LIBRARY_STAGES: { icon: string; label: string }[] = [
-  { icon: '📁', label: 'Your Drive clip' },
-  { icon: '✍️', label: 'AI caption' },
-  { icon: '🔍', label: 'Manager review' },
-  { icon: '🎵', label: 'Music + POV text' },
-  { icon: '✅', label: 'Your approval' },
-  { icon: '⏱', label: 'Scheduled' },
+const DRIVE_LIBRARY_STAGES: { icon: IconName; label: string }[] = [
+  { icon: 'folder', label: 'Your Drive clip' },
+  { icon: 'pencil', label: 'AI caption' },
+  { icon: 'eye', label: 'Manager review' },
+  { icon: 'text', label: 'On-screen text' },
+  { icon: 'check', label: 'Your approval' },
+  { icon: 'clock', label: 'Scheduled' },
 ];
 
 /**
@@ -306,25 +407,25 @@ function DriveLibrarySection({
 
   return (
     <section className="card studio-card">
-      <h2>🎬 Human Studio</h2>
+      <h2>
+        <Icon name="film" /> Human Studio
+      </h2>
       <p className="section-hint">
-        This brand posts your own real footage, not AI-generated video. New clips from the Drive folder you pick
-        below get a title and caption written automatically, checked by an AI Manager before anything&apos;s
-        burned in (it sends obviously broken or off-brief drafts back for one redo, automatically), then a
-        royalty-free music bed mixed under the clip&apos;s own audio and a short &quot;POV: …&quot; hook burned
-        onto the video — then they wait right here for your approval. Pick a schedule time and approve, and it
-        goes out on its own. Open &quot;Who did what&quot; on any item below to see every step.
+        This brand posts your own real footage. Clips from the Drive folder you pick below get a title, a caption
+        and a short on-screen line written for them, are checked by an AI Manager, and then wait in the review
+        queue above — never more than {DRIVE_PULL_LIMIT} at a time. Your clip keeps its own sound; add music in the
+        editor if you want it. Open &quot;Who did what&quot; on any clip to see every step.
       </p>
 
       <div className="studio-pipeline" aria-label="Drive library pipeline">
         {DRIVE_LIBRARY_STAGES.map((stage, i) => (
           <span key={stage.label} className="studio-stage-wrap">
             <span className="studio-stage">
-              <span aria-hidden="true">{stage.icon}</span> {stage.label}
+              <Icon name={stage.icon} size={14} /> {stage.label}
             </span>
             {i < DRIVE_LIBRARY_STAGES.length - 1 && (
               <span className="studio-stage-arrow" aria-hidden="true">
-                →
+                <Icon name="arrow" size={13} />
               </span>
             )}
           </span>
@@ -360,11 +461,12 @@ function DriveLibrarySection({
       {brand.driveFolderId && (
         <form action={syncDriveNow} className="brainstorm-bar" style={{ marginTop: '0.8rem' }}>
           <input type="hidden" name="brandId" value={brand.id} />
-          <button type="submit" className="brainstorm-cta">
-            📥 Check Drive for new videos now
-          </button>
+          <SubmitButton className="brainstorm-cta" pendingLabel="Pulling from Drive… about a minute">
+            <Icon name="cloud-down" size={18} /> Pull from Drive now
+          </SubmitButton>
           <span className="section-hint" style={{ margin: 0 }}>
-            Also checked automatically every hour — this just does it right now instead of waiting.
+            Loads new clips until {DRIVE_PULL_LIMIT} are waiting for you, a few per pull. Also runs by itself every
+            hour.
           </span>
         </form>
       )}
@@ -372,11 +474,11 @@ function DriveLibrarySection({
   );
 }
 
-const AUTO_POST_STAGES: { icon: string; label: string }[] = [
-  { icon: '📁', label: 'Your ready-made clip' },
-  { icon: '✍️', label: 'AI caption' },
-  { icon: '🔍', label: 'Manager review' },
-  { icon: '⚡', label: 'Posted — no approval step' },
+const AUTO_POST_STAGES: { icon: IconName; label: string }[] = [
+  { icon: 'folder', label: 'Your ready-made clip' },
+  { icon: 'pencil', label: 'AI caption' },
+  { icon: 'eye', label: 'Manager review' },
+  { icon: 'bolt', label: 'Posted — no approval step' },
 ];
 
 /**
@@ -398,7 +500,9 @@ function AutoPostSection({
 
   return (
     <section className="card studio-card">
-      <h2>⚡ Auto Post</h2>
+      <h2>
+        <Icon name="bolt" /> Auto Post
+      </h2>
       <p className="section-hint">
         This brand posts your own already-edited footage exactly as uploaded — no hook text burned in, no music
         mixed in, nothing cropped or trimmed. New clips from the Drive folder you pick below get a title and caption
@@ -411,11 +515,11 @@ function AutoPostSection({
         {AUTO_POST_STAGES.map((stage, i) => (
           <span key={stage.label} className="studio-stage-wrap">
             <span className="studio-stage">
-              <span aria-hidden="true">{stage.icon}</span> {stage.label}
+              <Icon name={stage.icon} size={14} /> {stage.label}
             </span>
             {i < AUTO_POST_STAGES.length - 1 && (
               <span className="studio-stage-arrow" aria-hidden="true">
-                →
+                <Icon name="arrow" size={13} />
               </span>
             )}
           </span>
@@ -424,18 +528,19 @@ function AutoPostSection({
 
       <div className={brand.autoPostPaused ? 'notice-banner' : 'info-banner'} style={{ marginTop: '0.8rem' }}>
         {brand.autoPostPaused ? (
-          <>⏸ Auto Post is <strong>paused</strong> for this brand — new clips won&apos;t post until you resume it.</>
+          <>Auto Post is <strong>paused</strong> for this brand — new clips won&apos;t post until you resume it.</>
         ) : (
           <>
-            ⚡ Auto Post is <strong>live</strong> for this brand — new clips post immediately with no review. Pause it
+            Auto Post is <strong>live</strong> for this brand — new clips post immediately with no review. Pause it
             anytime below.
           </>
         )}
         <form action={toggleAutoPostPaused} style={{ marginTop: '0.5rem' }}>
           <input type="hidden" name="brandId" value={brand.id} />
-          <button type="submit" className={brand.autoPostPaused ? undefined : 'danger'}>
-            {brand.autoPostPaused ? '▶️ Resume Auto Post' : '⏸ Pause Auto Post'}
-          </button>
+          <SubmitButton className={brand.autoPostPaused ? undefined : 'danger'} pendingLabel="Saving…">
+            <Icon name={brand.autoPostPaused ? 'play' : 'pause'} size={16} />{' '}
+            {brand.autoPostPaused ? 'Resume Auto Post' : 'Pause Auto Post'}
+          </SubmitButton>
         </form>
       </div>
 
@@ -464,9 +569,9 @@ function AutoPostSection({
       {brand.driveFolderId && (
         <form action={syncDriveNow} className="brainstorm-bar" style={{ marginTop: '0.8rem' }}>
           <input type="hidden" name="brandId" value={brand.id} />
-          <button type="submit" className="brainstorm-cta" disabled={brand.autoPostPaused}>
-            📥 Check Drive for new videos now
-          </button>
+          <SubmitButton className="brainstorm-cta" disabled={brand.autoPostPaused} pendingLabel="Checking Drive…">
+            <Icon name="cloud-down" size={18} /> Check Drive for new videos now
+          </SubmitButton>
           <span className="section-hint" style={{ margin: 0 }}>
             Also checked automatically every hour — this just does it right now instead of waiting.
           </span>
@@ -504,7 +609,9 @@ function StudioSection({
 
   return (
     <section className="card studio-card">
-      <h2>🤖 Ai Studio</h2>
+      <h2>
+        <Icon name="sparkles" /> Ai Studio
+      </h2>
       <p className="section-hint">
         Fully automated: pick a skill pack below, hit brainstorm, and the AI writes the idea and the script, an AI
         Manager reviews the script before anything gets rendered (sending it back for one automatic redo if it&apos;s
@@ -516,11 +623,11 @@ function StudioSection({
         {PIPELINE_STAGES.map((stage, i) => (
           <span key={stage.label} className="studio-stage-wrap">
             <span className="studio-stage">
-              <span aria-hidden="true">{stage.icon}</span> {stage.label}
+              <Icon name={stage.icon} size={14} /> {stage.label}
             </span>
             {i < PIPELINE_STAGES.length - 1 && (
               <span className="studio-stage-arrow" aria-hidden="true">
-                →
+                <Icon name="arrow" size={13} />
               </span>
             )}
           </span>
@@ -565,9 +672,9 @@ function StudioSection({
           <label htmlFor="mb-count">Ideas to generate</label>
           <input type="number" name="count" id="mb-count" defaultValue={2} min={1} max={10} style={{ width: 70 }} />
         </div>
-        <button type="submit" className="brainstorm-cta">
-          ✨ Brainstorm ideas now
-        </button>
+        <SubmitButton className="brainstorm-cta" pendingLabel="Brainstorming… this takes a minute">
+          <Icon name="sparkles" size={18} /> Brainstorm ideas now
+        </SubmitButton>
         <span className="section-hint" style={{ margin: 0 }}>
           Each idea runs all the way to a rendered reel, waiting in &quot;Pending your approval&quot; below.
         </span>
@@ -610,18 +717,26 @@ function StudioSection({
             <label htmlFor="mb-images">Reference image URLs (one per line)</label>
             <textarea name="referenceImageUrls" id="mb-images" rows={3} defaultValue={images.join('\n')} />
           </div>
-          <button type="submit" style={{ justifySelf: 'start' }}>
+          <SubmitButton style={{ justifySelf: 'start' }} pendingLabel="Saving…">
             Save moodboard
-          </button>
+          </SubmitButton>
         </form>
       </details>
     </section>
   );
 }
 
-function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
+function ContentItemCard({
+  item,
+  removesFromDrive = false,
+}: {
+  item: ContentItemWithTrail;
+  /** Human Studio brands: rejecting this also takes the original clip out of the Drive folder. */
+  removesFromDrive?: boolean;
+}) {
   const isPlayableVideo = !!item.assetPath && /^https?:\/\//.test(item.assetPath);
   const isLocalOnlyAsset = !!item.assetPath && !isPlayableVideo;
+  const isPending = item.status === 'PENDING_APPROVAL';
   // Set once the clip has been saved from the in-page editor — lets the
   // badge below name the actual song instead of a generic "music added".
   const editedTrackName = item.editorState ? parseClipEdit(item.editorState, '').musicTrackName : null;
@@ -636,71 +751,16 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
       ? "the video file never reached YouTube — a fault on our side, since fixed. It's safe to try again."
       : lastFailure.detail.slice(0, 220)
     : null;
-  const canEditInPage =
-    item.status === 'PENDING_APPROVAL' && !!item.rawAssetPath && /^https?:\/\//.test(item.rawAssetPath);
+  const canEditInPage = isPending && !!item.rawAssetPath && /^https?:\/\//.test(item.rawAssetPath);
+  const rejectRemovesFile = removesFromDrive && !!item.rawAssetPath;
 
   return (
-    <article className="item">
-      <div className="item-top">
-        <h3>{item.topic}</h3>
-        <div style={{ display: 'flex', gap: '0.4rem' }}>
-          {item.madeForKids && <span className="pill kids">Kids</span>}
-          <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status] ?? item.status}</span>
-        </div>
-      </div>
-      <div className="item-detail">
-        {item.platform} · created {item.createdAt.toLocaleString()}
-        {isLocalOnlyAsset && <> · local asset: {item.assetPath}</>}
-        {item.publishedUrl && (
-          <>
-            {' '}
-            ·{' '}
-            <a href={item.publishedUrl} target="_blank" rel="noreferrer">
-              view published
-            </a>
-          </>
-        )}
-      </div>
-
-      {item.caption && <div className="item-detail">Caption: {item.caption}</div>}
-      {item.rawAssetPath && (
-        <div className="item-detail">
-          {item.musicAdded
-            ? editedTrackName
-              ? `🎵 Music: ${editedTrackName}`
-              : '🎵 Music added'
-            : '🔈 Original sound only — no music added'}
-          {item.hookOverlay ? <> · on-screen text: &quot;{item.hookOverlay}&quot;</> : <> · no on-screen text</>}
-        </div>
-      )}
-
-      {item.activityLog.length > 0 && (
-        <details style={{ marginTop: '0.3rem' }}>
-          <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: 'var(--muted)' }}>
-            Who did what ({item.activityLog.length})
-          </summary>
-          <ul className="activity-trail">
-            {item.activityLog.map((entry) => (
-              <li key={entry.id}>
-                <span aria-hidden="true">{ROLE_ICON[entry.role] ?? '•'}</span> <strong>{entry.role}</strong> —{' '}
-                {entry.action}
-                {entry.detail && <span className="section-hint"> ({entry.detail})</span>}
-                <span className="section-hint"> · {entry.createdAt.toLocaleString()}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
+    <article className={`item${isPlayableVideo ? ' has-media' : ''}${isPending ? ' is-review' : ''}`}>
       {isPlayableVideo && (
-        <div>
-          {item.status === 'PENDING_APPROVAL' && (
-            <div className="section-hint" style={{ marginBottom: '0.3rem' }}>
-              ▶️ Preview — this is the exact file that gets posted if you approve
-            </div>
-          )}
+        <div className="item-media">
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-          <video className="reel-preview" src={item.assetPath!} controls preload="metadata" />
+          <video className="reel-preview" src={item.assetPath!} controls preload="metadata" playsInline />
+          {isPending && <div className="item-media-note">The exact file that gets posted</div>}
           {canEditInPage && (
             <ClipEditor
               contentItemId={item.id}
@@ -713,202 +773,275 @@ function ContentItemCard({ item }: { item: ContentItemWithTrail }) {
         </div>
       )}
 
-      {item.scriptText && (
-        <details>
-          <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: 'var(--muted)' }}>Script</summary>
-          <div className="script-preview">{item.scriptText}</div>
-        </details>
-      )}
-
-      {item.status === 'SCRIPT_READY' && (
-        <div className="actions">
-          <form action={renderContent}>
-            <input type="hidden" name="id" value={item.id} />
-            <button type="submit">🎬 Render video</button>
-          </form>
-        </div>
-      )}
-
-      {item.status === 'IDEA' && (
-        <div className="item-detail">Script generation didn&apos;t finish — try brainstorming again.</div>
-      )}
-
-      {item.status === 'PENDING_APPROVAL' && (
-        <details style={{ marginTop: '0.5rem' }}>
-          <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: 'var(--muted)' }}>
-            Make changes before you decide
-          </summary>
-          <form action={editContent} className="form-grid" style={{ marginTop: '0.6rem' }}>
-            <input type="hidden" name="id" value={item.id} />
-            <div>
-              <label htmlFor={`edit-topic-${item.id}`}>Topic</label>
-              <input type="text" id={`edit-topic-${item.id}`} name="topic" defaultValue={item.topic} required />
-            </div>
-            <div>
-              <label htmlFor={`edit-caption-${item.id}`}>Caption (AI-generated — edit freely)</label>
-              <textarea id={`edit-caption-${item.id}`} name="caption" rows={2} defaultValue={item.caption ?? ''} />
-            </div>
-            <div>
-              <label htmlFor={`edit-script-${item.id}`}>
-                Script {item.scriptText ? '(changing this re-renders the video)' : ''}
-              </label>
-              <textarea id={`edit-script-${item.id}`} name="scriptText" rows={5} defaultValue={item.scriptText ?? ''} />
-            </div>
-            <button type="submit" style={{ justifySelf: 'start' }}>
-              Save changes
-            </button>
-          </form>
-
-          {item.rawAssetPath && (
-            <form action={regenerateDriveClip} className="form-grid" style={{ marginTop: '0.8rem' }}>
-              <input type="hidden" name="id" value={item.id} />
-              <div>
-                <label htmlFor={`edit-hook-${item.id}`}>On-screen text (burned onto the video)</label>
-                <input
-                  type="text"
-                  id={`edit-hook-${item.id}`}
-                  name="hookOverlay"
-                  defaultValue={item.hookOverlay ?? ''}
-                  placeholder="POV: ..."
-                  maxLength={80}
-                  required
-                />
-              </div>
-              <div>
-                <label htmlFor={`edit-music-${item.id}`}>Music mood</label>
-                <select
-                  id={`edit-music-${item.id}`}
-                  name="musicStyle"
-                  defaultValue={item.musicAdded === false ? '' : '__default__'}
-                >
-                  <option value="">🔇 No music (clip already has its own sound)</option>
-                  <option value="__default__">🎵 Default for this brand</option>
-                  {SKILL_PACKS.map((pack) => (
-                    <option key={pack.id} value={pack.renderStyle}>
-                      {pack.icon} {pack.name}
-                    </option>
-                  ))}
-                </select>
-                <div className="section-hint" style={{ marginTop: '0.2rem' }}>
-                  Picks a royalty-free chord bed mixed under the clip&apos;s own audio — not tied to this brand&apos;s
-                  own look, so you can try any mood on any clip.
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: '0.6rem' }}>
-                <div>
-                  <label htmlFor={`edit-trim-start-${item.id}`}>Trim start (seconds)</label>
-                  <input type="number" id={`edit-trim-start-${item.id}`} name="trimStart" min={0} step={0.5} placeholder="0" />
-                </div>
-                <div>
-                  <label htmlFor={`edit-trim-end-${item.id}`}>Trim end (seconds)</label>
-                  <input type="number" id={`edit-trim-end-${item.id}`} name="trimEnd" min={0} step={0.5} placeholder="whole clip" />
-                </div>
-              </div>
-              <div className="section-hint" style={{ marginTop: '-0.3rem' }}>
-                Leave both blank to use the whole clip (up to 48s). Trim is always cut from your original footage, so
-                you can re-trim differently any time — it never stacks on a previous trim.
-              </div>
-              <button type="submit" style={{ justifySelf: 'start' }}>
-                🎬 Regenerate from original
-              </button>
-            </form>
-          )}
-
-          {item.rawAssetPath && <EditInStudio contentItemId={item.id} assetPath={item.assetPath ?? ''} />}
-        </details>
-      )}
-
-      {item.status === 'PENDING_APPROVAL' && (
-        <div className="actions">
-          <form action={decideApproval}>
-            <input type="hidden" name="id" value={item.id} />
-            <div>
-              <label htmlFor={`by-${item.id}`}>Decided by</label>
-              <input type="text" id={`by-${item.id}`} name="decidedBy" placeholder="your name" required />
-            </div>
-            <div style={{ flex: 1, minWidth: 220 }}>
-              <label htmlFor={`note-${item.id}`}>Compliance note{item.madeForKids ? ' (required — made for kids)' : ' (optional)'}</label>
-              <input
-                type="text"
-                id={`note-${item.id}`}
-                name="note"
-                placeholder="Reviewed kids checklist, no ads/comments/cards."
-                required={item.madeForKids}
-              />
-            </div>
-            <div>
-              <label htmlFor={`schedule-${item.id}`}>Schedule publish for (UTC)</label>
-              <input
-                type="datetime-local"
-                id={`schedule-${item.id}`}
-                name="scheduledFor"
-                defaultValue={toDatetimeLocalUtc(suggestPublishTime(item.platform as Platform))}
-              />
-              <div className="section-hint" style={{ marginTop: '0.2rem' }}>
-                Prefilled with a general best-time-to-post default for {item.platform} — not your channel&apos;s own
-                analytics. Edit freely (e.g. next Monday 10:00), or clear it to publish manually instead.
-              </div>
-            </div>
-            <button type="submit">Approve</button>
-          </form>
-          <form action={decideApproval}>
-            <input type="hidden" name="id" value={item.id} />
-            <input type="hidden" name="reject" value="true" />
-            <input type="hidden" name="decidedBy" value="operator" />
-            <button type="submit" className="danger">
-              Reject
-            </button>
-          </form>
-        </div>
-      )}
-
-      {item.status === 'APPROVED' && (
-        <div className="actions" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '0.4rem' }}>
-          {item.scheduledFor && (
-            <div className="item-detail">
-              ⏱ Scheduled to auto-publish at {item.scheduledFor.toISOString().replace('T', ' ').slice(0, 16)} UTC
-            </div>
-          )}
-          {item.platform === 'YOUTUBE' && (
-            <div className="section-hint">
-              Publish uploads as Public — visible on the channel straight away. (A schedule set before 6 Dec 2026
-              03:30 UTC still uploads as Private.)
-            </div>
-          )}
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <form action={publishContent}>
-              <input type="hidden" name="id" value={item.id} />
-              <button type="submit">{item.scheduledFor ? 'Publish now instead' : 'Publish'}</button>
-            </form>
-            <form action={withdrawApproval}>
-              <input type="hidden" name="id" value={item.id} />
-              <button type="submit" className="danger">
-                {item.scheduledFor ? 'Cancel schedule — back to review' : 'Cancel — back to review'}
-              </button>
-            </form>
+      <div className="item-body">
+        <div className="item-top">
+          <h3>{item.topic}</h3>
+          <div className="item-pills">
+            {item.madeForKids && <span className="pill kids">Kids</span>}
+            <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status] ?? item.status}</span>
           </div>
         </div>
-      )}
-      {item.status === 'FAILED' && (
-        <div className="actions" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '0.4rem' }}>
-          {lastPublishError && <div className="item-detail">⚠️ Last attempt: {lastPublishError}</div>}
-          {item.publishedUrl ? (
-            // The video did upload — sending it again would only duplicate it.
-            <div className="item-detail">
-              The video is on the platform:{' '}
-              <a href={item.publishedUrl} target="_blank" rel="noreferrer">
-                open it
-              </a>{' '}
-              and finish the step above there.
-            </div>
-          ) : (
-            <form action={retryPublishContent}>
-              <input type="hidden" name="id" value={item.id} />
-              <button type="submit">Try publishing again</button>
-            </form>
+        <div className="item-meta">
+          <PlatformMarks platforms={[item.platform]} size={14} />
+          <span>created {item.createdAt.toLocaleString()}</span>
+          {isLocalOnlyAsset && <span>local asset: {item.assetPath}</span>}
+          {item.publishedUrl && (
+            <a href={item.publishedUrl} target="_blank" rel="noreferrer">
+              View published <Icon name="arrow" size={12} />
+            </a>
           )}
         </div>
-      )}
+
+        {item.caption && <p className="item-caption">{item.caption}</p>}
+        {item.rawAssetPath && (
+          <div className="item-tags">
+            <span className="tag">
+              <Icon name="music" size={13} />
+              {item.musicAdded ? (editedTrackName ? `Music: ${editedTrackName}` : 'Music added') : 'Original sound only'}
+            </span>
+            <span className="tag">
+              <Icon name="text" size={13} />
+              {item.hookOverlay ? <>&quot;{item.hookOverlay}&quot;</> : 'No on-screen text'}
+            </span>
+          </div>
+        )}
+
+        {item.activityLog.length > 0 && (
+          <details className="item-fold">
+            <summary>
+              <Icon name="users" size={14} /> Who did what ({item.activityLog.length})
+            </summary>
+            <ul className="activity-trail">
+              {item.activityLog.map((entry) => (
+                <li key={entry.id}>
+                  <Icon name={ROLE_ICON[entry.role] ?? 'check'} size={13} /> <strong>{entry.role}</strong> — {entry.action}
+                  {entry.detail && <span className="section-hint"> ({entry.detail})</span>}
+                  <span className="section-hint"> · {entry.createdAt.toLocaleString()}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
+        {item.scriptText && (
+          <details className="item-fold">
+            <summary>
+              <Icon name="pencil" size={14} /> Script
+            </summary>
+            <div className="script-preview">{item.scriptText}</div>
+          </details>
+        )}
+
+        {item.status === 'SCRIPT_READY' && (
+          <div className="actions">
+            <form action={renderContent}>
+              <input type="hidden" name="id" value={item.id} />
+              <SubmitButton pendingLabel="Rendering… about a minute">
+                <Icon name="film" size={16} /> Render video
+              </SubmitButton>
+            </form>
+          </div>
+        )}
+
+        {item.status === 'IDEA' && (
+          <div className="item-detail">Script generation didn&apos;t finish — try brainstorming again.</div>
+        )}
+
+        {isPending && (
+          <details className="item-fold">
+            <summary>
+              <Icon name="sliders" size={14} /> Make changes before you decide
+            </summary>
+            <form action={editContent} className="form-grid" style={{ marginTop: '0.6rem' }}>
+              <input type="hidden" name="id" value={item.id} />
+              <div>
+                <label htmlFor={`edit-topic-${item.id}`}>Topic</label>
+                <input type="text" id={`edit-topic-${item.id}`} name="topic" defaultValue={item.topic} required />
+              </div>
+              <div>
+                <label htmlFor={`edit-caption-${item.id}`}>Caption (AI-generated — edit freely)</label>
+                <textarea id={`edit-caption-${item.id}`} name="caption" rows={2} defaultValue={item.caption ?? ''} />
+              </div>
+              <div>
+                <label htmlFor={`edit-script-${item.id}`}>
+                  Script {item.scriptText ? '(changing this re-renders the video)' : ''}
+                </label>
+                <textarea id={`edit-script-${item.id}`} name="scriptText" rows={5} defaultValue={item.scriptText ?? ''} />
+              </div>
+              <SubmitButton style={{ justifySelf: 'start' }} pendingLabel="Saving…">
+                Save changes
+              </SubmitButton>
+            </form>
+
+            {item.rawAssetPath && (
+              <form action={regenerateDriveClip} className="form-grid" style={{ marginTop: '0.8rem' }}>
+                <input type="hidden" name="id" value={item.id} />
+                <div>
+                  <label htmlFor={`edit-hook-${item.id}`}>On-screen text (burned onto the video)</label>
+                  <input
+                    type="text"
+                    id={`edit-hook-${item.id}`}
+                    name="hookOverlay"
+                    defaultValue={item.hookOverlay ?? ''}
+                    placeholder="POV: ..."
+                    maxLength={80}
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`edit-music-${item.id}`}>Music mood</label>
+                  <select
+                    id={`edit-music-${item.id}`}
+                    name="musicStyle"
+                    defaultValue={item.musicAdded === false ? '' : '__default__'}
+                  >
+                    <option value="">🔇 No music (clip already has its own sound)</option>
+                    <option value="__default__">🎵 Default for this brand</option>
+                    {SKILL_PACKS.map((pack) => (
+                      <option key={pack.id} value={pack.renderStyle}>
+                        {pack.icon} {pack.name}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="section-hint" style={{ marginTop: '0.2rem' }}>
+                    Picks a royalty-free chord bed mixed under the clip&apos;s own audio — not tied to this brand&apos;s
+                    own look, so you can try any mood on any clip.
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '0.6rem' }}>
+                  <div>
+                    <label htmlFor={`edit-trim-start-${item.id}`}>Trim start (seconds)</label>
+                    <input type="number" id={`edit-trim-start-${item.id}`} name="trimStart" min={0} step={0.5} placeholder="0" />
+                  </div>
+                  <div>
+                    <label htmlFor={`edit-trim-end-${item.id}`}>Trim end (seconds)</label>
+                    <input type="number" id={`edit-trim-end-${item.id}`} name="trimEnd" min={0} step={0.5} placeholder="whole clip" />
+                  </div>
+                </div>
+                <div className="section-hint" style={{ marginTop: '-0.3rem' }}>
+                  Leave both blank to use the whole clip (up to 48s). Trim is always cut from your original footage, so
+                  you can re-trim differently any time — it never stacks on a previous trim.
+                </div>
+                <SubmitButton style={{ justifySelf: 'start' }} pendingLabel="Regenerating… about a minute">
+                  <Icon name="refresh" size={16} /> Regenerate from original
+                </SubmitButton>
+              </form>
+            )}
+
+            {item.rawAssetPath && <EditInStudio contentItemId={item.id} assetPath={item.assetPath ?? ''} />}
+          </details>
+        )}
+
+        {isPending && (
+          <div className="decide">
+            <form action={decideApproval} className="decide-approve">
+              <input type="hidden" name="id" value={item.id} />
+              <div className="decide-fields">
+                <div>
+                  <label htmlFor={`by-${item.id}`}>Decided by</label>
+                  <input type="text" id={`by-${item.id}`} name="decidedBy" placeholder="your name" required />
+                </div>
+                <div>
+                  <label htmlFor={`schedule-${item.id}`}>Post at (UTC)</label>
+                  <input
+                    type="datetime-local"
+                    id={`schedule-${item.id}`}
+                    name="scheduledFor"
+                    defaultValue={toDatetimeLocalUtc(suggestPublishTime(item.platform as Platform))}
+                  />
+                </div>
+                <div className="decide-note">
+                  <label htmlFor={`note-${item.id}`}>
+                    Compliance note{item.madeForKids ? ' (required — made for kids)' : ' (optional)'}
+                  </label>
+                  <input
+                    type="text"
+                    id={`note-${item.id}`}
+                    name="note"
+                    placeholder="Reviewed kids checklist, no ads/comments/cards."
+                    required={item.madeForKids}
+                  />
+                </div>
+              </div>
+              <div className="section-hint">
+                The time is prefilled with a general best-time-to-post for {item.platform}, not your channel&apos;s own
+                analytics. Change it freely, or clear it to publish by hand later.
+              </div>
+              <SubmitButton className="approve-btn" pendingLabel="Approving…">
+                <Icon name="check" size={18} /> Approve
+              </SubmitButton>
+            </form>
+            <form action={decideApproval} className="decide-reject">
+              <input type="hidden" name="id" value={item.id} />
+              <input type="hidden" name="reject" value="true" />
+              <input type="hidden" name="decidedBy" value="operator" />
+              <SubmitButton className="danger" pendingLabel="Rejecting…">
+                <Icon name="x" size={16} /> {rejectRemovesFile ? 'Reject & remove from Drive' : 'Reject'}
+              </SubmitButton>
+              {rejectRemovesFile && (
+                <span className="section-hint">Goes to Drive&apos;s trash, and the next clip loads in its place.</span>
+              )}
+            </form>
+          </div>
+        )}
+
+        {item.status === 'APPROVED' && (
+          <div className="actions" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '0.4rem' }}>
+            {item.scheduledFor && (
+              <div className="item-detail">
+                <Icon name="clock" size={14} /> Scheduled to auto-publish at{' '}
+                {item.scheduledFor.toISOString().replace('T', ' ').slice(0, 16)} UTC
+              </div>
+            )}
+            {item.platform === 'YOUTUBE' && (
+              <div className="section-hint">
+                Publish uploads as Public — visible on the channel straight away. (A schedule set before 6 Dec 2026
+                03:30 UTC still uploads as Private.)
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <form action={publishContent}>
+                <input type="hidden" name="id" value={item.id} />
+                <SubmitButton pendingLabel="Publishing…">
+                  <Icon name="send" size={16} /> {item.scheduledFor ? 'Publish now instead' : 'Publish'}
+                </SubmitButton>
+              </form>
+              <form action={withdrawApproval}>
+                <input type="hidden" name="id" value={item.id} />
+                <SubmitButton className="danger" pendingLabel="Sending back…">
+                  <Icon name="undo" size={16} /> {item.scheduledFor ? 'Cancel schedule — back to review' : 'Cancel — back to review'}
+                </SubmitButton>
+              </form>
+            </div>
+          </div>
+        )}
+        {item.status === 'FAILED' && (
+          <div className="actions" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '0.4rem' }}>
+            {lastPublishError && (
+              <div className="item-detail">
+                <Icon name="alert" size={14} /> Last attempt: {lastPublishError}
+              </div>
+            )}
+            {item.publishedUrl ? (
+              // The video did upload — sending it again would only duplicate it.
+              <div className="item-detail">
+                The video is on the platform:{' '}
+                <a href={item.publishedUrl} target="_blank" rel="noreferrer">
+                  open it
+                </a>{' '}
+                and finish the step above there.
+              </div>
+            ) : (
+              <form action={retryPublishContent}>
+                <input type="hidden" name="id" value={item.id} />
+                <SubmitButton pendingLabel="Publishing…">
+                  <Icon name="refresh" size={16} /> Try publishing again
+                </SubmitButton>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
     </article>
   );
 }

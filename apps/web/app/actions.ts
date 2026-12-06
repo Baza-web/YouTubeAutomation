@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import type { Platform, Audience, ContentMode, ContentStatus } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
 import {
@@ -14,6 +15,9 @@ import {
   polishDriveClip,
   uploadDriveLibraryClip,
   logActivity,
+  topUpDriveLibrary,
+  removeRejectedClipFromDrive,
+  DRIVE_PULL_LIMIT,
   CONNECTABLE_PLATFORMS,
   SKILL_PACKS,
 } from '@baza/api';
@@ -201,12 +205,17 @@ export async function setDriveFolder(formData: FormData) {
 }
 
 /**
- * Drive library ingestion is capped per manual sync so one click can't run
- * long enough to hit the route's time budget. Lowered from 5 once each
- * ingestion also ran a real ffmpeg polish pass (drive-clip-polish.ts) —
- * a few extra clicks is a fine trade for never timing out mid-sync.
+ * Auto Post ingestion is capped per manual sync so one click can't run
+ * long enough to hit the route's time budget.
  */
-const MAX_DRIVE_LIBRARY_INGEST_PER_SYNC = 2;
+const MAX_AUTO_POST_INGEST_PER_SYNC = 2;
+
+/**
+ * How long one "Pull from Drive" click keeps starting new Human Studio
+ * clips. Each takes 30–60 seconds and one already under way is allowed to
+ * finish, so this sits well inside the brand page's 180-second ceiling.
+ */
+const MANUAL_PULL_BUDGET_MS = 100_000;
 
 /**
  * Manual "pull from Drive now" — the only other path that queues Drive
@@ -235,12 +244,40 @@ export async function syncDriveNow(formData: FormData) {
     redirect(`/brands/${brand.slug}?error=${encodeURIComponent('Connect Google Drive first, then sync.')}`);
   }
 
+  // Human Studio: the shared routine keeps to the owner's cap — never more
+  // than 20 clips waiting for approval per brand, never more than 20 loaded
+  // by one pull — and stops starting new clips once the time budget is
+  // used, leaving the rest queued for the next pull or the hourly check.
+  if (brand.contentMode === 'DRIVE_LIBRARY') {
+    let result;
+    try {
+      result = await topUpDriveLibrary(brand, { budgetMs: MANUAL_PULL_BUDGET_MS });
+    } catch (err) {
+      redirect(`/brands/${brand.slug}?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+    }
+    const { loaded, waiting, full } = result!;
+    const stillQueued = await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED' } });
+    const plural = (n: number) => `${n} video${n === 1 ? '' : 's'}`;
+    const message =
+      loaded > 0
+        ? `Loaded ${plural(loaded)} from Drive — ${waiting} of ${DRIVE_PULL_LIMIT} now waiting for you.${
+            !full && stillQueued > 0 ? ` ${plural(stillQueued)} more queued; pull again, or they load on the hourly check.` : ''
+          }`
+        : full
+          ? `You already have ${waiting} waiting — the limit is ${DRIVE_PULL_LIMIT} per brand. Approve or reject some and more will load.`
+          : stillQueued > 0
+            ? `Found ${plural(stillQueued)} — still processing, check back in a moment.`
+            : 'No new videos found in that Drive folder (already loaded, or none there yet).';
+    revalidatePath('/');
+    redirect(`/brands/${brand.slug}?notice=${encodeURIComponent(message)}#review`);
+  }
+
   const added = await syncDriveQueue(
     { id: brand.id, slug: brand.slug, driveFolderId: brand.driveFolderId! },
     connected!.composioConnectedAccountId,
   );
 
-  if (brand.contentMode !== 'DRIVE_LIBRARY' && brand.contentMode !== 'DRIVE_AUTO_POST') {
+  if (brand.contentMode !== 'DRIVE_AUTO_POST') {
     redirect(
       `/brands/${brand.slug}?notice=${encodeURIComponent(
         added > 0
@@ -250,7 +287,7 @@ export async function syncDriveNow(formData: FormData) {
     );
   }
 
-  if (brand.contentMode === 'DRIVE_AUTO_POST' && brand.autoPostPaused) {
+  if (brand.autoPostPaused) {
     redirect(
       `/brands/${brand.slug}?notice=${encodeURIComponent(
         `Found ${added} new video${added === 1 ? '' : 's'} — Auto Post is paused for this brand, so nothing was ingested. Resume it below first.`,
@@ -258,15 +295,12 @@ export async function syncDriveNow(formData: FormData) {
     );
   }
 
-  const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
-  const platform = enabledPlatforms[0];
-  const { driveLibrary, driveAutoPost } = await buildAgentPipelineForBrand(brandArgs(brand));
+  const { driveAutoPost } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   let ingested = 0;
   try {
-    for (let i = 0; i < MAX_DRIVE_LIBRARY_INGEST_PER_SYNC; i++) {
-      const item =
-        brand.contentMode === 'DRIVE_AUTO_POST' ? await driveAutoPost.ingestNext() : await driveLibrary.ingestNext(platform);
+    for (let i = 0; i < MAX_AUTO_POST_INGEST_PER_SYNC; i++) {
+      const item = await driveAutoPost.ingestNext();
       if (!item) break;
       ingested++;
     }
@@ -278,9 +312,7 @@ export async function syncDriveNow(formData: FormData) {
   redirect(
     `/brands/${brand.slug}?notice=${encodeURIComponent(
       ingested > 0
-        ? brand.contentMode === 'DRIVE_AUTO_POST'
-          ? `${ingested} new video${ingested === 1 ? '' : 's'} captioned and posted automatically — check below.`
-          : `${ingested} new video${ingested === 1 ? '' : 's'} captioned and waiting for your approval below.`
+        ? `${ingested} new video${ingested === 1 ? '' : 's'} captioned and posted automatically — check below.`
         : added > 0
           ? `Found ${added} new video${added === 1 ? '' : 's'} — still processing, check back in a moment.`
           : 'No new videos found in that Drive folder (already processed, or none there yet).',
@@ -818,6 +850,22 @@ export async function decideApproval(formData: FormData) {
     await approval.decide(id, decision, decidedBy, note, scheduledFor);
   } catch (err) {
     redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  // Rejecting a Human Studio clip also takes the original out of the Drive
+  // folder and loads the next one in its place (owner's rule, 2026-12-06).
+  // Both run after the response has gone, so the reject itself is instant;
+  // the brand page shows a "loading the next clip" placeholder meanwhile.
+  if (decision === 'REJECTED' && brand.contentMode === 'DRIVE_LIBRARY') {
+    const rejected = { id, rawAssetPath: contentItem!.rawAssetPath };
+    after(async () => {
+      try {
+        await removeRejectedClipFromDrive(brand, rejected);
+        await topUpDriveLibrary(brand, { maxClips: 1 });
+      } catch (err) {
+        console.error('[decideApproval] clean-up after reject failed', brand.slug, id, err);
+      }
+    });
   }
 
   revalidatePath('/');

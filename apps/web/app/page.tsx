@@ -1,8 +1,11 @@
 import type { Brand } from '@prisma/client';
-import { prisma, socialConnectionService } from '@baza/api';
+import { prisma, socialConnectionService, DRIVE_PULL_LIMIT } from '@baza/api';
 import { PLATFORMS } from '@baza/shared';
 import { createBrand, renameBrand, deleteBrand } from './actions';
-import { Dashboard } from './dashboard';
+import { Dashboard, bucketCounts } from './dashboard';
+import { SiteNav } from './site-nav';
+import { Icon, PlatformMarks, BrandAvatar, type IconName } from './icons';
+import { SubmitButton } from './ui';
 import { tenantLogout } from './login/actions';
 import { resolveRequestAccountId, resolveTenantAccountId } from '../lib/account-context';
 
@@ -43,25 +46,71 @@ export default async function BrandListPage({
   const humanStudioBrands = brands.filter((b) => b.contentMode === 'DRIVE_LIBRARY');
   const autoPostBrands = brands.filter((b) => b.contentMode === 'DRIVE_AUTO_POST');
 
+  const waitingOf = (brand: BrandWithCounts) => brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').length;
+  const totalWaiting = brands.reduce((sum, brand) => sum + waitingOf(brand), 0);
+  const totalVideos = brands.reduce((sum, brand) => sum + brand.contentItems.length, 0);
+  // The one thing to do next: the brand with the most waiting on the owner.
+  const busiest = [...brands].sort((x, y) => waitingOf(y) - waitingOf(x))[0];
+  const review =
+    busiest && waitingOf(busiest) > 0
+      ? { href: `/brands/${busiest.slug}#review`, brandName: busiest.name, count: waitingOf(busiest) }
+      : undefined;
+
   return (
     <div className="wrap">
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.8rem' }}>
-        <div>
+      <SiteNav
+        links={[
+          { label: 'Dashboard', href: '#dashboard' },
+          { label: 'Brands', href: '#brands', count: brands.length },
+          ...(account ? [{ label: 'Billing', href: '/billing' }] : []),
+        ]}
+        right={
+          account ? (
+            <form action={tenantLogout} className="site-account">
+              <span className="site-account-name">{account.name}</span>
+              <button type="submit" className="secondary">
+                Log out
+              </button>
+            </form>
+          ) : undefined
+        }
+      />
+
+      <header className="hero">
+        <div className="hero-copy">
           <div className="eyebrow">Baza Content Engine</div>
-          <h1>Brands</h1>
-          <p>Each brand runs its own engine — open one to see its moodboard, connections, pending approvals, and schedule.</p>
+          <h1>
+            Your content studio<span className="hero-dot">.</span>
+          </h1>
+          <p>
+            {brands.length === 0 ? (
+              'Add your first brand below and its videos start to flow.'
+            ) : (
+              <>
+                <strong>{brands.length}</strong> {brands.length === 1 ? 'brand' : 'brands'}, <strong>{totalVideos}</strong>{' '}
+                {totalVideos === 1 ? 'video' : 'videos'} in the works
+                {totalWaiting > 0 ? (
+                  <>
+                    , <strong>{totalWaiting}</strong> waiting for your yes or no.
+                  </>
+                ) : (
+                  '. Nothing is waiting on you.'
+                )}
+              </>
+            )}
+          </p>
         </div>
-        {account && (
-          <div style={{ textAlign: 'right' }}>
-            <div className="section-hint">Logged in as</div>
-            <div style={{ fontWeight: 600 }}>{account.name}</div>
-            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.4rem', justifyContent: 'flex-end' }}>
-              <a className="pill" href="/billing">Billing</a>
-              <form action={tenantLogout}>
-                <button type="submit" className="secondary">Log out</button>
-              </form>
-            </div>
-          </div>
+        {review && (
+          <a className="hero-next" href={review.href}>
+            <span className="hero-next-label">Next up</span>
+            <span className="hero-next-title">Review {review.brandName}</span>
+            <span className="hero-next-sub">
+              {review.count} {review.count === 1 ? 'video' : 'videos'} waiting
+            </span>
+            <span className="hero-next-go">
+              <Icon name="arrow" size={18} />
+            </span>
+          </a>
         )}
       </header>
 
@@ -77,11 +126,17 @@ export default async function BrandListPage({
           brands={brands.map((brand) => ({ slug: brand.slug, name: brand.name, items: brand.contentItems }))}
           publishedAt={publishLogs.map((log) => log.publishedAt)}
           now={new Date()}
+          review={review}
         />
       )}
 
-      <details className="card">
-        <summary>Add a brand ({brands.length} so far)</summary>
+      <details className="card add-brand">
+        <summary>
+          <span className="add-brand-plus">
+            <Icon name="plus" size={16} />
+          </span>
+          Add a brand
+        </summary>
         <form action={createBrand} className="form-row" style={{ marginTop: '0.9rem' }}>
           <div style={{ flex: 1, minWidth: 180 }}>
             <label htmlFor="brand-name">Name</label>
@@ -100,8 +155,8 @@ export default async function BrandListPage({
           </div>
           <div style={{ flex: '1 1 100%' }}>
             <label>How does this brand make content?</label>
-            <div style={{ display: 'flex', gap: '1rem', paddingBlock: '0.3rem' }}>
-              <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
+            <div className="mode-options">
+              <label className="mode-option">
                 <input type="radio" name="contentMode" value="DRIVE_LIBRARY" />
                 <span>
                   <strong>Human Studio</strong> — your own raw footage from Google Drive. AI drafts a title, caption and
@@ -109,14 +164,14 @@ export default async function BrandListPage({
                   approve before it posts.
                 </span>
               </label>
-              <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
+              <label className="mode-option">
                 <input type="radio" name="contentMode" value="AUTOMATED" defaultChecked />
                 <span>
                   <strong>Ai Studio</strong> — AI brainstorms ideas, writes the script, and renders the video from scratch.
                   You only approve.
                 </span>
               </label>
-              <label style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start', textTransform: 'none', fontWeight: 400 }}>
+              <label className="mode-option">
                 <input type="radio" name="contentMode" value="DRIVE_AUTO_POST" />
                 <span>
                   <strong>Auto Post</strong> — your own footage is already fully edited and ready to post as-is. AI only
@@ -140,28 +195,28 @@ export default async function BrandListPage({
               ))}
             </div>
           </div>
-          <button type="submit">Add brand</button>
+          <SubmitButton pendingLabel="Adding…">Add brand</SubmitButton>
         </form>
       </details>
 
-      <div className="channel-columns">
+      <div className="channel-columns" id="brands">
         {/* Human Studio first: it's the one worked in every day, so it's what a phone shows without scrolling. */}
         <ChannelColumn
-          icon="🎬"
+          icon="film"
           title="Human Studio"
           hint="Your own raw footage — AI drafts it, you finish it in the panel (music, trim, wording), then approve."
           brands={humanStudioBrands}
           emptyHint='Add a brand above and pick "Human Studio" to start one.'
         />
         <ChannelColumn
-          icon="🤖"
+          icon="sparkles"
           title="Ai Studio"
           hint="Fully automated — AI brainstorms, writes, and renders the video from scratch. You only approve."
           brands={aiStudioBrands}
           emptyHint='Add a brand above and pick "Ai Studio" to start one.'
         />
         <ChannelColumn
-          icon="⚡"
+          icon="bolt"
           title="Auto Post"
           hint="Your own ready-made footage — AI just captions it and it posts immediately. No approval step."
           brands={autoPostBrands}
@@ -181,7 +236,7 @@ function ChannelColumn({
   brands,
   emptyHint,
 }: {
-  icon: string;
+  icon: IconName;
   title: string;
   hint: string;
   brands: BrandWithCounts[];
@@ -191,11 +246,12 @@ function ChannelColumn({
     <section className="channel-column">
       <div className="channel-column-header">
         <h2>
-          {icon} {title}
+          <span className="channel-icon">
+            <Icon name={icon} />
+          </span>
+          {title}
         </h2>
-        <span className="pill" style={{ color: 'var(--muted)', background: 'var(--surface-2)' }}>
-          {brands.length}
-        </span>
+        <span className="channel-count">{brands.length}</span>
       </div>
       <p className="section-hint">{hint}</p>
 
@@ -214,25 +270,80 @@ function ChannelColumn({
 
 function BrandCard({ brand }: { brand: BrandWithCounts }) {
   const enabledPlatforms: string[] = JSON.parse(brand.enabledPlatforms);
-  const pendingCount = brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').length;
+  const count = (status: string) => brand.contentItems.filter((item) => item.status === status).length;
+  const pendingCount = count('PENDING_APPROVAL');
+  const scheduledCount = brand.contentItems.filter((item) => item.status === 'APPROVED').length;
+  const publishedCount = count('PUBLISHED');
+  const failedCount = count('FAILED');
+  const parts = bucketCounts(brand.contentItems).filter((part) => part.value > 0);
+  const isHumanStudio = brand.contentMode === 'DRIVE_LIBRARY';
   return (
     <div className="brand-card-wrap">
       <a className="brand-card" href={`/brands/${brand.slug}`}>
-        <div className="brand-card-top">
-          <h2>{brand.name}</h2>
-          {pendingCount > 0 && <span className="pill status-PENDING_APPROVAL">{pendingCount} pending</span>}
-          {brand.contentMode === 'DRIVE_AUTO_POST' && brand.autoPostPaused && <span className="pill">⏸ paused</span>}
+        <div className="brand-card-head">
+          <BrandAvatar slug={brand.slug} name={brand.name} />
+          <div className="brand-card-name">
+            <h2>{brand.name}</h2>
+            <div className="brand-card-niche">{brand.niche}</div>
+          </div>
+          <span className="brand-card-go">
+            <Icon name="arrow" size={16} />
+          </span>
         </div>
-        <div className="brand-meta">
-          {brand.niche} · {enabledPlatforms.join(', ')}
-          {brand.audience === 'MADE_FOR_KIDS' ? ' · made for kids' : ''}
+
+        <div className="brand-card-stats">
+          <div className={pendingCount > 0 ? 'is-hot' : undefined}>
+            <strong>{pendingCount}</strong>
+            <span>waiting</span>
+          </div>
+          <div>
+            <strong>{scheduledCount}</strong>
+            <span>approved</span>
+          </div>
+          <div>
+            <strong>{publishedCount}</strong>
+            <span>published</span>
+          </div>
         </div>
-        <div className="brand-card-open">Open brand engine →</div>
+
+        {parts.length > 0 ? (
+          <div className="dash-thin" role="img" aria-label={parts.map((part) => `${part.label}: ${part.value}`).join(', ')}>
+            {parts.map((part) => (
+              <i key={part.key} style={{ flex: `${part.value} 1 0`, background: part.color }} />
+            ))}
+          </div>
+        ) : (
+          <div className="dash-thin-empty" />
+        )}
+
+        <div className="brand-card-foot">
+          <PlatformMarks platforms={enabledPlatforms} />
+          <span className="brand-card-tags">
+            {isHumanStudio && (
+              <span className="tag">
+                <Icon name="folder" size={13} /> {Math.min(pendingCount, DRIVE_PULL_LIMIT)}/{DRIVE_PULL_LIMIT} loaded
+              </span>
+            )}
+            {failedCount > 0 && (
+              <span className="tag is-crit">
+                <Icon name="alert" size={13} /> {failedCount} failed
+              </span>
+            )}
+            {brand.audience === 'MADE_FOR_KIDS' && <span className="tag">Made for kids</span>}
+            {brand.contentMode === 'DRIVE_AUTO_POST' && brand.autoPostPaused && (
+              <span className="tag">
+                <Icon name="pause" size={13} /> Paused
+              </span>
+            )}
+          </span>
+        </div>
       </a>
 
       {/* Rename / edit / delete right on the card, so managing a brand doesn't mean opening it and hunting for the form. */}
       <details className="brand-card-manage">
-        <summary>✏️ Rename · ⚙️ Edit · 🗑 Delete</summary>
+        <summary>
+          <Icon name="sliders" size={14} /> Rename, edit or delete
+        </summary>
 
         <form action={renameBrand} className="brand-card-manage-row">
           <input type="hidden" name="brandId" value={brand.id} />
@@ -240,11 +351,11 @@ function BrandCard({ brand }: { brand: BrandWithCounts }) {
             <label htmlFor={`rename-${brand.id}`}>Name</label>
             <input type="text" name="name" id={`rename-${brand.id}`} defaultValue={brand.name} required maxLength={80} />
           </div>
-          <button type="submit">Rename</button>
+          <SubmitButton pendingLabel="Saving…">Rename</SubmitButton>
         </form>
 
         <a className="brand-card-manage-link" href={`/brands/${brand.slug}?manage=1#manage`}>
-          ⚙️ Edit everything else — niche, audience, platforms, Drive folder →
+          Edit everything else — niche, audience, platforms, Drive folder <Icon name="arrow" size={14} />
         </a>
 
         <form action={deleteBrand} className="brand-card-manage-row">
@@ -263,9 +374,9 @@ function BrandCard({ brand }: { brand: BrandWithCounts }) {
               spellCheck={false}
             />
           </div>
-          <button type="submit" className="danger">
+          <SubmitButton className="danger" pendingLabel="Deleting…">
             Delete
-          </button>
+          </SubmitButton>
         </form>
       </details>
     </div>
