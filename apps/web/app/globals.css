@@ -595,9 +595,33 @@ button.danger {
   margin-top: 0.7rem;
 }
 
-.brand-card-manage-row input {
+.brand-card-manage-row input[type="text"] {
   width: 100%;
+  /* Undo the global 220px floor on text inputs — on a phone it pushed the field under its button. */
+  min-width: 0;
   box-sizing: border-box;
+}
+
+/* Same floor made the brand settings form overlap itself on a phone: stack it one field per line there. */
+@media (max-width: 720px) {
+  .brand-manage .form-row > div {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .brand-manage .form-row input[type="text"],
+  .brand-manage .form-row select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  .brand-manage .form-row > div > div {
+    flex-wrap: wrap;
+  }
+}
+
+.brand-manage label[for="delete-confirm"] {
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 /* The delete label quotes the exact text to type, so it must not be upper-cased like other labels. */
