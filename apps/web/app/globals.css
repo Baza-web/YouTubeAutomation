@@ -711,6 +711,10 @@ button.danger {
   color: var(--muted);
   margin-top: 0.5rem;
   line-height: 1.5;
+  /* Error text from a platform can be one long unbroken string; never let it push the page sideways on a phone. */
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .activity-trail {
