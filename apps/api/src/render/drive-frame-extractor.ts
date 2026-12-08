@@ -50,7 +50,7 @@ async function probeDurationSeconds(ffmpegPath: string, filePath: string): Promi
  * same "never fail ingestion over this" convention as every other render
  * step here.
  */
-export async function extractPreviewFrames(clipBytes: Buffer, count = 3): Promise<Buffer[]> {
+export async function extractPreviewFrames(clipBytes: Buffer, count = 3, opts: { width?: number } = {}): Promise<Buffer[]> {
   let workDir: string | null = null;
   try {
     const ffmpegPath = await resolveFfmpegPath();
@@ -72,7 +72,12 @@ export async function extractPreviewFrames(clipBytes: Buffer, count = 3): Promis
       try {
         await execFileAsync(
           ffmpegPath,
-          ['-y', '-ss', timestamp.toFixed(2), '-i', inPath, '-frames:v', '1', '-q:v', '3', framePath],
+          [
+            '-y', '-ss', timestamp.toFixed(2), '-i', inPath, '-frames:v', '1',
+            // A smaller still is plenty to tell what a clip is about, and costs a fraction to look at.
+            ...(opts.width ? ['-vf', `scale=${opts.width}:-2`] : []),
+            '-q:v', opts.width ? '5' : '3', framePath,
+          ],
           { timeout: 15_000 },
         );
         frames.push(await readFile(framePath));
@@ -87,4 +92,26 @@ export async function extractPreviewFrames(clipBytes: Buffer, count = 3): Promis
   } finally {
     if (workDir) await rm(workDir, { recursive: true, force: true });
   }
+}
+
+let videoToolCheck: Promise<boolean> | null = null;
+
+/**
+ * Whether this machine can open video at all (the ffmpeg binary is present
+ * and runs). Checked once per process. Lets a caller tell "this one clip
+ * could not be opened" apart from "nothing can be opened here" — the niche
+ * agent must never read the second as a verdict on a clip.
+ */
+export function canReadVideo(): Promise<boolean> {
+  videoToolCheck ??= (async () => {
+    try {
+      const ffmpegPath = await resolveFfmpegPath();
+      await execFileAsync(ffmpegPath, ['-version'], { timeout: 15_000 });
+      return true;
+    } catch (err) {
+      console.error('[drive-frame-extractor] the video tool is not available here', err);
+      return false;
+    }
+  })();
+  return videoToolCheck;
 }

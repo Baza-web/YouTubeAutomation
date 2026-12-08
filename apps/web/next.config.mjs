@@ -50,6 +50,14 @@ const nextConfig = {
       '../../node_modules/@vercel/blob/**',
       '../api/assets/fonts/**',
     ],
+    // The niche agent (app/api/cron/niche-agent/route.ts) pulls stills out
+    // of every clip it judges and loads matching clips (the same polish
+    // step as drive-sync), so it needs the same files on disk.
+    '/api/cron/niche-agent': [
+      '../../node_modules/ffmpeg-static/**',
+      '../../node_modules/@vercel/blob/**',
+      '../api/assets/fonts/**',
+    ],
   },
   webpack(config) {
     // @baza/api's source uses NodeNext-style ".js" import specifiers that

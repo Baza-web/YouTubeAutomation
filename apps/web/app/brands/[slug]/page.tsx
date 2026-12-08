@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { prisma, socialConnectionService, moodboardService, listDriveFolders, listOffTopicDriveClips, bestTimeService } from '@baza/api';
+import { prisma, socialConnectionService, moodboardService, listDriveFolders, listOffTopicDriveClips, bestTimeService, agentStatus } from '@baza/api';
 import type { FacebookPageOption } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { BrandEngine } from '../../brand-engine';
@@ -86,9 +86,12 @@ export default async function BrandEnginePage({
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   // What the timing agent believes about this brand's accounts, and the
   // next strong free time on each platform (prefills "Post at").
-  const [bestTimes, suggestedTimes] = await Promise.all([
+  const [bestTimes, suggestedTimes, timingAgent, nicheAgent] = await Promise.all([
     bestTimeService.viewsForBrand(brand),
     bestTimeService.suggestTimes(brand, [...new Set(brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').map((item) => item.platform as Platform))]),
+    // What the two background agents last did here — the "on duty" strips.
+    agentStatus(brand.id, 'TIMING').catch(() => null),
+    brand.contentMode === 'DRIVE_LIBRARY' ? agentStatus(brand.id, 'NICHE').catch(() => null) : Promise.resolve(null),
   ]);
   const countOf = (...statuses: string[]) => brand.contentItems.filter((item) => statuses.includes(item.status)).length;
   const tabs: BrandTab[] = [
@@ -151,6 +154,8 @@ export default async function BrandEnginePage({
         facebookPages={facebookPages}
         bestTimes={bestTimes}
         suggestedTimes={suggestedTimes}
+        timingAgent={timingAgent}
+        nicheAgent={nicheAgent}
         moodboard={moodboard}
         driveFolders={driveFolders}
         offTopicClips={offTopicClips}

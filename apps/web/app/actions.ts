@@ -19,6 +19,8 @@ import {
   topUpDriveLibrary,
   noteRejectedDriveClip,
   requeueOffTopicDriveClip,
+  markDriveClipOwnerRemoved,
+  driveFileForItem,
   rewriteCaption,
   extractPreviewFrames,
   MAX_CAPTION_CHARS,
@@ -1060,6 +1062,88 @@ export async function renderContent(formData: FormData) {
   revalidatePath('/');
 }
 
+/**
+ * "Remove the off-niche clips" — the owner acting on the niche agent's
+ * flags in one press. The agent only ever flags a waiting clip; taking it
+ * off the review list is decided here, by a person. Each flagged clip is
+ * rejected in the app through the normal approval record, joins the "Not
+ * on topic" list (where it can still be brought back), and becomes an
+ * example the agent learns from. Nothing happens to the files in Drive.
+ */
+export async function removeOffNicheClips(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+  if (brand.contentMode !== 'DRIVE_LIBRARY') redirect(`${back}?error=${encodeURIComponent('That is only for Human Studio brands.')}#review`);
+
+  const flagged = await prisma.contentItem.findMany({
+    where: { brandId: brand.id, status: 'PENDING_APPROVAL', nicheVerdict: 'NO_MATCH' },
+    select: { id: true, rawAssetPath: true, nicheNote: true },
+  });
+  if (flagged.length === 0) redirect(`${back}?notice=${encodeURIComponent('No off-niche clips are waiting.')}#review`);
+
+  const { approval } = await buildAgentPipelineForBrand(brandArgs(brand));
+  let removed = 0;
+  for (const item of flagged) {
+    try {
+      const reason = item.nicheNote || `Not ${brand.niche} content.`;
+      await approval.decide(item.id, 'REJECTED', 'operator', `Removed as off-niche — ${reason}`);
+      removed += 1;
+      const source = await driveFileForItem(brand.id, item.rawAssetPath);
+      if (source) {
+        await markDriveClipOwnerRemoved(brand.id, source.driveFileId, reason);
+        await logActivity(
+          item.id,
+          'CEO',
+          'Removed from the app as off-niche',
+          `"${source.fileName}" is still in your Drive folder, untouched. You can bring it back from the "Not on topic" list.`,
+        );
+      }
+    } catch (err) {
+      console.error('[removeOffNicheClips] could not remove', brand.slug, item.id, err);
+    }
+  }
+
+  after(async () => {
+    try {
+      await topUpDriveLibrary(brand, {});
+    } catch (err) {
+      console.error('[removeOffNicheClips] refill failed', brand.slug, err);
+    }
+  });
+
+  revalidatePath('/');
+  redirect(
+    `${back}?notice=${encodeURIComponent(
+      `Removed ${removed} ${removed === 1 ? 'clip' : 'clips'} that did not match "${brand.niche}". Nothing in your Drive was touched, and any of them can be brought back from the "Not on topic" list. Matching clips are being loaded in their place.`,
+    )}#review`,
+  );
+}
+
+/**
+ * "It belongs — keep it" on a waiting clip the niche agent flagged. The
+ * owner's word settles it: the flag is cleared, and the clip becomes an
+ * example of what does belong, shown to the agent with every later clip.
+ */
+export async function keepFlaggedClip(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  const contentItem = id ? await prisma.contentItem.findUnique({ where: { id } }) : null;
+  if (!contentItem) redirect(`/?error=${encodeURIComponent('That clip is no longer there.')}`);
+  const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
+
+  await prisma.contentItem.updateMany({ where: { id, brandId: brand.id }, data: { nicheVerdict: 'OWNER', nicheNote: null } });
+  const source = await driveFileForItem(brand.id, contentItem!.rawAssetPath);
+  if (source) {
+    await prisma.driveSourceClip.updateMany({ where: { brandId: brand.id, driveFileId: source.driveFileId }, data: { forceInclude: true, ownerSaidNo: false } });
+  }
+  await logActivity(id, 'CEO', 'Kept it — it belongs', 'You overruled the niche agent. It will treat clips like this one as matching from now on.');
+
+  revalidatePath('/');
+  redirect(`/brands/${brand.slug}?notice=${encodeURIComponent('Kept. The niche agent will treat clips like that one as matching from now on.')}#item-${id}`);
+}
+
 /** Mirrors agent:approve — the one mandatory human gate. */
 export async function decideApproval(formData: FormData) {
   const id = String(formData.get('id') ?? '');
@@ -1134,9 +1218,16 @@ export async function decideApproval(formData: FormData) {
   // clip" placeholder meanwhile.
   if (decision === 'REJECTED' && brand.contentMode === 'DRIVE_LIBRARY') {
     const rejected = { id, rawAssetPath: contentItem!.rawAssetPath };
+    const wasFlagged = contentItem!.nicheVerdict === 'NO_MATCH';
     after(async () => {
       try {
         await noteRejectedDriveClip(brand, rejected);
+        // Rejecting a clip the niche agent had flagged confirms the flag —
+        // it becomes one of the agent's "does not belong" examples.
+        if (wasFlagged) {
+          const source = await driveFileForItem(brand.id, rejected.rawAssetPath);
+          if (source) await prisma.driveSourceClip.updateMany({ where: { brandId: brand.id, driveFileId: source.driveFileId }, data: { ownerSaidNo: true } });
+        }
         await topUpDriveLibrary(brand, { maxClips: 1 });
       } catch (err) {
         console.error('[decideApproval] clean-up after reject failed', brand.slug, id, err);

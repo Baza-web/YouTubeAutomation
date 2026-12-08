@@ -1,16 +1,18 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { bestTimeService } from '@baza/api';
 
-// Reads each brand's connected accounts for their own numbers and asks the
-// AI analyst once per brand — a few seconds each, many brands.
+// Reads each brand's connected accounts for their own numbers and, when an
+// account's evidence changed, asks for a ruling — several brands at a time.
 export const maxDuration = 300;
 
 /**
- * The timing agent's daily research run (see vercel.json): rebuilds every
- * brand's best-time profiles so the hours it schedules into follow what the
- * accounts themselves show, not a fixed table. Read-only on every platform.
- * Brands researched longest ago go first, so a run that hits the time
- * budget picks up the rest the next day.
+ * The timing agent's round-the-clock pass (hourly, see vercel.json). Each
+ * pass measures the videos published a day ago, reads again any account
+ * not looked at for a few hours, has general research and the account's own
+ * numbers argued out when the evidence changed, and places or re-places
+ * scheduled videos. Read-only on every platform. Brands looked at longest
+ * ago go first, so a pass that hits the time budget picks up the rest on
+ * the next one.
  *
  * Same CRON_SECRET guard as the other cron routes.
  */
@@ -23,8 +25,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const results = await bestTimeService.researchAll(240_000);
-  // Anything scheduled before the first research ran is placed now.
-  const retimed = (await bestTimeService.optimizeAll()).length;
-  return NextResponse.json({ ranAt: new Date().toISOString(), results, retimed });
+  const results = await bestTimeService.runPass(230_000);
+  return NextResponse.json({ ranAt: new Date().toISOString(), results });
 }

@@ -1,6 +1,7 @@
 import { Composio } from '@composio/core';
 import type { Platform } from '@baza/shared';
 import { localParts } from './time-zone.js';
+import type { AccountNumbers, OwnPost } from './evidence.js';
 
 /**
  * What a connected account itself can tell the timing agent. Read-only:
@@ -16,12 +17,7 @@ import { localParts } from './time-zone.js';
  * then leans on published research instead, and says so.
  */
 
-export interface AccountStats {
-  /** [weekday 0=Sunday][hour] on the audience's clock — followers online. Null when the platform gave none. */
-  online: number[][] | null;
-  /** The account's own recent posts: when each went out and how it did. */
-  posts: Array<{ at: Date; engagement: number }>;
-}
+export type AccountStats = AccountNumbers;
 
 export interface AccountAccess {
   apiKey: string;
@@ -31,39 +27,46 @@ export interface AccountAccess {
   pageId?: string;
 }
 
-type Session = { execute: (slug: string, args: Record<string, unknown>) => Promise<{ resultType?: string; data?: unknown }> };
+export type Session = { execute: (slug: string, args: Record<string, unknown>) => Promise<{ resultType?: string; data?: unknown }> };
 
 const EMPTY: AccountStats = { online: null, posts: [] };
+/** A post this young is still collecting its first likes — reading it now would make its hour look weak. */
+const MIN_AGE_MS = 48 * 3_600_000;
 
-export async function collectAccountStats(platform: Platform, access: AccountAccess, timeZone: string, now = new Date()): Promise<AccountStats> {
+export async function openAccountSession(platform: Platform, access: AccountAccess): Promise<Session | null> {
   const toolkit = platform === 'YOUTUBE' ? 'youtube' : platform === 'INSTAGRAM' ? 'instagram' : platform === 'FACEBOOK' ? 'facebook' : null;
-  if (!toolkit) return EMPTY;
+  if (!toolkit) return null;
   const composio = new Composio({ apiKey: access.apiKey });
-  const session = (await composio.create(access.userId, {
+  return (await composio.create(access.userId, {
     toolkits: [toolkit],
     connectedAccounts: { [toolkit]: access.connectedAccountId },
   })) as unknown as Session;
+}
+
+export async function collectAccountStats(platform: Platform, access: AccountAccess, timeZone: string, now = new Date()): Promise<AccountStats> {
+  const session = await openAccountSession(platform, access);
+  if (!session) return EMPTY;
 
   if (platform === 'INSTAGRAM') {
     const [online, posts] = await Promise.all([
       instagramOnline(session, timeZone, now).catch(() => null),
-      instagramPosts(session).catch(() => []),
+      instagramPosts(session, now).catch(() => []),
     ]);
     return { online, posts };
   }
   if (platform === 'FACEBOOK') {
     if (!access.pageId) return EMPTY;
-    return { online: null, posts: await facebookPosts(session, access.pageId).catch(() => []) };
+    return { online: null, posts: await facebookPosts(session, access.pageId, now).catch(() => []) };
   }
   return { online: null, posts: await youtubePosts(session, now).catch(() => []) };
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
+export function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
 /** Finds the list a tool answered with, whether it sits at `data.<key>` or one level further down. */
-function listAt(data: unknown, key: string): Array<Record<string, unknown>> {
+export function listAt(data: unknown, key: string): Array<Record<string, unknown>> {
   const top = asRecord(data);
   if (!top) return [];
   const direct = top[key];
@@ -75,7 +78,7 @@ function listAt(data: unknown, key: string): Array<Record<string, unknown>> {
   return [];
 }
 
-function count(value: unknown): number {
+export function count(value: unknown): number {
   const number = typeof value === 'string' ? Number(value) : typeof value === 'number' ? value : 0;
   return Number.isFinite(number) && number > 0 ? number : 0;
 }
@@ -126,7 +129,7 @@ async function instagramOnline(session: Session, timeZone: string, now: Date): P
   return sums.map((row, weekday) => row.map((sum, hour) => (samples[weekday]![hour]! > 0 ? sum / samples[weekday]![hour]! : 0)));
 }
 
-async function instagramPosts(session: Session): Promise<AccountStats['posts']> {
+async function instagramPosts(session: Session, now: Date): Promise<OwnPost[]> {
   const answer = await session.execute('INSTAGRAM_GET_IG_USER_MEDIA', {
     ig_user_id: 'me',
     limit: 100,
@@ -135,12 +138,12 @@ async function instagramPosts(session: Session): Promise<AccountStats['posts']> 
   return listAt(answer.data, 'data').flatMap((media) => {
     const at = when(media.timestamp);
     // Stories vanish after a day and carry no likes — they would only drag the averages down.
-    if (!at || media.media_product_type === 'STORY') return [];
-    return [{ at, engagement: count(media.like_count) + 2 * count(media.comments_count) }];
+    if (!at || media.media_product_type === 'STORY' || now.getTime() - at.getTime() < MIN_AGE_MS) return [];
+    return [{ id: typeof media.id === 'string' ? media.id : undefined, at, engagement: count(media.like_count) + 2 * count(media.comments_count) }];
   });
 }
 
-async function facebookPosts(session: Session, pageId: string): Promise<AccountStats['posts']> {
+async function facebookPosts(session: Session, pageId: string, now: Date): Promise<OwnPost[]> {
   const answer = await session.execute('FACEBOOK_LIST_PUBLISHED_PAGE_POSTS', {
     page_id: pageId,
     limit: 100,
@@ -148,11 +151,11 @@ async function facebookPosts(session: Session, pageId: string): Promise<AccountS
   });
   return listAt(answer.data, 'data').flatMap((post) => {
     const at = when(post.created_time);
-    if (!at) return [];
+    if (!at || now.getTime() - at.getTime() < MIN_AGE_MS) return [];
     const reactions = count(asRecord(asRecord(post.reactions)?.summary)?.total_count);
     const comments = count(asRecord(asRecord(post.comments)?.summary)?.total_count);
     const shares = count(asRecord(post.shares)?.count);
-    return [{ at, engagement: reactions + 2 * comments + 3 * shares }];
+    return [{ id: typeof post.id === 'string' ? post.id : undefined, at, engagement: reactions + 2 * comments + 3 * shares }];
   });
 }
 
@@ -161,7 +164,7 @@ async function facebookPosts(session: Session, pageId: string): Promise<AccountS
  * always "wins" on raw views. Dividing by the square root of its age in
  * days is a rough way to compare a week-old video with a year-old one.
  */
-async function youtubePosts(session: Session, now: Date): Promise<AccountStats['posts']> {
+async function youtubePosts(session: Session, now: Date): Promise<OwnPost[]> {
   const listed = await session.execute('YOUTUBE_LIST_CHANNEL_VIDEOS', { mine: true, maxResults: 50, part: 'snippet' });
   const ids = listAt(listed.data, 'items')
     .map((item) => {
@@ -175,8 +178,10 @@ async function youtubePosts(session: Session, now: Date): Promise<AccountStats['
   const details = await session.execute('YOUTUBE_GET_VIDEO_DETAILS_BATCH', { id: ids, parts: ['snippet', 'statistics'] });
   return listAt(details.data, 'items').flatMap((video) => {
     const at = when(asRecord(video.snippet)?.publishedAt);
-    if (!at) return [];
+    // Under a day old it has barely been shown to anyone yet; the agent's
+    // own day-after reading (result-tracker.ts) covers it from then on.
+    if (!at || now.getTime() - at.getTime() < 86_400_000) return [];
     const ageDays = Math.max(1, (now.getTime() - at.getTime()) / 86_400_000);
-    return [{ at, engagement: count(asRecord(video.statistics)?.viewCount) / Math.sqrt(ageDays) }];
+    return [{ id: typeof video.id === 'string' ? video.id : undefined, at, engagement: count(asRecord(video.statistics)?.viewCount) / Math.sqrt(ageDays) }];
   });
 }

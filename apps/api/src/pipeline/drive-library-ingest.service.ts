@@ -1,7 +1,8 @@
 import type { Audience, Platform } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
-import { claimNextDriveClip, downloadDriveClip, markDriveClipOffTopic } from '../render/drive-source.js';
+import { claimNextDriveClip, downloadDriveClip, recordNicheRuling, returnClipToQueue } from '../render/drive-source.js';
+import { judgeClip, loadNicheContext } from '../agents/niche-judge.js';
 import { polishDriveClip } from '../render/drive-clip-polish.js';
 import { extractPreviewFrames } from '../render/drive-frame-extractor.js';
 import type { DriveCaptionWriter } from '../render/drive-caption-writer.interface.js';
@@ -11,7 +12,9 @@ import type { ManagerReviewer } from '../review/manager-reviewer.interface.js';
 /** What one ingest attempt did: drafted a clip, or set one aside because it does not fit the brand's niche. */
 export type DriveIngestOutcome =
   | { kind: 'loaded'; item: { id: string } }
-  | { kind: 'off-topic'; fileName: string; reason: string };
+  | { kind: 'off-topic'; fileName: string; reason: string }
+  /** The niche agent could not be reached, so the clip went back in line unjudged and nothing was loaded. */
+  | { kind: 'not-judged'; fileName: string };
 
 /**
  * "Drive library" brands skip brainstorm/script/render entirely — the
@@ -46,14 +49,16 @@ export class DriveLibraryIngestService {
    * Handles at most one clip. Returns what happened to it, or null if there
    * was nothing to claim/download.
    *
-   * Niche check (owner's rule, 2026-12-08: "get the videos which are
-   * related to the niche, not just whatever"): the caption writer looks at
-   * real frames of the clip anyway, so the same call also says whether the
-   * footage belongs on this brand's channel. A clip that clearly does not
-   * is set aside before anything is drafted, stored or shown for approval
-   * — the caller simply moves on to the next one. Nothing happens to the
-   * file in Drive, and the owner can overrule it from the "Not on topic"
-   * list (that sets forceInclude, which skips the check here).
+   * Niche gate (owner's rule: only clips that match the niche set for the
+   * brand are pulled in). The niche agent (agents/niche-screener.ts) is the
+   * one judge. It usually has ruled on a clip before it gets here — the
+   * queue hands out its matches first — and a clip it has not seen yet is
+   * judged on the spot, before anything is captioned, stored or shown for
+   * approval. Only a match goes on. A clip the agent could not judge at
+   * all (no answer from the model) goes back in line rather than being
+   * loaded unchecked. Nothing happens to the file in Drive, and the owner
+   * can overrule the agent from the "Not on topic" list (that sets
+   * forceInclude, which skips the gate here).
    */
   async ingestNext(platform: Platform): Promise<DriveIngestOutcome | null> {
     if (!this.brandDriveConnectedAccountId) return null;
@@ -62,6 +67,23 @@ export class DriveLibraryIngestService {
 
     const rawBytes = await downloadDriveClip(this.brandSlug, claimed.driveFileId, this.brandDriveConnectedAccountId);
     if (!rawBytes) return null;
+
+    let nicheNote = claimed.forceInclude ? 'It was set aside as not on topic and you brought it in anyway.' : `Fits ${this.brandNiche}.`;
+    if (!claimed.forceInclude && claimed.nicheVerdict !== 'MATCH') {
+      const context = await loadNicheContext(this.brandId);
+      if (context) {
+        const ruling = await judgeClip(context, claimed.fileName, rawBytes);
+        if (ruling.failed) {
+          await returnClipToQueue(this.brandId, claimed.driveFileId);
+          return { kind: 'not-judged', fileName: claimed.fileName };
+        }
+        await recordNicheRuling(this.brandId, claimed.driveFileId, ruling);
+        if (ruling.verdict !== 'MATCH') {
+          return { kind: 'off-topic', fileName: claimed.fileName, reason: ruling.reason || `Does not look like ${this.brandNiche} content.` };
+        }
+        if (ruling.reason) nicheNote = ruling.reason;
+      }
+    }
 
     // Real stills from the actual clip, so the caption writer can look at
     // the footage instead of guessing from the filename (ai-drive-caption-writer.ts).
@@ -80,11 +102,6 @@ export class DriveLibraryIngestService {
       platform,
       previewFrames,
     });
-    if (!draft.fitsNiche && !claimed.forceInclude) {
-      const reason = draft.nicheReason || `Does not look like ${this.brandNiche} content.`;
-      await markDriveClipOffTopic(this.brandId, claimed.driveFileId, reason);
-      return { kind: 'off-topic', fileName: claimed.fileName, reason };
-    }
     let { topic, caption, hookOverlay } = draft;
 
     // Content Creator's draft is created as an item right away (not just
@@ -97,6 +114,11 @@ export class DriveLibraryIngestService {
       caption,
       madeForKids: this.brandAudience === 'MADE_FOR_KIDS',
     });
+    // The item carries the gate's answer, so the niche agent's audit of
+    // waiting clips (niche-agent.ts) does not look at it a second time.
+    await prisma.contentItem
+      .update({ where: { id: item.id }, data: { nicheVerdict: claimed.forceInclude ? 'OWNER' : 'MATCH', nicheCheckedAt: new Date() } })
+      .catch(() => undefined);
     await logActivity(
       item.id,
       'Content Creator',
@@ -107,11 +129,9 @@ export class DriveLibraryIngestService {
     );
     await logActivity(
       item.id,
-      'Manager',
-      claimed.forceInclude ? 'Niche check skipped — you asked for this clip' : 'Checked it fits the channel',
-      claimed.forceInclude
-        ? 'It was set aside as not on topic and you brought it in anyway.'
-        : draft.nicheReason || `Fits ${this.brandNiche}.`,
+      'Niche Agent',
+      claimed.forceInclude ? 'Niche check skipped — you asked for this clip' : 'Checked it matches the niche',
+      nicheNote,
     );
 
     const review = await this.safeManagerReview({
@@ -200,6 +220,9 @@ export async function uploadClip(brandSlug: string, driveFileId: string, bytes: 
       access: 'public',
       contentType: 'video/mp4',
       addRandomSuffix: false,
+      // A clip the owner removed and later brought back is loaded a second
+      // time under the same name.
+      allowOverwrite: true,
     });
     return blob.url;
   }

@@ -211,25 +211,121 @@ export async function listDriveFolders(
  */
 export async function claimNextDriveClip(
   brandId: string,
-): Promise<{ driveFileId: string; fileName: string; forceInclude: boolean } | null> {
+): Promise<{ driveFileId: string; fileName: string; forceInclude: boolean; nicheVerdict: string | null } | null> {
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
       const next = await prisma.driveSourceClip.findFirst({
-        where: { brandId, status: 'QUEUED' },
-        // A clip the owner asked for by hand ("Bring it in anyway") goes first.
-        orderBy: [{ forceInclude: 'desc' }, { createdAt: 'asc' }],
+        where: { brandId, status: 'QUEUED', OR: [{ screeningSince: null }, { screeningSince: { lt: new Date(Date.now() - SCREENING_CLAIM_MS) } }] },
+        // A clip the owner asked for by hand ("Bring it in anyway") goes
+        // first, then clips the niche agent has already passed, then the rest.
+        orderBy: [{ forceInclude: 'desc' }, { nicheCheckedAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
       });
       if (!next) return null;
       const claimed = await prisma.driveSourceClip.updateMany({
         where: { id: next.id, status: 'QUEUED' },
-        data: { status: 'USED', usedAt: new Date() },
+        data: { status: 'USED', usedAt: new Date(), screeningSince: null },
       });
-      if (claimed.count === 1) return { driveFileId: next.driveFileId, fileName: next.fileName, forceInclude: next.forceInclude };
+      if (claimed.count === 1) {
+        return { driveFileId: next.driveFileId, fileName: next.fileName, forceInclude: next.forceInclude, nicheVerdict: next.nicheVerdict };
+      }
     }
     return null;
   } catch {
     return null;
   }
+}
+
+/** How long the niche agent may hold a clip it is looking at before the claim counts as lost. */
+const SCREENING_CLAIM_MS = 10 * 60_000;
+
+/**
+ * Hands the niche agent the oldest queued clip it has not judged yet, and
+ * marks it as being looked at so two passes never take the same one. Clips
+ * the owner asked for by hand are never screened.
+ */
+export async function claimClipForScreening(brandId: string): Promise<{ id: string; driveFileId: string; fileName: string } | null> {
+  try {
+    const stale = new Date(Date.now() - SCREENING_CLAIM_MS);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const next = await prisma.driveSourceClip.findFirst({
+        where: {
+          brandId,
+          status: 'QUEUED',
+          forceInclude: false,
+          nicheVerdict: null,
+          OR: [{ screeningSince: null }, { screeningSince: { lt: stale } }],
+        },
+        // A clip that was taken before and never judged (its download
+        // failed) goes behind the ones not tried yet, so it cannot hold
+        // up the line.
+        orderBy: [{ screeningSince: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
+      });
+      if (!next) return null;
+      const claimed = await prisma.driveSourceClip.updateMany({
+        where: { id: next.id, status: 'QUEUED', nicheVerdict: null, OR: [{ screeningSince: null }, { screeningSince: { lt: stale } }] },
+        data: { screeningSince: new Date() },
+      });
+      if (claimed.count === 1) return { id: next.id, driveFileId: next.driveFileId, fileName: next.fileName };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** The agent could not look at the clip this time (download failed) — it goes back in line untouched. */
+export async function releaseScreeningClaim(clipId: string): Promise<void> {
+  await prisma.driveSourceClip.updateMany({ where: { id: clipId }, data: { screeningSince: null } }).catch(() => undefined);
+}
+
+/**
+ * Stores the niche agent's ruling on a file. A match stays queued, now
+ * first in line to be loaded. Anything else leaves the queue for the "Not
+ * on topic" list — the file in Drive is never touched either way.
+ */
+export async function recordNicheRuling(
+  brandId: string,
+  driveFileId: string,
+  ruling: { verdict: 'MATCH' | 'UNSURE' | 'NO_MATCH'; sees: string; reason: string; model: string },
+): Promise<void> {
+  const judged = {
+    nicheVerdict: ruling.verdict,
+    nicheSees: ruling.sees.slice(0, 200) || null,
+    nicheCheckedAt: new Date(),
+    nicheModel: ruling.model || null,
+    screeningSince: null,
+  };
+  await prisma.driveSourceClip
+    .updateMany({
+      where: { brandId, driveFileId },
+      data:
+        ruling.verdict === 'MATCH'
+          ? judged
+          : { ...judged, status: 'OFF_TOPIC', skipReason: ruling.reason.slice(0, 240) || null, usedAt: new Date() },
+    })
+    .catch(() => undefined);
+}
+
+/** A clip that was taken for loading but could not be judged this time goes back in line, as if it had never been taken. */
+export async function returnClipToQueue(brandId: string, driveFileId: string): Promise<void> {
+  await prisma.driveSourceClip
+    .updateMany({ where: { brandId, driveFileId, status: 'USED' }, data: { status: 'QUEUED', usedAt: null } })
+    .catch(() => undefined);
+}
+
+/**
+ * The owner removed a waiting clip as off-niche (the "Remove off-niche
+ * clips" button). It joins the "Not on topic" list, where it can still be
+ * brought back, and becomes an example the niche agent learns from. The
+ * Drive file is not touched.
+ */
+export async function markDriveClipOwnerRemoved(brandId: string, driveFileId: string, reason: string): Promise<void> {
+  await prisma.driveSourceClip
+    .updateMany({
+      where: { brandId, driveFileId },
+      data: { status: 'OFF_TOPIC', ownerSaidNo: true, forceInclude: false, skipReason: reason.slice(0, 240) || null, usedAt: new Date() },
+    })
+    .catch(() => undefined);
 }
 
 /**
@@ -241,13 +337,13 @@ export async function claimNextDriveClip(
 export async function driveFileForItem(
   brandId: string,
   rawAssetPath: string | null,
-): Promise<{ driveFileId: string; fileName: string } | null> {
+): Promise<{ driveFileId: string; fileName: string; forceInclude: boolean } | null> {
   const match = rawAssetPath?.match(/\/([A-Za-z0-9_-]{10,})-raw\.mp4(?:[?#].*)?$/);
   if (!match) return null;
   const clip = await prisma.driveSourceClip.findUnique({
     where: { brandId_driveFileId: { brandId, driveFileId: match[1]! } },
   });
-  return clip ? { driveFileId: clip.driveFileId, fileName: clip.fileName } : null;
+  return clip ? { driveFileId: clip.driveFileId, fileName: clip.fileName, forceInclude: clip.forceInclude } : null;
 }
 
 /**
@@ -272,16 +368,16 @@ export async function markDriveClipOffTopic(brandId: string, driveFileId: string
     .catch(() => undefined);
 }
 
-/** The clips the niche check set aside for this brand, newest first — the owner's "Not on topic" list. */
+/** The clips the niche agent set aside for this brand, newest first — the owner's "Not on topic" list. */
 export async function listOffTopicDriveClips(
   brandId: string,
   limit = 30,
-): Promise<Array<{ id: string; fileName: string; skipReason: string | null }>> {
+): Promise<Array<{ id: string; fileName: string; skipReason: string | null; nicheVerdict: string | null; nicheSees: string | null }>> {
   return prisma.driveSourceClip.findMany({
     where: { brandId, status: 'OFF_TOPIC' },
     orderBy: { usedAt: 'desc' },
     take: limit,
-    select: { id: true, fileName: true, skipReason: true },
+    select: { id: true, fileName: true, skipReason: true, nicheVerdict: true, nicheSees: true },
   });
 }
 
@@ -296,7 +392,7 @@ export async function requeueOffTopicDriveClip(brandId: string, clipId: string):
   if (!clip) return null;
   const updated = await prisma.driveSourceClip.updateMany({
     where: { id: clip.id, brandId, status: 'OFF_TOPIC' },
-    data: { status: 'QUEUED', forceInclude: true, usedAt: null },
+    data: { status: 'QUEUED', forceInclude: true, ownerSaidNo: false, usedAt: null, screeningSince: null },
   });
   return updated.count === 1 ? { fileName: clip.fileName } : null;
 }

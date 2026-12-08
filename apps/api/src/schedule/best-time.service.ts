@@ -2,35 +2,48 @@ import type { Audience, Platform } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
 import { SocialConnectionService } from '../integration/social-connection.service.js';
 import { logActivity } from '../activity/activity-log.service.js';
-import { collectAccountStats, type AccountStats } from './account-stats.js';
-import { analyseBestTimes, type AnalystOutput, type AnalystPlatformInput, type Boost } from './best-time-analyst.js';
+import { noteAgentRun } from '../agents/agent-run.js';
+import { collectAccountStats, type AccountAccess } from './account-stats.js';
+import { debateBestTimes, type Boost, type Confidence, type DebateOutput, type DebatePlatformInput, type Ruling } from './best-time-debate.js';
 import { isGrid, normalizeGrid, priorGrid } from './best-time-prior.js';
+import { buildEvidence, evidenceKey, type AccountNumbers, type Evidence } from './evidence.js';
+import { measureDuePosts, withMeasurements } from './result-tracker.js';
 import { planSchedule, topHoursByWeekday, type PlanReason } from './schedule-planner.js';
-import { formatLocal, isValidTimeZone, localParts, timeZoneLabel, WEEKDAY_NAMES } from './time-zone.js';
+import { formatLocal, isValidTimeZone, timeZoneLabel, WEEKDAY_NAMES } from './time-zone.js';
 
 /**
- * The timing agent. Two jobs:
+ * The timing agent. It works around the clock (hourly pass, see
+ * apps/web/app/api/cron/best-time) and does four things:
  *
- *  - research (researchBrand, run daily and on "Research now"): work out,
- *    for each platform a brand posts to, how good every hour of the week
- *    is on its audience's clock — from published research, from what the
- *    connected account itself reports, and from an AI pass that knows what
- *    the brand is — and store that as a BestTimeProfile.
+ *  - measures: reads every video this app published about a day after it
+ *    went out, so results are compared like with like (result-tracker.ts);
  *
- *  - re-timing (optimizeBrand, run right after an approval and by the
- *    publish cron): move a scheduled video that sits at a weak hour, or
- *    too close to another post, to a strong free hour. It only ever
- *    changes *when* an already-approved video goes out — never whether it
- *    goes out, so the approval gate is untouched. A video marked "keep
- *    exactly this time" is never moved, and each video is placed once.
+ *  - researches (researchBrand): for each platform a brand posts to, sets
+ *    published research against what the connected account's own numbers
+ *    show, has the two argued out and ruled on (best-time-debate.ts), and
+ *    stores the outcome as a BestTimeProfile — the scores, the two cases,
+ *    the verdict and how sure it is;
+ *
+ *  - places (optimizeBrand, also run the moment a video is approved): moves
+ *    a scheduled video that sits at a weak hour, or too close to another
+ *    post, to a strong free hour — giving every strong hour a fair test
+ *    rather than always using the same one, so the account's own numbers
+ *    keep getting better;
+ *
+ *  - reviews (reviewBrand): when new numbers change the verdict, looks
+ *    again at videos it placed earlier that are still some hours away.
+ *
+ * It only ever changes *when* an already-approved video goes out — never
+ * whether it goes out, so the approval gate is untouched. A video marked
+ * "keep exactly this time" is never moved.
  */
 
 /** Platforms whose accounts can be read for their own numbers. */
 const RESEARCHABLE: readonly Platform[] = ['YOUTUBE', 'INSTAGRAM', 'FACEBOOK'];
-/** Fewer own posts than this say nothing reliable about hours. */
-const MIN_POSTS_TO_LEARN = 8;
-/** How strongly one hour's own-post average is pulled toward "ordinary" — higher means slower to believe a few posts. */
-const SHRINK = 4;
+/** An account is read again once its last look is older than this. */
+const RECHECK_AFTER_MS = 5 * 3_600_000;
+/** A video this close to going out is left where it is when the verdict changes. */
+const REVIEW_LEAD_MS = 3 * 3_600_000;
 // Its own instance rather than bootstrap.ts's, which would import this file back.
 const socialConnectionService = new SocialConnectionService(process.env.COMPOSIO_API_KEY);
 const PLATFORM_NAME: Record<Platform, string> = { YOUTUBE: 'YouTube', INSTAGRAM: 'Instagram', FACEBOOK: 'Facebook', TIKTOK: 'TikTok' };
@@ -43,8 +56,22 @@ export interface BestTimeView {
   postsAnalyzed: number;
   /** Null when this is the built-in starting point and no research has run yet. */
   researchedAt: Date | null;
+  /** When the agent last looked at the account. */
+  checkedAt: Date | null;
   grid: number[][];
   topHours: Array<{ weekday: number; hours: number[] }>;
+  /** The debate. Empty strings before the first research. */
+  generalCase: string;
+  accountCase: string;
+  verdict: string;
+  confidence: Confidence;
+  /** 0..100 — how much of the decision comes from the account's own numbers. */
+  accountShare: number;
+  hoursTried: number;
+  /** What each side alone would pick, for showing them next to each other. */
+  generalTopHours: Array<{ weekday: number; hours: number[] }>;
+  accountTopHours: Array<{ weekday: number; hours: number[] }> | null;
+  judgedBy: string;
 }
 
 export interface ScheduleMove {
@@ -55,74 +82,19 @@ export interface ScheduleMove {
   reason: PlanReason;
 }
 
-interface Scores {
-  grid: number[][];
-  source: 'GENERAL' | 'ACCOUNT';
-  basis: string;
-  postsAnalyzed: number;
-  ownPostNotes: string[];
-  hasFollowerActivity: boolean;
+export interface TimingPass {
+  brand: string;
+  ok: boolean;
+  researched: boolean;
+  measured: number;
+  moved: number;
+  error?: string;
 }
 
-/** Published research, bent by whatever the account's own numbers say. Pure — no network, no database. */
-export function buildScores(platform: Platform, stats: AccountStats, timeZone: string, now = new Date()): Scores {
-  let grid = priorGrid(platform);
-  const used: string[] = ['published research on when people use ' + PLATFORM_NAME[platform]];
-  const ownPostNotes: string[] = [];
-  let source: Scores['source'] = 'GENERAL';
-
-  const yearAgo = now.getTime() - 365 * 86_400_000;
-  const posts = stats.posts.filter((post) => post.at.getTime() >= yearAgo && post.at.getTime() <= now.getTime());
-  const mean = posts.reduce((sum, post) => sum + post.engagement, 0) / Math.max(1, posts.length);
-  let postsAnalyzed = 0;
-  if (posts.length >= MIN_POSTS_TO_LEARN && mean > 0) {
-    const sum = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
-    const weight = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
-    const exact = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
-    for (const post of posts) {
-      const local = localParts(post.at, timeZone);
-      const ratio = Math.min(4, post.engagement / mean);
-      exact[local.weekday]![local.hour]! += 1;
-      // A post says most about its own hour and a little about the hours beside it.
-      for (const [shift, share] of [[0, 1], [-1, 0.5], [1, 0.5]] as const) {
-        const hour = local.hour + shift;
-        if (hour < 0 || hour > 23) continue;
-        sum[local.weekday]![hour]! += ratio * share;
-        weight[local.weekday]![hour]! += share;
-      }
-    }
-    const factor = sum.map((row, weekday) => row.map((value, hour) => (value + SHRINK) / (weight[weekday]![hour]! + SHRINK)));
-    grid = grid.map((row, weekday) => row.map((value, hour) => value * factor[weekday]![hour]!));
-    for (let weekday = 0; weekday < 7; weekday += 1) {
-      for (let hour = 0; hour < 24; hour += 1) {
-        const n = exact[weekday]![hour]!;
-        const f = factor[weekday]![hour]!;
-        if (n >= 2 && (f >= 1.25 || f <= 0.8)) {
-          ownPostNotes.push(`${n} posts around ${WEEKDAY_NAMES[weekday]} ${hour}:00 did ${f >= 1.25 ? 'better' : 'worse'} than this account's usual`);
-        }
-      }
-    }
-    postsAnalyzed = posts.length;
-    source = 'ACCOUNT';
-    used.push(`how ${posts.length} of this account's own posts did`);
-  }
-
-  const hasFollowerActivity = !!stats.online && isGrid(stats.online) && Math.max(...stats.online.flat()) > 0;
-  if (hasFollowerActivity) {
-    const peak = Math.max(...stats.online!.flat());
-    grid = grid.map((row, weekday) => row.map((value, hour) => value * (0.35 + 0.65 * (stats.online![weekday]![hour]! / peak))));
-    source = 'ACCOUNT';
-    used.push("the hours this account's followers are online");
-  }
-
-  return {
-    grid: normalizeGrid(grid),
-    source,
-    basis: `Based on ${joinWords(used)}.`,
-    postsAnalyzed,
-    ownPostNotes: ownPostNotes.slice(0, 12),
-    hasFollowerActivity,
-  };
+/** Kept for callers and tests that only want the scores: published research combined with an account's numbers. */
+export function buildScores(platform: Platform, numbers: AccountNumbers, timeZone: string, now = new Date()) {
+  const evidence = buildEvidence({ general: priorGrid(platform), numbers, timeZone, now });
+  return { grid: evidence.final, source: evidence.account ? ('ACCOUNT' as const) : ('GENERAL' as const), postsAnalyzed: evidence.postsAnalyzed, evidence };
 }
 
 export function applyBoosts(grid: number[][], boosts: Boost[]): number[][] {
@@ -153,11 +125,36 @@ function strongestTimes(grid: number[][]): string {
   return picked.map((slot) => `${WEEKDAY_NAMES[slot.weekday]} ${String(slot.hour).padStart(2, '0')}:00`).join(', ');
 }
 
-function plainSummary(platform: Platform, scores: Pick<Scores, 'grid' | 'source'>, timeZone: string): string {
-  const lead = `Strongest times on ${PLATFORM_NAME[platform]} (${timeZoneLabel(timeZone)} time): ${strongestTimes(scores.grid)}.`;
-  return scores.source === 'ACCOUNT'
-    ? `${lead} This uses the account's own numbers.`
-    : `${lead} This rests on published research only — the account has not given enough numbers of its own yet.`;
+/** The ruling written straight from the numbers — used when no model answered, and for anything a model left blank. */
+export function plainRuling(platform: Platform, evidence: Evidence, connected: boolean, timeZone: string): Omit<Ruling, 'boosts' | 'accountWeight'> & { confidence: Confidence } {
+  const name = PLATFORM_NAME[platform];
+  const generalCase = `Large published studies of ${name} point to ${strongestTimes(evidence.general)} (${timeZoneLabel(timeZone)} time) as the strongest times.`;
+  const share = Math.round(evidence.weight * 100);
+  let accountCase: string;
+  let verdict: string;
+  let confidence: Confidence = 'LOW';
+  if (!connected) {
+    accountCase = `No ${name} account is connected for this brand, so it has no numbers of its own to argue with.`;
+    verdict = `General research decides for now. Connect the ${name} account and the agent starts measuring this brand's own results.`;
+  } else if (!evidence.account) {
+    accountCase = `The account is connected but only ${evidence.postsAnalyzed} of its posts could be compared — too few to say which hours work better for it.`;
+    verdict = 'General research decides for now. The agent is spreading new posts across the strong hours and measuring each one a day later, so the account builds its own answer.';
+  } else {
+    const basis = [
+      evidence.postsAnalyzed ? `${evidence.postsAnalyzed} of its own posts${evidence.postsMeasured ? ` (${evidence.postsMeasured} measured a day after publishing)` : ''}` : '',
+      evidence.hasFollowerActivity ? 'the hours its followers are online' : '',
+    ].filter(Boolean);
+    accountCase = `From ${joinWords(basis)}, this account's strongest times are ${strongestTimes(evidence.account)}.${evidence.hoursTried > 0 && evidence.hoursTried < 4 ? ` Its posts have only gone out in ${evidence.hoursTried} different hour${evidence.hoursTried === 1 ? '' : 's'} of the day, so the other hours are untested.` : ''}`;
+    verdict =
+      (evidence.agreement ?? 0) >= 0.6
+        ? `The two agree on most of the strongest times, so the plan is solid. The account's own numbers count for ${share}% of the decision.`
+        : `The two disagree on several times. The account's own numbers count for ${share}% of the decision — that share grows as more posts are measured across more hours.`;
+    confidence = evidence.weight >= 0.6 ? 'HIGH' : evidence.weight >= 0.3 ? 'MEDIUM' : 'LOW';
+  }
+  const summary = `Strongest times on ${name} (${timeZoneLabel(timeZone)} time): ${strongestTimes(evidence.final)}. ${
+    evidence.account ? `The account's own numbers make up ${share}% of this.` : 'This rests on general research until the account has enough numbers of its own.'
+  }`;
+  return { generalCase, accountCase, verdict, summary, confidence };
 }
 
 function zoneOf(brand: { audienceTimeZone: string }): string {
@@ -177,107 +174,200 @@ function withTimeout<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([work.catch(() => fallback), new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
 }
 
+type BrandRow = NonNullable<Awaited<ReturnType<typeof prisma.brand.findUnique>>>;
+
+const EMPTY_NUMBERS: AccountNumbers = { online: null, posts: [] };
+
 export class BestTimeService {
+  private async accessFor(brand: { id: string; slug: string }, platform: Platform): Promise<AccountAccess | null> {
+    const apiKey = process.env.COMPOSIO_API_KEY;
+    if (!apiKey || !socialConnectionService.isConfigured) return null;
+    const connected = await socialConnectionService.getConnectedAccount(brand.id, platform).catch(() => null);
+    if (!connected) return null;
+    return { apiKey, userId: connected.userId ?? brand.slug, connectedAccountId: connected.composioConnectedAccountId, pageId: connected.pageId };
+  }
+
   /** Rebuilds the profiles of one brand. Reads the brand's connected accounts; changes nothing on any platform. */
   async researchBrand(brandId: string, now = new Date()): Promise<BestTimeView[]> {
     const brand = await prisma.brand.findUnique({ where: { id: brandId } });
     if (!brand) throw new Error(`No brand ${brandId}`);
+    const { changed } = await this.research(brand, now);
+    if (changed.length > 0) await this.reviewBrand(brand.id, changed, now);
+    return this.viewsForBrand(brand);
+  }
+
+  private async research(brand: BrandRow, now: Date): Promise<{ changed: Platform[]; read: string[] }> {
     const timeZone = zoneOf(brand);
     const platforms = enabledPlatforms(brand).filter((platform) => RESEARCHABLE.includes(platform));
+    const stored = await prisma.bestTimeProfile.findMany({ where: { brandId: brand.id } });
 
-    const scored = await Promise.all(
+    const gathered = await Promise.all(
       platforms.map(async (platform) => {
-        let stats: AccountStats = { online: null, posts: [] };
-        const apiKey = process.env.COMPOSIO_API_KEY;
-        if (apiKey && socialConnectionService.isConfigured) {
-          const connected = await socialConnectionService.getConnectedAccount(brand.id, platform).catch(() => null);
-          if (connected) {
-            stats = await withTimeout(
-              collectAccountStats(
-                platform,
-                { apiKey, userId: connected.userId ?? brand.slug, connectedAccountId: connected.composioConnectedAccountId, pageId: connected.pageId },
-                timeZone,
-                now,
-              ),
-              30_000,
-              stats,
-            );
-          }
-        }
-        return { platform, scores: buildScores(platform, stats, timeZone, now) };
+        const access = await this.accessFor(brand, platform);
+        let numbers = access ? await withTimeout(collectAccountStats(platform, access, timeZone, now), 30_000, EMPTY_NUMBERS) : EMPTY_NUMBERS;
+        if (platform === 'YOUTUBE') numbers = { ...numbers, posts: await withMeasurements(brand.id, platform, numbers.posts).catch(() => numbers.posts) };
+        const prior = priorGrid(platform);
+        // Scored first against the bare research, so the fingerprint does not depend on an earlier ruling.
+        const first = buildEvidence({ general: prior, numbers, timeZone, now });
+        const key = evidenceKey({ context: [brand.niche, brand.audience, timeZone, platform, access ? 'connected' : 'not'].join('|'), evidence: first });
+        const profile = stored.find((row) => row.platform === platform) ?? null;
+        const settled = !!profile && profile.timeZone === timeZone && profile.evidenceKey === key && !!profile.verdict;
+        return { platform, connected: !!access, numbers, prior, first, key, profile, settled };
       }),
     );
 
-    const analystInput: AnalystPlatformInput[] = scored.map(({ platform, scores }) => ({
-      platform,
-      topHours: topHoursByWeekday(scores.grid, 3, brand.minPostGapHours),
-      postsAnalyzed: scores.postsAnalyzed,
-      ownPostNotes: scores.ownPostNotes,
-      hasFollowerActivity: scores.hasFollowerActivity,
+    // Only accounts whose evidence changed are argued again.
+    const open = gathered.filter((entry) => !entry.settled);
+    const debateInput: DebatePlatformInput[] = open.map((entry) => ({
+      platform: entry.platform,
+      connected: entry.connected,
+      generalTop: topHoursByWeekday(entry.first.general, 3, brand.minPostGapHours),
+      accountTop: entry.first.account ? topHoursByWeekday(entry.first.account, 3, brand.minPostGapHours) : null,
+      postsAnalyzed: entry.first.postsAnalyzed,
+      postsMeasured: entry.first.postsMeasured,
+      tried: entry.first.tried,
+      hasFollowerActivity: entry.first.hasFollowerActivity,
+      notes: entry.first.notes,
+      agreement: entry.first.agreement,
+      band: entry.first.band,
+      naturalWeight: entry.first.weight,
     }));
-    const analysis: AnalystOutput = await analyseBestTimes({
-      brandName: brand.name,
-      niche: brand.niche,
-      audience: brand.audience as Audience,
-      timeZone,
-      platforms: analystInput,
-    }).catch((err) => {
-      console.error('[best-time] analyst failed', brand.slug, err);
-      return {} as AnalystOutput;
-    });
+    const undecided: DebateOutput = { rulings: {}, judgedBy: '' };
+    const debate: DebateOutput =
+      open.length > 0
+        ? await debateBestTimes({ brandName: brand.name, niche: brand.niche, audience: brand.audience as Audience, timeZone, platforms: debateInput }).catch((err) => {
+            console.error('[best-time] debate failed', brand.slug, err);
+            return undecided;
+          })
+        : undecided;
 
-    for (const { platform, scores } of scored) {
-      const advice = analysis[platform];
-      const grid = advice?.boosts.length ? applyBoosts(scores.grid, advice.boosts) : scores.grid;
-      const summary = advice?.summary || plainSummary(platform, { grid, source: scores.source }, timeZone);
+    const changed: Platform[] = [];
+    const read: string[] = [];
+    for (const entry of gathered) {
+      const { platform, profile } = entry;
+      const ruling: Ruling | undefined = debate.rulings[platform];
+      const boosts: Boost[] = entry.settled ? safeBoosts(profile!.boosts) : (ruling?.boosts ?? []);
+      const general = boosts.length ? applyBoosts(entry.prior, boosts) : entry.prior;
+      const chosenWeight = entry.settled ? profile!.accountWeight : (ruling?.accountWeight ?? undefined);
+      const evidence = buildEvidence({ general, numbers: entry.numbers, timeZone, now, weight: chosenWeight });
+      const plain = plainRuling(platform, evidence, entry.connected, timeZone);
+      // A verdict cannot be surer than its evidence: with no account side it is never "high".
+      let confidence: Confidence = entry.settled ? (profile!.confidence as Confidence) : (ruling?.confidence ?? plain.confidence);
+      if (!evidence.account && confidence === 'HIGH') confidence = 'MEDIUM';
+
+      const grid = JSON.stringify(evidence.final);
+      const gridChanged = !profile || profile.grid !== grid || profile.timeZone !== timeZone;
+      if (gridChanged) changed.push(platform);
+      const used = [
+        `published research on when people use ${PLATFORM_NAME[platform]}`,
+        ...(evidence.postsAnalyzed ? [`how ${evidence.postsAnalyzed} of this account's own posts did`] : []),
+        ...(evidence.hasFollowerActivity ? ["the hours this account's followers are online"] : []),
+      ];
       const data = {
-        grid: JSON.stringify(grid),
+        grid,
         timeZone,
-        source: scores.source,
-        basis: advice ? `${scores.basis} Then adjusted by the AI analyst for what this brand is and who it is for.` : scores.basis,
-        summary,
-        postsAnalyzed: scores.postsAnalyzed,
-        researchedAt: now,
+        source: evidence.account ? 'ACCOUNT' : 'GENERAL',
+        basis: `Based on ${joinWords(used)}.`,
+        summary: (entry.settled ? profile!.summary : ruling?.summary) || plain.summary,
+        postsAnalyzed: evidence.postsAnalyzed,
+        researchedAt: gridChanged || !entry.settled ? now : profile!.researchedAt,
+        checkedAt: now,
+        generalCase: (entry.settled ? profile!.generalCase : ruling?.generalCase) || plain.generalCase,
+        accountCase: (entry.settled ? profile!.accountCase : ruling?.accountCase) || plain.accountCase,
+        verdict: (entry.settled ? profile!.verdict : ruling?.verdict) || plain.verdict,
+        confidence,
+        accountWeight: evidence.weight,
+        generalGrid: JSON.stringify(evidence.general),
+        accountGrid: evidence.account ? JSON.stringify(evidence.account) : null,
+        boosts: JSON.stringify(boosts),
+        tried: JSON.stringify(evidence.tried),
+        hoursTried: evidence.tried.filter((count) => count > 0).length,
+        // Left blank when no model ruled, so the next pass asks again.
+        evidenceKey: entry.settled || ruling ? entry.key : '',
+        judgedBy: entry.settled ? profile!.judgedBy : ruling ? debate.judgedBy : '',
       };
       await prisma.bestTimeProfile.upsert({
         where: { brandId_platform: { brandId: brand.id, platform } },
         create: { brandId: brand.id, platform, ...data },
         update: data,
       });
+      read.push(
+        entry.connected
+          ? `${PLATFORM_NAME[platform]}: ${evidence.postsAnalyzed} posts compared${evidence.postsMeasured ? `, ${evidence.postsMeasured} measured a day after publishing` : ''}${evidence.hasFollowerActivity ? ', follower hours read' : ''}`
+          : `${PLATFORM_NAME[platform]}: not connected — general research only`,
+      );
     }
-    return this.viewsForBrand(brand);
+    return { changed, read };
   }
 
-  /** Research for every brand with the agent on, oldest research first, until the time budget runs out. */
-  async researchAll(budgetMs: number, now = new Date()): Promise<Array<{ brand: string; ok: boolean; error?: string }>> {
+  /**
+   * One round-the-clock pass over every brand with the agent on: measure
+   * what was published a day ago, read again any account not looked at for
+   * a few hours, and place or re-place scheduled videos. Brands looked at
+   * longest ago go first; whatever the time budget does not reach is first
+   * in line on the next pass.
+   */
+  async runPass(budgetMs: number, now = new Date()): Promise<TimingPass[]> {
     const deadline = Date.now() + budgetMs;
-    const brands = await prisma.brand.findMany({
-      where: { timingAgent: true },
-      include: { bestTimeProfiles: { select: { researchedAt: true } } },
-    });
-    const lastRun = (brand: (typeof brands)[number]) => Math.min(...brand.bestTimeProfiles.map((profile) => profile.researchedAt.getTime()), brand.bestTimeProfiles.length ? Infinity : 0);
-    brands.sort((a, b) => lastRun(a) - lastRun(b));
-    const results: Array<{ brand: string; ok: boolean; error?: string }> = [];
-    for (const brand of brands) {
+    const brands = await prisma.brand.findMany({ where: { timingAgent: true }, include: { bestTimeProfiles: { select: { checkedAt: true } } } });
+    const lastLook = (brand: (typeof brands)[number]) =>
+      brand.bestTimeProfiles.length ? Math.min(...brand.bestTimeProfiles.map((profile) => profile.checkedAt.getTime())) : 0;
+    brands.sort((a, b) => lastLook(a) - lastLook(b));
+
+    const results: TimingPass[] = [];
+    // A few at a time: each brand waits on its accounts and, when its
+    // evidence changed, on the ruling — neither uses this machine.
+    for (let index = 0; index < brands.length; index += 3) {
       if (Date.now() > deadline) break;
-      try {
-        await this.researchBrand(brand.id, now);
-        results.push({ brand: brand.slug, ok: true });
-      } catch (err) {
-        results.push({ brand: brand.slug, ok: false, error: err instanceof Error ? err.message : String(err) });
-      }
+      const batch = brands.slice(index, index + 3);
+      results.push(...(await Promise.all(batch.map((brand) => this.passBrand(brand, lastLook(brand), now)))));
     }
     return results;
+  }
+
+  private async passBrand(brand: BrandRow, lastLook: number, now: Date): Promise<TimingPass> {
+    const result: TimingPass = { brand: brand.slug, ok: true, researched: false, measured: 0, moved: 0 };
+    const said: string[] = [];
+    try {
+      if (enabledPlatforms(brand).includes('YOUTUBE')) {
+        const access = await this.accessFor(brand, 'YOUTUBE');
+        if (access) result.measured = await withTimeout(measureDuePosts(brand.id, access, now), 25_000, 0);
+        if (result.measured) said.push(`Measured ${result.measured} video${result.measured === 1 ? '' : 's'} a day after publishing.`);
+      }
+      if (now.getTime() - lastLook >= RECHECK_AFTER_MS || result.measured > 0) {
+        const { changed, read } = await this.research(brand, now);
+        result.researched = true;
+        said.push(`Read ${read.join('; ')}.`);
+        if (changed.length > 0) {
+          said.push(`New best times for ${joinWords(changed.map((platform) => PLATFORM_NAME[platform]))}.`);
+          result.moved += (await this.reviewBrand(brand.id, changed, now)).length;
+        } else {
+          said.push('Best times unchanged.');
+        }
+      }
+      result.moved += (await this.optimizeBrand(brand.id, now)).length;
+      if (result.moved) said.push(`Moved ${result.moved} scheduled video${result.moved === 1 ? '' : 's'} to a better time.`);
+    } catch (err) {
+      result.ok = false;
+      result.error = err instanceof Error ? err.message : String(err);
+      said.push('This pass hit a problem and will be tried again on the next one.');
+      console.error('[best-time] pass failed', brand.slug, err);
+    }
+    await noteAgentRun(brand.id, 'TIMING', said.length ? said.join(' ') : 'Checked the schedule — nothing needed moving.', now);
+    return result;
   }
 
   /** What the agent currently believes, per platform the brand posts to — stored research, or the starting point before any has run. */
   async viewsForBrand(brand: { id: string; enabledPlatforms: string; audienceTimeZone: string; minPostGapHours: number }): Promise<BestTimeView[]> {
     const timeZone = zoneOf(brand);
     const stored = await prisma.bestTimeProfile.findMany({ where: { brandId: brand.id } });
+    const top = (grid: number[][]) => topHoursByWeekday(grid, 3, brand.minPostGapHours);
     return enabledPlatforms(brand).map((platform) => {
       const profile = stored.find((row) => row.platform === platform && row.timeZone === timeZone);
       const grid = profile ? safeGrid(profile.grid) : null;
       if (profile && grid) {
+        const generalGrid = (profile.generalGrid && safeGrid(profile.generalGrid)) || priorGrid(platform);
+        const accountGrid = profile.accountGrid ? safeGrid(profile.accountGrid) : null;
         return {
           platform,
           source: profile.source === 'ACCOUNT' ? 'ACCOUNT' : 'GENERAL',
@@ -285,8 +375,18 @@ export class BestTimeService {
           summary: profile.summary,
           postsAnalyzed: profile.postsAnalyzed,
           researchedAt: profile.researchedAt,
+          checkedAt: profile.checkedAt,
           grid,
-          topHours: topHoursByWeekday(grid, 3, brand.minPostGapHours),
+          topHours: top(grid),
+          generalCase: profile.generalCase,
+          accountCase: profile.accountCase,
+          verdict: profile.verdict,
+          confidence: profile.confidence === 'HIGH' || profile.confidence === 'MEDIUM' ? profile.confidence : 'LOW',
+          accountShare: Math.round(profile.accountWeight * 100),
+          hoursTried: profile.hoursTried,
+          generalTopHours: top(generalGrid),
+          accountTopHours: accountGrid ? top(accountGrid) : null,
+          judgedBy: profile.judgedBy,
         };
       }
       const prior = priorGrid(platform);
@@ -294,18 +394,29 @@ export class BestTimeService {
         platform,
         source: 'GENERAL',
         basis: `Based on published research on when people use ${PLATFORM_NAME[platform]}.`,
-        summary: plainSummary(platform, { grid: prior, source: 'GENERAL' }, timeZone),
+        summary: `Strongest times on ${PLATFORM_NAME[platform]} (${timeZoneLabel(timeZone)} time): ${strongestTimes(prior)}. The agent has not read this account yet — it does so within the hour.`,
         postsAnalyzed: 0,
         researchedAt: null,
+        checkedAt: null,
         grid: prior,
-        topHours: topHoursByWeekday(prior, 3, brand.minPostGapHours),
+        topHours: top(prior),
+        generalCase: '',
+        accountCase: '',
+        verdict: '',
+        confidence: 'LOW',
+        accountShare: 0,
+        hoursTried: 0,
+        generalTopHours: top(prior),
+        accountTopHours: null,
+        judgedBy: '',
       };
     });
   }
 
-  private async gridFor(brandId: string, platform: Platform, timeZone: string): Promise<number[][]> {
+  private async profileFor(brandId: string, platform: Platform, timeZone: string): Promise<{ grid: number[][]; tried: number[] | undefined }> {
     const profile = await prisma.bestTimeProfile.findUnique({ where: { brandId_platform: { brandId, platform } } });
-    return (profile && profile.timeZone === timeZone && safeGrid(profile.grid)) || priorGrid(platform);
+    const usable = profile && profile.timeZone === timeZone ? safeGrid(profile.grid) : null;
+    return { grid: usable || priorGrid(platform), tried: usable ? safeTried(profile!.tried) : undefined };
   }
 
   /** Times on one account that will not move, as the planner needs them. */
@@ -326,7 +437,8 @@ export class BestTimeService {
   /**
    * Places every scheduled video of this brand the agent has not looked at
    * yet. Does nothing when the brand's agent is off. Safe to call often:
-   * a video is placed once and then counts as fixed.
+   * a video is placed once, and looked at again only if the verdict for
+   * its account later changes (reviewBrand).
    */
   async optimizeBrand(brandId: string, now = new Date()): Promise<ScheduleMove[]> {
     const brand = await prisma.brand.findUnique({
@@ -334,40 +446,82 @@ export class BestTimeService {
       select: { id: true, timingAgent: true, audienceTimeZone: true, minPostGapHours: true },
     });
     if (!brand?.timingAgent) return [];
-    const timeZone = zoneOf(brand);
-
     const waiting = await prisma.contentItem.findMany({
       where: { brandId, status: 'APPROVED', scheduledFor: { gt: now }, scheduleLocked: false, scheduleOptimizedAt: null },
-      select: { id: true, platform: true, scheduledFor: true },
+      select: { id: true, platform: true, scheduledFor: true, requestedFor: true },
     });
+    return this.place(brand, waiting, now, false);
+  }
+
+  /**
+   * After the verdict for an account changed: looks again at videos placed
+   * earlier that are still some hours away. A video whose hour is still
+   * strong stays exactly where it is — only one now sitting at a weak hour
+   * moves.
+   */
+  async reviewBrand(brandId: string, platforms: Platform[], now = new Date()): Promise<ScheduleMove[]> {
+    const brand = await prisma.brand.findUnique({
+      where: { id: brandId },
+      select: { id: true, timingAgent: true, audienceTimeZone: true, minPostGapHours: true },
+    });
+    if (!brand?.timingAgent || platforms.length === 0) return [];
+    const placed = await prisma.contentItem.findMany({
+      where: {
+        brandId,
+        platform: { in: platforms },
+        status: 'APPROVED',
+        scheduledFor: { gt: new Date(now.getTime() + REVIEW_LEAD_MS) },
+        scheduleLocked: false,
+        scheduleOptimizedAt: { not: null },
+      },
+      select: { id: true, platform: true, scheduledFor: true, requestedFor: true },
+    });
+    return this.place(brand, placed, now, true);
+  }
+
+  private async place(
+    brand: { id: string; audienceTimeZone: string; minPostGapHours: number },
+    waiting: Array<{ id: string; platform: string; scheduledFor: Date | null; requestedFor: Date | null }>,
+    now: Date,
+    review: boolean,
+  ): Promise<ScheduleMove[]> {
+    const timeZone = zoneOf(brand);
     const moves: ScheduleMove[] = [];
     for (const platform of [...new Set(waiting.map((item) => item.platform as Platform))]) {
-      const items = waiting.filter((item) => item.platform === platform).map((item) => ({ id: item.id, scheduledFor: item.scheduledFor! }));
+      const mine = waiting.filter((item) => item.platform === platform);
+      const items = mine.map((item) => ({ id: item.id, scheduledFor: item.scheduledFor! }));
+      const { grid, tried } = await this.profileFor(brand.id, platform, timeZone);
       const plan = planSchedule({
         now,
         timeZone,
-        grid: await this.gridFor(brandId, platform, timeZone),
+        grid,
+        tried,
         minGapHours: brand.minPostGapHours,
-        taken: await this.takenTimes(brandId, platform, brand.minPostGapHours, now, items.map((item) => item.id)),
+        taken: await this.takenTimes(brand.id, platform, brand.minPostGapHours, now, items.map((item) => item.id)),
         items,
       });
       for (const result of plan) {
+        const original = mine.find((item) => item.id === result.id)?.requestedFor ?? null;
         // Only if it is still approved and still at the time that was planned from —
         // a publish, a withdrawal or a re-approval in the meantime wins.
         const updated = await prisma.contentItem.updateMany({
-          where: { id: result.id, status: 'APPROVED', scheduledFor: result.from, scheduleOptimizedAt: null },
-          data: { scheduledFor: result.to, requestedFor: result.moved ? result.from : null, scheduleOptimizedAt: now },
+          where: { id: result.id, status: 'APPROVED', scheduledFor: result.from, scheduleLocked: false },
+          data: review
+            ? { scheduledFor: result.to, scheduleOptimizedAt: now, ...(result.moved && !original ? { requestedFor: result.from } : {}) }
+            : { scheduledFor: result.to, requestedFor: result.moved ? result.from : null, scheduleOptimizedAt: now },
         });
         if (updated.count === 0 || !result.moved) continue;
         moves.push({ contentItemId: result.id, platform, from: result.from, to: result.to, reason: result.reason });
         await logActivity(
           result.id,
           'Timing Agent',
-          'Moved to a better time',
+          review ? 'Moved again — this account has new numbers' : 'Moved to a better time',
           `${formatLocal(result.from, timeZone)} → ${formatLocal(result.to, timeZone)} (${timeZoneLabel(timeZone)} time) · ${
             result.reason === 'SPACING'
               ? `kept ${brand.minPostGapHours} hours away from this account's other posts`
-              : 'the time picked is a weak hour for this account'
+              : review
+                ? 'the earlier time is no longer one of the strong hours for this account'
+                : 'the time picked is a weak hour for this account'
           }`,
         );
       }
@@ -402,10 +556,12 @@ export class BestTimeService {
     const timeZone = zoneOf(brand);
     const suggestions: Partial<Record<Platform, Date>> = {};
     for (const platform of platforms) {
+      const { grid, tried } = await this.profileFor(brand.id, platform, timeZone);
       const [plan] = planSchedule({
         now,
         timeZone,
-        grid: await this.gridFor(brand.id, platform, timeZone),
+        grid,
+        tried,
         minGapHours: brand.minPostGapHours,
         taken: await this.takenTimes(brand.id, platform, brand.minPostGapHours, now, []),
         items: [{ id: 'next', scheduledFor: now }],
@@ -424,6 +580,24 @@ function safeGrid(json: string): number[][] | null {
     return isGrid(parsed) ? parsed : null;
   } catch {
     return null;
+  }
+}
+
+function safeTried(json: string): number[] | undefined {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) && parsed.length === 24 && parsed.every((count) => typeof count === 'number' && Number.isFinite(count)) ? (parsed as number[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function safeBoosts(json: string): Boost[] {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) ? (parsed as Boost[]) : [];
+  } catch {
+    return [];
   }
 }
 

@@ -126,6 +126,8 @@ model Brand {
   moodboard         Moodboard?
   driveSourceClips  DriveSourceClip[]
   bestTimeProfiles  BestTimeProfile[]
+  postMeasurements  PostMeasurement[]
+  agentRuns         AgentRun[]
 }
 
 // What the timing agent currently believes about one brand's account on
@@ -149,9 +151,72 @@ model BestTimeProfile {
   basis    String
   summary  String
   postsAnalyzed Int @default(0)
+  // When the conclusion last changed (new numbers led to a new verdict).
   researchedAt  DateTime @default(now())
+  // When the agent last looked at this account, whether or not anything changed.
+  checkedAt     DateTime @default(now())
+  // The debate, in plain words: what published research says for this kind
+  // of brand, what the account's own numbers say, and which one wins.
+  generalCase String @default("")
+  accountCase String @default("")
+  verdict     String @default("")
+  // "LOW" | "MEDIUM" | "HIGH" — how sure the verdict is.
+  confidence  String @default("LOW")
+  // 0..1 — how much of the final scores comes from the account's own numbers.
+  accountWeight Float @default(0)
+  // JSON number[7][24] each — the two sides before they were combined.
+  generalGrid String?
+  accountGrid String?
+  // JSON Boost[] — the analyst's audience adjustments to the general side,
+  // kept so an unchanged account can be re-scored without asking again.
+  boosts      String @default("[]")
+  // JSON number[24] — how many of the account's recent posts went out in
+  // each hour of the day (audience clock). The planner uses it to give every
+  // strong hour a fair test instead of always choosing the same one.
+  tried       String @default("[]")
+  hoursTried  Int    @default(0)
+  // A fingerprint of the evidence the verdict was reached from; the analyst
+  // is only asked again when this changes.
+  evidenceKey String @default("")
+  // Which model gave the verdict ("" when it was worked out without one).
+  judgedBy    String @default("")
 
   @@unique([brandId, platform])
+}
+
+// How one published post was doing a day after it went out — the timing
+// agent's own fair measurement (every post is read at the same age, so a
+// week-old video is not compared with one from yesterday).
+model PostMeasurement {
+  id          String   @id @default(cuid())
+  brandId     String
+  brand       Brand    @relation(fields: [brandId], references: [id])
+  platform    String
+  externalId  String
+  publishedAt DateTime
+  views       Int      @default(0)
+  likes       Int      @default(0)
+  comments    Int      @default(0)
+  // Hours between publishing and this reading.
+  ageHours    Float
+  measuredAt  DateTime @default(now())
+
+  @@unique([platform, externalId])
+  @@index([brandId, platform])
+}
+
+// One line per working pass of a background agent on one brand — what the
+// "on duty" strips on the brand page are read from. Old rows are pruned.
+model AgentRun {
+  id      String   @id @default(cuid())
+  brandId String
+  brand   Brand    @relation(fields: [brandId], references: [id])
+  // "TIMING" | "NICHE"
+  agent   String
+  ranAt   DateTime @default(now())
+  summary String
+
+  @@index([brandId, agent, ranAt])
 }
 
 // One per brand. Feeds the AI brainstorm step (ContentPipelineService.brainstorm)
@@ -240,6 +305,20 @@ model DriveSourceClip {
   // The owner pressed "Bring it in anyway" on a set-aside clip: it is
   // queued again, loaded first, and the niche check is not applied to it.
   forceInclude Boolean  @default(false)
+  // The niche agent's ruling on this file: "MATCH" | "UNSURE" | "NO_MATCH",
+  // null until it has looked. Only a MATCH (or a clip the owner asked for)
+  // is ever loaded for review.
+  nicheVerdict    String?
+  // What the agent saw in the clip, in one plain sentence.
+  nicheSees       String?
+  nicheCheckedAt  DateTime?
+  nicheModel      String?
+  // Set while the niche agent is looking at this clip, so two passes never
+  // take the same one; a claim older than a few minutes is treated as lost.
+  screeningSince  DateTime?
+  // The owner removed this clip from the review list as off-niche. Shown to
+  // the niche agent as an example of what does not belong on this brand.
+  ownerSaidNo     Boolean   @default(false)
   createdAt   DateTime  @default(now())
   usedAt      DateTime?
 
@@ -308,6 +387,12 @@ model ContentItem {
   // "Keep exactly this time" on the approval card: the timing agent never
   // moves this video.
   scheduleLocked Boolean @default(false)
+  // The niche agent's ruling on a clip that was already waiting for review
+  // when it looked ("MATCH" | "UNSURE" | "NO_MATCH"). A flag only — the
+  // owner decides what happens to the clip.
+  nicheVerdict   String?
+  nicheNote      String?
+  nicheCheckedAt DateTime?
   // Set once the timing agent has looked at this schedule (moved or kept),
   // so it is placed once and then left alone.
   scheduleOptimizedAt DateTime?

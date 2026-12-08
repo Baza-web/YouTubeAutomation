@@ -107,6 +107,9 @@ export async function topUpDriveLibrary(
     if (waiting >= DRIVE_PULL_LIMIT) break;
     const outcome = await driveLibrary.ingestNext(enabledPlatforms[0] ?? 'YOUTUBE');
     if (!outcome) break;
+    // The niche agent could not be reached: nothing is loaded unchecked,
+    // and the next pull tries again.
+    if (outcome.kind === 'not-judged') break;
     if (outcome.kind === 'off-topic') setAside++;
     else loaded++;
   }

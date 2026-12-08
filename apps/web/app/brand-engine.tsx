@@ -1,4 +1,5 @@
-import type { BestTimeView, ConnectablePlatform, FacebookPageOption, SocialConnectionView } from '@baza/api';
+import type { ReactNode } from 'react';
+import type { AgentStatus, BestTimeView, ConnectablePlatform, FacebookPageOption, SocialConnectionView } from '@baza/api';
 import {
   SKILL_PACKS,
   suggestPublishTime,
@@ -41,6 +42,7 @@ const ROLE_ICON: Record<string, IconName> = {
   CEO: 'check',
   Publishing: 'send',
   'Timing Agent': 'clock',
+  'Niche Agent': 'gem',
 };
 
 /** How long after a reject the page keeps showing "loading the next clip" and re-checking for it. */
@@ -65,6 +67,8 @@ import {
   regenerateCaption,
   saveCaption,
   includeOffTopicClip,
+  removeOffNicheClips,
+  keepFlaggedClip,
   renderContent,
   syncDriveNow,
   regenerateDriveClip,
@@ -99,6 +103,8 @@ export function BrandEngine({
   facebookPages = null,
   bestTimes = [],
   suggestedTimes = {},
+  timingAgent = null,
+  nicheAgent = null,
   initialTab = 'review',
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
@@ -114,6 +120,9 @@ export function BrandEngine({
   bestTimes?: BestTimeView[];
   /** The timing agent's next strong free time per platform — prefills "Post at". */
   suggestedTimes?: Partial<Record<Platform, Date>>;
+  /** What the two background agents last did for this brand (page.tsx loads them). */
+  timingAgent?: AgentStatus | null;
+  nicheAgent?: AgentStatus | null;
   /** The tab shown when the address names none. */
   initialTab?: string;
 }) {
@@ -161,6 +170,9 @@ export function BrandEngine({
   // that is held back, not lost — it moves up as the ones above are cleared.
   const visible = pending.slice(0, DRIVE_PULL_LIMIT);
   const heldBack = pending.length - visible.length;
+  // Waiting clips the niche agent flagged. It never removes one itself.
+  const offNiche = isHumanStudio ? pending.filter((item) => item.nicheVerdict === 'NO_MATCH').length : 0;
+  const unsureNiche = isHumanStudio ? pending.filter((item) => item.nicheVerdict === 'UNSURE').length : 0;
   // A reject removes the clip from Drive and loads the next one in the
   // background (actions.ts, decideApproval). For a short while afterwards
   // the queue shows a placeholder and re-checks itself, so the new clip
@@ -224,6 +236,45 @@ export function BrandEngine({
           </div>
         )}
 
+        {isHumanStudio && (
+          <AgentStrip
+            name="Niche agent"
+            icon="gem"
+            status={nicheAgent}
+            everyMinutes={15}
+            job={<>Only lets in clips about <strong>{brand.niche}</strong>.</>}
+            idle={brand.driveFolderId ? 'Starts its first round within 15 minutes.' : 'Pick a Drive folder in Setup and it starts looking through it.'}
+          />
+        )}
+
+        {offNiche > 0 && (
+          <div className="niche-banner" role="status">
+            <Icon name="alert" size={20} />
+            <div className="niche-banner-text">
+              <strong>
+                {offNiche} waiting {offNiche === 1 ? 'clip does' : 'clips do'} not match &ldquo;{brand.niche}&rdquo;
+              </strong>
+              <span>
+                The niche agent looked at {offNiche === 1 ? 'it' : 'them'} and marked {offNiche === 1 ? 'it' : 'each one'} below.
+                It does not remove anything from this list by itself — that is your call.
+                {unsureNiche > 0 ? ` ${unsureNiche} more ${unsureNiche === 1 ? 'is' : 'are'} marked “Not sure” and stay${unsureNiche === 1 ? 's' : ''} for you to decide.` : ''}
+              </span>
+            </div>
+            <details className="niche-banner-act">
+              <summary className="button secondary">Remove {offNiche === 1 ? 'it' : `all ${offNiche}`} from this list…</summary>
+              <form action={removeOffNicheClips}>
+                <input type="hidden" name="brandId" value={brand.id} />
+                <p>
+                  This rejects {offNiche === 1 ? 'that clip' : `those ${offNiche} clips`} in the app only. The files stay in
+                  your Drive, and any of them can be brought back from &ldquo;Not on topic&rdquo; in the Studio tab.
+                  Matching clips load in their place.
+                </p>
+                <SubmitButton pendingLabel="Removing…">Yes, remove {offNiche === 1 ? 'it' : `the ${offNiche}`}</SubmitButton>
+              </form>
+            </details>
+          </div>
+        )}
+
         {pending.length === 0 && !refilling && (
           <div className="empty-state">
             <Icon name="check" size={22} />
@@ -231,7 +282,7 @@ export function BrandEngine({
               <strong>You&apos;re all caught up.</strong>
               <span>
                 {isHumanStudio
-                  ? 'New clips load from your Drive folder every hour, or pull now.'
+                  ? 'The niche agent checks your Drive folder every 15 minutes and loads matching clips here, or pull now.'
                   : 'New videos land here as soon as they are rendered.'}
               </span>
             </div>
@@ -269,7 +320,7 @@ export function BrandEngine({
 
       <div className="tab-panel" data-panel="schedule" id="schedule">
         <ScheduleView items={approved} posting={posting} />
-        <PostingPlan brand={brand} enabledPlatforms={enabledPlatforms} bestTimes={bestTimes} />
+        <PostingPlan brand={brand} enabledPlatforms={enabledPlatforms} bestTimes={bestTimes} agent={timingAgent} />
       </div>
 
       <div className="tab-panel" data-panel="studio" id="studio">
@@ -620,6 +671,7 @@ const PIPELINE_STAGES: { icon: IconName; label: string }[] = [
 
 const DRIVE_LIBRARY_STAGES: { icon: IconName; label: string }[] = [
   { icon: 'folder', label: 'Your Drive clip' },
+  { icon: 'gem', label: 'Niche agent' },
   { icon: 'pencil', label: 'AI caption' },
   { icon: 'eye', label: 'Manager review' },
   { icon: 'text', label: 'On-screen text' },
@@ -634,7 +686,7 @@ const DRIVE_LIBRARY_STAGES: { icon: IconName; label: string }[] = [
  * your approval" below, where picking a schedule time and approving is
  * the only manual step left.
  */
-type OffTopicClip = { id: string; fileName: string; skipReason: string | null };
+type OffTopicClip = { id: string; fileName: string; skipReason: string | null; nicheVerdict?: string | null; nicheSees?: string | null };
 
 function DriveLibrarySection({
   brand,
@@ -656,7 +708,8 @@ function DriveLibrarySection({
         <Icon name="film" /> Human Studio
       </h2>
       <p className="section-hint">
-        This brand posts your own real footage. Clips from the Drive folder you pick in Setup get a title, a caption
+        This brand posts your own real footage. The niche agent looks at every clip in the Drive folder you pick in
+        Setup and only lets in the ones about <strong>{brand.niche}</strong>. Those get a title, a caption
         and a short on-screen line written for them, are checked by an AI Manager, and then wait in the
         Review tab — never more than {DRIVE_PULL_LIMIT} at a time. Your clip keeps its own sound; add music in the
         editor if you want it. Open &quot;Who did what&quot; on any clip to see every step.
@@ -712,8 +765,8 @@ function DriveLibrarySection({
             <Icon name="cloud-down" size={18} /> Pull from Drive now
           </SubmitButton>
           <span className="section-hint" style={{ margin: 0 }}>
-            Loads new clips until {DRIVE_PULL_LIMIT} are waiting for you, a few per pull. Also runs by itself every
-            hour.
+            Loads matching clips until {DRIVE_PULL_LIMIT} are waiting for you, a few per pull. The niche agent also
+            does this by itself every 15 minutes.
           </span>
         </form>
       )}
@@ -721,8 +774,10 @@ function DriveLibrarySection({
       <div className="niche-rule">
         <Icon name="eye" size={15} />
         <span>
-          Only clips that fit this channel are loaded: <strong>{brand.niche}</strong>. The AI looks at each clip
-          first and sets aside anything clearly unrelated. Nothing is ever changed in your Drive.
+          Only clips that match this brand&apos;s niche are loaded: <strong>{brand.niche}</strong>. The niche agent
+          looks at each clip first; anything that is not about that — or that it cannot be sure about — is set
+          aside below, where you can overrule it. Each time you do, it learns where you draw the line. Nothing is
+          ever changed in your Drive.
         </span>
       </div>
 
@@ -732,14 +787,21 @@ function DriveLibrarySection({
             <Icon name="folder" size={14} /> Not on topic — {offTopicClips.length} set aside
           </summary>
           <p className="section-hint" style={{ margin: '0.5rem 0' }}>
-            These clips were found in your folder but did not look like {brand.niche} content, so they were not
-            loaded. The files are still in your Drive, untouched. If the AI got one wrong, bring it in.
+            These clips were found in your folder but the niche agent did not count them as {brand.niche} content,
+            so they were not loaded. The files are still in your Drive, untouched. If it got one wrong, bring it
+            in — it will treat clips like that one as matching from then on.
           </p>
           <ul className="off-topic-list">
             {offTopicClips.map((clip) => (
               <li key={clip.id}>
                 <div className="off-topic-text">
-                  <span className="off-topic-name">{clip.fileName}</span>
+                  <span className="off-topic-name">
+                    {clip.fileName}{' '}
+                    <span className={`pill niche-${clip.nicheVerdict === 'UNSURE' ? 'UNSURE' : 'NO_MATCH'}`}>
+                      {clip.nicheVerdict === 'UNSURE' ? 'Not sure' : 'Off niche'}
+                    </span>
+                  </span>
+                  {clip.nicheSees && <span className="off-topic-reason">Shows: {clip.nicheSees}</span>}
                   {clip.skipReason && <span className="off-topic-reason">{clip.skipReason}</span>}
                 </div>
                 <form action={includeOffTopicClip}>
@@ -1015,6 +1077,71 @@ function StudioSection({
 }
 
 /** "3 hours ago" — short enough for a list row. */
+/** Which model gave a ruling, in plain words. */
+function judgeName(model: string): string {
+  if (!model) return '';
+  if (model === 'stand-in') return 'a stand-in (no AI key on this deployment)';
+  const match = model.match(/^claude-([a-z]+)-(\d+)-(\d+)/);
+  return match ? `Claude ${match[1]![0]!.toUpperCase()}${match[1]!.slice(1)} ${match[2]}.${match[3]}` : model;
+}
+
+/**
+ * The "on duty" line for a background agent: what it is for, when it last
+ * did a round, what that round found, and the few before it.
+ */
+function AgentStrip({
+  name,
+  icon,
+  status,
+  everyMinutes,
+  job,
+  idle,
+  off = false,
+}: {
+  name: string;
+  icon: IconName;
+  status: AgentStatus | null;
+  everyMinutes: number;
+  job: ReactNode;
+  /** Shown before the first round. */
+  idle: string;
+  off?: boolean;
+}) {
+  const last = status?.lastRanAt ?? null;
+  // Three missed rounds in a row is worth saying out loud.
+  const late = !!last && Date.now() - last.getTime() > everyMinutes * 60_000 * 3 + 10 * 60_000;
+  const state = off ? 'off' : late ? 'late' : 'on';
+  const every = everyMinutes >= 60 ? 'every hour' : `every ${everyMinutes} minutes`;
+  return (
+    <div className={`agent-strip is-${state}`}>
+      <div className="agent-strip-top">
+        <span className="agent-dot" aria-hidden="true" />
+        <Icon name={icon} size={16} />
+        <strong>{name}</strong>
+        <span className="agent-state">{off ? 'Switched off' : late ? 'Running late' : 'On duty, day and night'}</span>
+        <span className="agent-when">
+          {off ? 'Turn it on below.' : last ? `Last round ${ago(last)} · next within ${everyMinutes >= 60 ? 'the hour' : `${everyMinutes} minutes`}` : `Works ${every}`}
+        </span>
+      </div>
+      <div className="agent-job">{job}</div>
+      <div className="agent-note">{status?.recent[0]?.summary ?? idle}</div>
+      {status && status.recent.length > 1 && (
+        <details className="agent-log">
+          <summary>Earlier rounds</summary>
+          <ul>
+            {status.recent.slice(1).map((run) => (
+              <li key={run.ranAt.toISOString()}>
+                <span>{ago(run.ranAt)}</span>
+                {run.summary}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function ago(date: Date): string {
   const minutes = Math.max(0, Math.round((Date.now() - date.getTime()) / 60_000));
   if (minutes < 1) return 'just now';
@@ -1055,6 +1182,8 @@ function VideoRow({
         .join(' + ')
     : null;
   const failure = item.activityLog.filter((entry) => entry.action === 'Publish failed').at(-1)?.detail;
+  const nicheFlag =
+    item.status === 'PENDING_APPROVAL' && (item.nicheVerdict === 'NO_MATCH' || item.nicheVerdict === 'UNSURE') ? item.nicheVerdict : null;
 
   let detail: string;
   if (item.status === 'PENDING_APPROVAL') detail = `${platformName} · loaded ${ago(item.createdAt)}`;
@@ -1080,9 +1209,25 @@ function VideoRow({
           <strong>{item.topic}</strong>
           <small>{detail}</small>
         </span>
+        {nicheFlag && <span className={`pill niche-${nicheFlag}`}>{nicheFlag === 'NO_MATCH' ? 'Off niche' : 'Not sure it fits'}</span>}
         <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status] ?? item.status}</span>
         <Icon name="chevron" size={18} className="vrow-chevron" />
       </summary>
+      {nicheFlag && (
+        <div className={`niche-flag is-${nicheFlag}`}>
+          <Icon name="gem" size={16} />
+          <div className="niche-flag-text">
+            <strong>{nicheFlag === 'NO_MATCH' ? 'The niche agent says this clip does not match this brand’s niche.' : 'The niche agent is not sure this clip matches this brand’s niche.'}</strong>
+            {item.nicheNote && <span>{item.nicheNote}</span>}
+          </div>
+          <form action={keepFlaggedClip}>
+            <input type="hidden" name="id" value={item.id} />
+            <SubmitButton className="secondary" pendingLabel="Keeping…">
+              It belongs — keep it
+            </SubmitButton>
+          </form>
+        </div>
+      )}
       <ContentItemCard item={item} posting={posting} fromDrive={fromDrive} />
     </details>
   );
@@ -1782,11 +1927,15 @@ function PostingPlan({
   brand,
   enabledPlatforms,
   bestTimes,
+  agent,
 }: {
   brand: Brand;
   enabledPlatforms: Platform[];
   bestTimes: BestTimeView[];
+  agent: AgentStatus | null;
 }) {
+  const today = localParts(new Date(), brand.audienceTimeZone).weekday;
+  const hoursOn = (rows: Array<{ weekday: number; hours: number[] }> | null) => (rows ? hoursText((rows.find((entry) => entry.weekday === today) ?? rows[0])?.hours ?? []) : '');
   const zoneLabel = timeZoneLabel(brand.audienceTimeZone);
   const zoneChoices = TIME_ZONE_CHOICES.some((choice) => choice.id === brand.audienceTimeZone)
     ? TIME_ZONE_CHOICES
@@ -1800,10 +1949,21 @@ function PostingPlan({
         <Icon name="clock" /> Posting plan &amp; timing agent
       </h2>
       <p className="section-hint">
-        The timing agent studies when each of this brand&apos;s accounts gets the most attention and keeps every
-        scheduled video at a strong hour, at least {brand.minPostGapHours} hours from the next one. Schedule a video
-        at a weak time, or several too close together, and it moves them for you.
+        The timing agent works out the best hours for each of this brand&apos;s accounts separately. It weighs
+        general research against that account&apos;s own results, gives a verdict, and keeps every scheduled video
+        at a strong hour, at least {brand.minPostGapHours} hours from the next one. It measures each video a day
+        after it goes out and tries the strongest hours in turn, so the answer keeps getting more exact.
       </p>
+
+      <AgentStrip
+        name="Timing agent"
+        icon="clock"
+        status={agent}
+        everyMinutes={60}
+        off={!brand.timingAgent}
+        job={<>Measures yesterday&apos;s videos, re-reads each account, and re-times what is scheduled.</>}
+        idle="Starts its first round within the hour."
+      />
 
       <form action={savePostingPlan} className="plan-form">
         <input type="hidden" name="brandId" value={brand.id} />
@@ -1886,13 +2046,59 @@ function PostingPlan({
             <summary className="best-time-top">
               <PlatformMarks platforms={[view.platform]} size={15} />
               <strong>{PLATFORM_NAME[view.platform]}</strong>
-              <span className="best-time-peek">{hoursText((view.topHours.find((entry) => entry.weekday === localParts(new Date(), brand.audienceTimeZone).weekday) ?? view.topHours[0])?.hours ?? [])}</span>
-              <span className={`pill ${view.source === 'ACCOUNT' ? 'conn-CONNECTED' : 'conn-NOT_CONNECTED'}`}>
-                {view.source === 'ACCOUNT' ? 'Uses this account’s own numbers' : 'General research so far'}
+              <span className="best-time-peek">{hoursOn(view.topHours)}</span>
+              <span className={`pill ${view.accountShare > 0 ? 'conn-CONNECTED' : 'conn-NOT_CONNECTED'}`}>
+                {view.accountShare > 0 ? `${view.accountShare}% this account’s own numbers` : 'General research so far'}
               </span>
               <Icon name="chevron" size={18} className="vrow-chevron" />
             </summary>
-            <p className="best-time-summary">{view.summary}</p>
+
+            <div className="debate">
+              <div className="debate-side">
+                <h4>General research says</h4>
+                <div className="debate-hours">{hoursOn(view.generalTopHours)}</div>
+                <p>{view.generalCase || 'What studies of many accounts find works on this platform, shifted to your audience’s clock.'}</p>
+              </div>
+              <div className={`debate-side${view.accountTopHours ? '' : ' is-empty'}`}>
+                <h4>This account&apos;s own numbers say</h4>
+                <div className="debate-hours">{view.accountTopHours ? hoursOn(view.accountTopHours) : 'Not enough yet'}</div>
+                <p>{view.accountCase || 'Nothing has been read from this account yet.'}</p>
+              </div>
+            </div>
+
+            <div className="verdict">
+              <div className="verdict-head">
+                <strong>Verdict</strong>
+                <span className={`pill confidence-${view.confidence}`}>
+                  {view.confidence === 'HIGH' ? 'High confidence' : view.confidence === 'MEDIUM' ? 'Medium confidence' : 'Early days'}
+                </span>
+              </div>
+              <p>{view.verdict || view.summary}</p>
+              <div
+                className="weigh"
+                role="img"
+                aria-label={`${100 - view.accountShare}% of the decision comes from general research, ${view.accountShare}% from this account's own numbers`}
+              >
+                <div className="weigh-bar">
+                  <i className="weigh-general" style={{ flexGrow: Math.max(100 - view.accountShare, 0.001) }} />
+                  {view.accountShare > 0 && <i className="weigh-account" style={{ flexGrow: view.accountShare }} />}
+                </div>
+                <div className="weigh-legend">
+                  <span>
+                    <i className="weigh-general" /> General research {100 - view.accountShare}%
+                  </span>
+                  <span>
+                    <i className="weigh-account" /> This account {view.accountShare}%
+                  </span>
+                </div>
+              </div>
+              <div className="verdict-facts">
+                <span>{view.postsAnalyzed} of this account&apos;s posts studied</span>
+                <span>{view.hoursTried} of 24 hours tried so far</span>
+                <span>{view.judgedBy ? `Ruled by ${judgeName(view.judgedBy)}` : view.researchedAt ? 'Worked out from the numbers' : 'No ruling yet'}</span>
+              </div>
+            </div>
+
             <div className="heat" role="img" aria-label={`How strong each hour of the week is on ${PLATFORM_NAME[view.platform]}`}>
               <div className="heat-row heat-axis" aria-hidden="true">
                 <span />
@@ -1926,9 +2132,9 @@ function PostingPlan({
             </ul>
             <div className="section-hint">
               {view.basis}{' '}
-              {view.researchedAt
-                ? `Last researched ${formatLocal(view.researchedAt, brand.audienceTimeZone)}.`
-                : 'Not researched for this account yet — the agent does it once a day, or press Research now.'}
+              {view.checkedAt
+                ? `Last checked ${ago(view.checkedAt)}${view.researchedAt ? `; the conclusion last changed ${formatLocal(view.researchedAt, brand.audienceTimeZone)}` : ''}.`
+                : 'Not read yet — the agent does its first round within the hour, or press Research now.'}
             </div>
           </details>
         ))}

@@ -16,6 +16,11 @@ import { addCalendarDays, localParts, zonedTimeToUtc } from './time-zone.js';
  *     out, the video goes to the next day, and so on.
  *  4. Nothing is ever placed in the past, and if no slot turns up inside
  *     the search window the video keeps its own time.
+ *  5. Fair testing: when several free hours of a day are nearly as strong
+ *     as each other, the one this account has posted in least is chosen.
+ *     Always taking the single top hour would mean the account never finds
+ *     out whether the runner-up is in fact better for it — so every strong
+ *     hour gets measured, and the scores then sharpen from real results.
  */
 
 export interface PlanInput {
@@ -33,6 +38,8 @@ export interface PlanInput {
   horizonDays?: number;
   /** Skip rule 1 — always pick a slot (used to suggest a time, where there is no owner's choice to respect). */
   alwaysPick?: boolean;
+  /** Rule 5: how many of this account's recent posts went out in each hour of the day (24 numbers). Left out, the top hour always wins. */
+  tried?: number[];
 }
 
 export type PlanReason = 'KEPT' | 'BETTER_HOUR' | 'SPACING' | 'NO_SLOT';
@@ -53,6 +60,8 @@ const KEEP_SHARE_OF_DAY = 0.85;
 const SLOT_SHARE_OF_DAY = 0.6;
 /** …and never when the hour is this weak against the week's best. */
 const SLOT_SHARE_OF_WEEK = 0.35;
+/** Rule 5: a free hour within this share of the day's best free hour is "nearly as strong". */
+const CONTENDER_SHARE = 0.9;
 
 export function planSchedule(input: PlanInput): PlanResult[] {
   const { now, timeZone, grid } = input;
@@ -66,6 +75,9 @@ export function planSchedule(input: PlanInput): PlanResult[] {
     const parts = localParts(date, timeZone);
     return grid[parts.weekday]?.[parts.hour] ?? 0;
   };
+  // Counts what has been tried, including what this very run places.
+  const tried = input.tried && input.tried.length === 24 ? [...input.tried] : null;
+  if (tried) for (const time of taken) if (time > now.getTime()) tried[localParts(new Date(time), timeZone).hour]! += 1;
 
   const results: PlanResult[] = [];
   const queue = [...input.items].sort((a, b) => a.scheduledFor.getTime() - b.scheduledFor.getTime());
@@ -85,22 +97,30 @@ export function planSchedule(input: PlanInput): PlanResult[] {
 
     // Search from the day the owner picked (or today, if that day has passed).
     const startParts = localParts(new Date(Math.max(requested, earliest)), timeZone);
-    let chosen: { time: number; score: number } | null = null;
+    let chosen: { time: number; score: number; hour: number } | null = null;
     for (let offset = 0; offset <= horizon && !chosen; offset += 1) {
       const day = addCalendarDays(startParts.year, startParts.month, startParts.day, offset);
       const row = grid[day.weekday] ?? [];
       const dayBest = Math.max(...row, 0.0001);
+      const free: Array<{ time: number; score: number; hour: number }> = [];
       for (let hour = 0; hour < 24; hour += 1) {
         const score = row[hour] ?? 0;
         if (score < SLOT_SHARE_OF_DAY * dayBest || score < SLOT_SHARE_OF_WEEK * weekBest) continue;
         const time = zonedTimeToUtc(day.year, day.month, day.day, hour, timeZone).getTime();
         if (time < earliest || !clear(time)) continue;
-        const better =
-          !chosen ||
-          score > chosen.score + 1e-9 ||
-          (Math.abs(score - chosen.score) <= 1e-9 && Math.abs(time - requested) < Math.abs(chosen.time - requested));
-        if (better) chosen = { time, score };
+        free.push({ time, score, hour });
       }
+      if (free.length === 0) continue;
+      const bestFree = Math.max(...free.map((slot) => slot.score));
+      // Without a record of what has been tried, only the very best counts.
+      const contenders = free.filter((slot) => slot.score >= (tried ? CONTENDER_SHARE * bestFree : bestFree - 1e-9));
+      contenders.sort(
+        (a, b) =>
+          (tried ? tried[a.hour]! - tried[b.hour]! : 0) ||
+          b.score - a.score ||
+          Math.abs(a.time - requested) - Math.abs(b.time - requested),
+      );
+      chosen = contenders[0]!;
     }
 
     if (!chosen) {
@@ -109,6 +129,7 @@ export function planSchedule(input: PlanInput): PlanResult[] {
       continue;
     }
     taken.push(chosen.time);
+    if (tried) tried[chosen.hour]! += 1;
     results.push({
       id: item.id,
       from: item.scheduledFor,

@@ -1312,3 +1312,37 @@ to a Page.
 **Known, not changed:** after an action that has no message of its own (publish, reject), an older message can stay at the top of the page until the next one.
 
 **Live check after deploy (commit `29247ca`, look-only, phone and desktop):** all four brand pages open on Review with the tabs in place (bottom bar on the phone, top bar on desktop); `#timing`, `#accounts` and `#manage` open the right tab; the quick-look viewer plays a real stored video; no sideways scroll; no page errors. Maison Dor on a phone went from 51,564px to 3,935px on Review. Not pressed on the live site: approve, reject, publish, save — those were tested on the local copy only.
+
+## Two round-the-clock agents: timing by account, and a strict niche gate (2026-12-08)
+
+**Asked for:** research each account's best time to post and schedule to it automatically — "not just general good posting time"; debate general research against the exact account's numbers; an agent on it 24/7. And a second agent on the connected Drive that pulls in only videos matching the niche set for each brand, under Human Studio.
+
+**What the live data showed first (read-only queries):** all 9 brands had the timing agent switched on, yet **no best-time research had ever been stored** — the daily job had not fired since it shipped, so every schedule so far rested on the general table. And the niche check had **set nothing aside, ever**: "Travels" (baza-boutique) had 20 gemstone clips waiting for approval, and "Super Cars and luxury life video" (gem-boutique) was mostly gemstone clips. The old check was a side question to the caption writer, whose job is to find a way to caption whatever it is given.
+
+### Timing agent (`apps/api/src/schedule/`)
+- **Runs every hour** (`/api/cron/best-time`, `17 * * * *`; was once a day). Each round: measures the videos this app published 24–72 hours ago (`result-tracker.ts` → `PostMeasurement`, so every video is read at the same age instead of comparing a week-old video with yesterday's); re-reads any account not read for 5 hours; re-rules only when the evidence changed (a fingerprint, `evidenceKey`); places and re-places scheduled videos; leaves a note (`AgentRun`).
+- **The two sides are kept apart** (`evidence.ts`, plain arithmetic, no AI): the *general* grid from published research, and the *account* grid from that account's own posts — each post scored against its neighbours in time (so a growing channel does not make recent hours look better), then split into an hour effect and a weekday effect with shrinkage. The account's weight grows with how many posts it has **and how many different hours it has actually tried**: 40 posts all at 18:00 say almost nothing about 21:00, and get a low weight.
+- **The debate** (`best-time-debate.ts`): the model is given both sides and must write the case for each and a verdict, and choose the account's share of the decision — but only **inside a band the arithmetic allows** (it cannot hand the decision to an account with six posts). Stored and shown on the page: general case, account case, verdict, confidence, share, hours tried, who ruled. With no model answer, the same fields are written from the numbers.
+- **Fair testing** (`schedule-planner.ts`, rule 5): among free hours within 90% of the day's best, the least-tried one wins. Without this the agent would schedule every video at the same hour and never learn whether another is better.
+- Model: `claude-fable-5-2`, falling back to `claude-sonnet-5-5` (`common/ai/claude.ts`; env `TIMING_AGENT_MODEL`). It is asked only when an account's evidence changes — not every hour.
+
+### Niche agent (`apps/api/src/agents/`) — Human Studio only
+- **Runs every 15 minutes** (`/api/cron/niche-agent`, `7,22,37,52 * * * *`). Each round, per brand: (1) checks clips already waiting for approval that were never checked, and **flags** the ones that do not belong; (2) lists the Drive folder for new files and looks at every queued clip *before* it is loaded — a match stays in line, first to load; anything else goes to "Not on topic"; each clip set aside frees a place, so it reaches further into the folder; (3) loads up to two matching clips if the review list has room.
+- **One strict judge** (`niche-screener.ts`): looks at four small stills, answers MATCH / NO_MATCH / UNSURE with what it saw and why. "A clip does not match because a caption could be written to connect it." Only a MATCH is loaded; UNSURE is set aside marked "Not sure". The caption writer no longer decides anything about niche. If the model cannot be reached the clip goes back in line — **nothing is ever loaded unchecked**.
+- **It learns from the owner:** "Bring it in anyway", "It belongs — keep it", the bulk remove button, and rejecting a flagged clip all become examples shown to the agent with every later clip.
+- **It never rejects, approves or publishes, and never touches Drive.** Taking flagged clips off the review list is the owner's press: "Remove all N from this list…" (two steps; rejects in the app through the normal approval record; each one can be brought back from "Not on topic").
+- Limits: 8 looks per brand per round, 120 a day; after 30 clips in a row with no match it drops to 2 per round / 40 a day and says the folder may be the wrong one.
+- Model: `claude-opus-5-5`, falling back to `claude-sonnet-5-5` (env `NICHE_AGENT_MODEL`).
+
+### On the page
+- "On duty" strip for each agent (Review tab: niche agent; Schedule tab: timing agent): last round, what it found, earlier rounds. Turns amber if three rounds in a row are missed.
+- Best-time cards now show **General research says / This account's own numbers say / Verdict**, with the share of the decision each side has, confidence, posts studied, hours tried, and who ruled.
+- Review rows carry "Off niche" / "Not sure it fits" with the agent's reason; a banner counts them and offers the bulk remove.
+
+**Database (applied to production before deploy, additive only):** new columns on `BestTimeProfile`, `DriveSourceClip`, `ContentItem`; new tables `PostMeasurement`, `AgentRun`.
+
+**Tested locally:** 12 checks on the timing arithmetic (no numbers → weight 0; 40 posts at one hour → low weight; a real 21:00 effect is found despite channel growth; no effect → no false finding; the ruling cannot leave its band; fair testing picks an untried near-equal hour) and 27 on the niche agent with stand-in clips (flags but never rejects; non-matches leave the queue; matches load first; a clip being looked at is never handed out twice; owner rulings become examples; unreachable judge is never a verdict; slow mode). Keep and remove buttons exercised on a local test brand, phone and desktop, no sideways scroll.
+
+**Not provable locally:** there are no API keys in the build environment, so neither model call nor a real Drive folder was exercised before deploy — see the live check below.
+
+**Scope note:** Auto Post brands (which publish with no approval step) have no niche gate; this was asked for under Human Studio.

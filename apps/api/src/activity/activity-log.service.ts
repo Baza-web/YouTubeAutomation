@@ -7,7 +7,7 @@ import { prisma } from '../prisma/client.js';
  * role did it, so brand-engine.tsx can show a plain "who did what, in
  * order" list per content item instead of a black box.
  */
-export type ActivityRole = 'Content Creator' | 'Manager' | 'Video Editor' | 'CFO' | 'CEO' | 'Publishing' | 'Timing Agent';
+export type ActivityRole = 'Content Creator' | 'Manager' | 'Video Editor' | 'CFO' | 'CEO' | 'Publishing' | 'Timing Agent' | 'Niche Agent';
 
 export async function logActivity(
   contentItemId: string,
