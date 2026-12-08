@@ -3427,7 +3427,8 @@ button.is-pending:disabled {
   flex: none;
 }
 .ai-video-body { flex: 1; min-width: 220px; }
-.ai-video-title { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; margin-bottom: 0.2rem; }
+.ai-video-title { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.5rem; font-weight: 600; margin-bottom: 0.2rem; }
+.ai-video-title .tag { white-space: nowrap; }
 .tag.tag-accent { border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); }
 .ai-clip-waiting {
   display: flex;
