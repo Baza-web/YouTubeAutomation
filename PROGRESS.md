@@ -1310,3 +1310,5 @@ to a Page.
 **Tested locally (production build, made-up data, stand-in publishers), phone and desktop:** every tab opens from its link; deep links to a video, `#timing`, `#manage`, `?manage=1`; one row open at a time; history filter; the viewer plays and its button lands on the right card; approve, reject, "Use my time instead", "Publish now" and "Save posting plan" all work and leave you on the same tab; no sideways scroll; no page errors.
 
 **Known, not changed:** after an action that has no message of its own (publish, reject), an older message can stay at the top of the page until the next one.
+
+**Live check after deploy (commit `29247ca`, look-only, phone and desktop):** all four brand pages open on Review with the tabs in place (bottom bar on the phone, top bar on desktop); `#timing`, `#accounts` and `#manage` open the right tab; the quick-look viewer plays a real stored video; no sideways scroll; no page errors. Maison Dor on a phone went from 51,564px to 3,935px on Review. Not pressed on the live site: approve, reject, publish, save — those were tested on the local copy only.
