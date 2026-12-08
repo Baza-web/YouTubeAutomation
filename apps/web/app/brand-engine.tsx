@@ -261,9 +261,16 @@ export function BrandEngine({
         )}
         {connections.some((conn) => conn.platform === 'INSTAGRAM' && conn.status !== 'CONNECTED') && (
           <p className="section-hint" style={{ marginTop: '0.5rem' }}>
-            Instagram only connects a <strong>Business or Creator</strong> account. If Instagram shows &quot;the link you
-            followed may be broken&quot;, switch the account to Professional in the Instagram app (Settings → Account
-            type and tools), sign in to that account in this browser, then press Connect again.
+            <strong>Connect Instagram from a computer.</strong> On a phone that has the Instagram app, the app takes
+            over the sign-in link and shows &quot;The profile that you&apos;re looking for doesn&apos;t exist&quot; or
+            &quot;the link you followed may be broken&quot;. On a computer: sign in to this site, sign in to
+            instagram.com in the same browser, then press Connect. It only has to be done once per brand.
+          </p>
+        )}
+        {connections.some((conn) => conn.platform === 'INSTAGRAM' && conn.status !== 'CONNECTED') && (
+          <p className="section-hint" style={{ marginTop: '0.5rem' }}>
+            Instagram only connects a <strong>Business or Creator</strong> account. To check or switch: Instagram app →
+            Settings → Account type and tools.
           </p>
         )}
         {connections.some((conn) => conn.status !== 'CONNECTED') && (
