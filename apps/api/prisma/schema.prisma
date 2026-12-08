@@ -92,6 +92,20 @@ model Brand {
   // business's one Facebook sign-in (AccountConnection) can manage.
   facebookPageId   String?
   facebookPageName String?
+  // Where this brand's Instagram / Facebook videos go when nobody chose
+  // per video: JSON {"INSTAGRAM":["REEL","STORY"],"FACEBOOK":["POST"]}.
+  // Prefills the choice on each video and is what Auto Post uses. Null
+  // means the built-in default (packages/shared placements.ts).
+  defaultPlacements String?
+  // The timing agent (schedule/best-time.service.ts): when on, a video
+  // scheduled at a weak hour, or too close to another one, is moved to a
+  // strong hour at least minPostGapHours away from the brand's other
+  // posts on that platform. Off = scheduled times are left exactly as set.
+  timingAgent      Boolean @default(true)
+  // The time zone the brand's audience lives in — "best hours" are hours
+  // on their clock, not the server's.
+  audienceTimeZone String  @default("Asia/Colombo")
+  minPostGapHours  Int     @default(3)
   // "AUTOMATED" (Ai Studio — brainstorm -> AI script -> ffmpeg render),
   // "DRIVE_LIBRARY" (Human Studio — raw Drive footage, AI drafts hook/
   // caption/music, a human finishes + one-click approves before it posts),
@@ -111,6 +125,33 @@ model Brand {
   socialConnections SocialConnection[]
   moodboard         Moodboard?
   driveSourceClips  DriveSourceClip[]
+  bestTimeProfiles  BestTimeProfile[]
+}
+
+// What the timing agent currently believes about one brand's account on
+// one platform: a score for every hour of the week, on the audience's own
+// clock. Rebuilt by the daily research run from published research plus
+// whatever the connected account itself reports (followers' active hours,
+// how the brand's own posts did by hour).
+model BestTimeProfile {
+  id       String @id @default(cuid())
+  brandId  String
+  brand    Brand  @relation(fields: [brandId], references: [id])
+  platform String
+  // JSON number[7][24] — [weekday 0=Sunday][hour], each 0..1.
+  grid     String
+  // The zone the grid's weekdays/hours are in (Brand.audienceTimeZone at
+  // research time) — a profile in another zone is ignored, not converted.
+  timeZone String
+  // "GENERAL" (published research only) | "ACCOUNT" (the account's own numbers were used)
+  source   String  @default("GENERAL")
+  // Plain words: what the scores are based on, and what the agent concluded.
+  basis    String
+  summary  String
+  postsAnalyzed Int @default(0)
+  researchedAt  DateTime @default(now())
+
+  @@unique([brandId, platform])
 }
 
 // One per brand. Feeds the AI brainstorm step (ContentPipelineService.brainstorm)
@@ -257,6 +298,19 @@ model ContentItem {
   // The publish-scheduled cron (apps/web/app/api/cron/publish-scheduled)
   // publishes any APPROVED item whose scheduledFor has passed.
   scheduledFor DateTime?
+  // Instagram / Facebook only: where this video goes — JSON string[] of
+  // "REEL" | "POST" | "STORY", chosen on the approval card. Null = the
+  // brand's default (Brand.defaultPlacements), then the built-in one.
+  placements   String?
+  // The time the approver picked, kept when the timing agent moves the
+  // video to a better hour so the card can show both. Null = not moved.
+  requestedFor DateTime?
+  // "Keep exactly this time" on the approval card: the timing agent never
+  // moves this video.
+  scheduleLocked Boolean @default(false)
+  // Set once the timing agent has looked at this schedule (moved or kept),
+  // so it is placed once and then left alone.
+  scheduleOptimizedAt DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -301,6 +355,9 @@ model PublishLog {
   contentItemId String
   contentItem   ContentItem @relation(fields: [contentItemId], references: [id])
   platform      String
+  // "REEL" | "POST" | "STORY" for Instagram / Facebook; null elsewhere and
+  // on rows written before placements existed.
+  placement     String?
   externalId    String
   url           String
   // Audit trail: what compliance flag was actually sent to the platform on

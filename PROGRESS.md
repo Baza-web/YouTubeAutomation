@@ -1267,3 +1267,22 @@ to a Page.
 
 **Database**: `AccountConnection` table (row level security on) and two
 `Brand` columns, applied to production before the deploy.
+
+## Story / Post / Reel choice + the timing agent (2026-12-08)
+
+**Asked for:** per video, choose whether it goes to Story, Post or Reel on Instagram and Facebook; and an agent that researches the best time to post from the account's own numbers and re-times scheduled videos — even ones scheduled by hand at a bad time — keeping 3–4 hours between them.
+
+**Where a video goes**
+- `ContentItem.placements` (JSON `REEL` / `POST` / `STORY`), chosen with tick boxes on the approval card; `Brand.defaultPlacements` is the starting choice per platform and what Auto Post uses. Shared rules live in `packages/shared` (`PLACEMENT_OPTIONS`, `resolvePlacements`, `publishUnits`).
+- Instagram: every video is a Reel. *Reel* = Reels tab only (`share_to_feed: false`), *Post* = also on the profile grid and in the feed (`share_to_feed: true`), *Story* = a `STORIES` container (no caption). Reel + Post is one upload.
+- Facebook: *Post* = `FACEBOOK_CREATE_VIDEO_POST`, *Reel* = `FACEBOOK_PUBLISH_PAGE_REEL`. **A video Story on a Page is not offered** — the connection service has a photo-Story tool only — so it is shown greyed out with that reason, and the adapter refuses it rather than posting elsewhere.
+- `PublishLog.placement` records each one. If the Reel goes out and the Story fails, the card says what is out and what is not, and "Send the Story again" sends only the Story.
+
+**Timing agent** (`apps/api/src/schedule/`)
+- *Research* (`/api/cron/best-time`, daily 21:17 UTC, and "Research now"): a score for every hour of the week on the audience's clock, stored per brand + platform in `BestTimeProfile`. Starts from published studies (Buffer, Sprout Social, SocialPilot — cited in `best-time-prior.ts`), is bent by the account's own numbers when it has them (Instagram followers' online hours; how the account's own posts did by hour on Instagram, Facebook, YouTube — all read-only), then an AI pass may nudge hours for what the brand is and writes the plain-words summary. The AI can only scale an hour by 0.6–1.4 and every value it returns is checked.
+- *Re-timing* (`optimizeBrand`, run the moment a video is approved with a time, and by the publish cron): a time that is already strong and free is left alone; otherwise the video moves to the strongest free hour of the day that was picked, at least `Brand.minPostGapHours` (default 3) from every other post on that account, spilling to the next day when the day is full. Each video is placed once. It only changes *when* an approved video goes out — the approval gate is untouched.
+- Owner's controls: "Keep exactly this time" on the approval card, "Use my time instead" on a moved video, and per brand: agent on/off, audience time zone (default Sri Lanka — an assumption, change per brand), gap between posts.
+
+**Tested locally (11 tests, stand-ins for the platforms):** ten videos scheduled at 3am end up at strong hours 3 hours apart over three days; a strong free time is kept; pinned times are respected; Reel / Post / Story are sent the right way; a failed Story is retried alone and the Reel is never sent twice; the brand default applies; YouTube publishing is unchanged.
+
+**Not proven yet:** no Instagram or Facebook account is connected on the site, so no real Story / Reel has been posted through this, and no account has given numbers of its own — every brand's times rest on published research until one does (Instagram also needs 100+ followers before it shares follower hours). The shape of Instagram's follower-hours answer and of YouTube's video list is written from their documentation, not from a real answer. The AI pass has not been seen running on the live site.

@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { prisma, socialConnectionService, moodboardService, listDriveFolders, listOffTopicDriveClips } from '@baza/api';
+import { prisma, socialConnectionService, moodboardService, listDriveFolders, listOffTopicDriveClips, bestTimeService } from '@baza/api';
 import type { FacebookPageOption } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { BrandEngine } from '../../brand-engine';
@@ -31,7 +31,7 @@ export default async function BrandEnginePage({
     include: {
       contentItems: {
         orderBy: { createdAt: 'desc' },
-        include: { activityLog: { orderBy: { createdAt: 'asc' } } },
+        include: { activityLog: { orderBy: { createdAt: 'asc' } }, publishLogs: { orderBy: { publishedAt: 'asc' } } },
       },
     },
   });
@@ -81,6 +81,12 @@ export default async function BrandEnginePage({
   const offTopicClips = brand.contentMode === 'DRIVE_LIBRARY' ? await listOffTopicDriveClips(brand.id) : [];
 
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
+  // What the timing agent believes about this brand's accounts, and the
+  // next strong free time on each platform (prefills "Post at").
+  const [bestTimes, suggestedTimes] = await Promise.all([
+    bestTimeService.viewsForBrand(brand),
+    bestTimeService.suggestTimes(brand, [...new Set(brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').map((item) => item.platform as Platform))]),
+  ]);
   const waiting = brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').length;
   const MODE: Record<string, { label: string; icon: 'film' | 'sparkles' | 'bolt' }> = {
     DRIVE_LIBRARY: { label: 'Human Studio', icon: 'film' },
@@ -97,6 +103,7 @@ export default async function BrandEnginePage({
           { label: 'Review', href: '#review', count: waiting },
           { label: 'Studio', href: '#studio' },
           { label: 'Accounts', href: '#accounts' },
+          { label: 'Timing', href: '#timing' },
           { label: 'History', href: '#history' },
           { label: 'Settings', href: '#manage' },
         ]}
@@ -136,6 +143,8 @@ export default async function BrandEnginePage({
         connections={connections}
         connectLink={safeConnectLink(connectLink, connectPlatform)}
         facebookPages={facebookPages}
+        bestTimes={bestTimes}
+        suggestedTimes={suggestedTimes}
         moodboard={moodboard}
         driveFolders={driveFolders}
         offTopicClips={offTopicClips}

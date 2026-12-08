@@ -53,3 +53,8 @@ export { topUpDriveLibrary, noteRejectedDriveClip } from './pipeline/drive-top-u
 export type { DriveTopUpResult } from './pipeline/drive-top-up.js';
 export { suggestPublishTime, toDatetimeLocalUtc } from './render/schedule-suggestion.js';
 export { isAiVideoConfigured, aiVideoModel } from './render/ai-video-clip.js';
+export { bestTimeService, buildScores, applyBoosts } from './schedule/best-time.service.js';
+export type { BestTimeView, ScheduleMove } from './schedule/best-time.service.js';
+export { planSchedule, topHoursByWeekday } from './schedule/schedule-planner.js';
+export { TIME_ZONE_CHOICES, WEEKDAY_NAMES, formatLocal, isValidTimeZone, timeZoneLabel, localParts } from './schedule/time-zone.js';
+export { isTimingAnalystReal, parseAnalystAnswer } from './schedule/best-time-analyst.js';

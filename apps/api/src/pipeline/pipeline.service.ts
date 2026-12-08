@@ -1,9 +1,10 @@
 import { prisma } from '../prisma/client.js';
 import { generateAiVideoClip, buildAiVideoPrompt, isAiVideoConfigured } from '../render/ai-video-clip.js';
-import type { Audience, Platform } from '@baza/shared';
+import { placementLabel, platformHasPlacements, publishUnits, resolvePlacements } from '@baza/shared';
+import type { Audience, Placement, Platform } from '@baza/shared';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
 import type { ScriptWriter, VideoRenderer } from '../render/renderer.interface.js';
-import { UploadedButIncompleteError, type Publisher, type PublishResult } from '../integration/publisher.interface.js';
+import { UploadedButIncompleteError, type Publisher } from '../integration/publisher.interface.js';
 import type { IdeaGenerator, MoodboardContext } from '../render/idea-generator.interface.js';
 import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js';
 import { logActivity } from '../activity/activity-log.service.js';
@@ -221,7 +222,40 @@ export class ContentPipelineService {
     return this.contentRepo.setStatus(contentItemId, 'PENDING_APPROVAL');
   }
 
-  /** Call only after ApprovalService has set status to APPROVED. Publishes to the content item's own `platform` only — see publishToAllEnabled for Auto Post's fan-out. */
+  /**
+   * The uploads one item still owes on one platform. A platform with a
+   * single place owes one upload until it has a PublishLog row; Instagram
+   * and Facebook owe one per chosen placement (Reel / Post / Story — see
+   * publishUnits) that has no row yet. A row with no placement on those
+   * platforms is from before the choice existed and counts as everything.
+   */
+  private async uploadsOwed(item: { id: string; placements: string | null }, platform: Platform) {
+    const logs = await prisma.publishLog.findMany({
+      where: { contentItemId: item.id, platform },
+      orderBy: { publishedAt: 'asc' },
+    });
+    if (!platformHasPlacements(platform)) {
+      const units: Array<{ send?: Placement; covers: Array<Placement | null> }> = logs.length > 0 ? [] : [{ covers: [null] }];
+      return { units, firstUrlOut: logs[0]?.url ?? null };
+    }
+    if (logs.some((log) => log.placement === null)) return { units: [], firstUrlOut: logs[0]?.url ?? null };
+    const brand = await prisma.brand.findUnique({ where: { id: this.brandId }, select: { defaultPlacements: true } });
+    const wanted = resolvePlacements(platform, item.placements, brand?.defaultPlacements);
+    const done = new Set(logs.map((log) => log.placement));
+    const units: Array<{ send?: Placement; covers: Array<Placement | null> }> = publishUnits(
+      platform,
+      wanted.filter((placement) => !done.has(placement)),
+    );
+    return { units, firstUrlOut: logs[0]?.url ?? null };
+  }
+
+  /**
+   * Call only after ApprovalService has set status to APPROVED. Publishes
+   * to the content item's own `platform` only — see publishToAllEnabled
+   * for Auto Post's fan-out. On Instagram / Facebook that can be more than
+   * one upload (Reel, Post, Story); each is recorded on its own, so one
+   * failing leaves the others out and only the missing one is retried.
+   */
   async publish(contentItemId: string, opts?: { visibility?: 'public' | 'private' }) {
     const item = await this.contentRepo.findById(contentItemId);
     if (item.status !== 'APPROVED') {
@@ -229,51 +263,77 @@ export class ContentPipelineService {
     }
     if (!item.assetPath) throw new Error(`Content item ${contentItemId} has no rendered asset`);
 
-    const publisher = this.publisherFor(item.platform as Platform);
-    try {
-      const result = await publisher.publish({
-        brandSlug: this.brandSlug,
-        topic: item.topic,
-        caption: item.caption,
-        assetPath: item.assetPath,
-        madeForKids: item.madeForKids,
-        visibility: opts?.visibility,
-      });
-      await prisma.publishLog.create({
-        data: {
-          contentItemId,
-          platform: publisher.platform,
-          externalId: result.externalId,
-          url: result.url,
-          madeForKids: item.madeForKids,
-        },
-      });
-      const published = await this.contentRepo.setStatus(contentItemId, 'PUBLISHED', { publishedUrl: result.url });
-      await logActivity(contentItemId, 'Publishing', `Published to ${publisher.platform}`, result.url);
-      if (result.warning) await logActivity(contentItemId, 'Publishing', 'Published with a note', result.warning);
-      return published;
-    } catch (err) {
-      if (err instanceof UploadedButIncompleteError) {
-        // The video is on the platform. Record where, so the card links to
-        // it and retryPublish (which refuses anything with a PublishLog
-        // row) can't upload it a second time.
-        await prisma.publishLog.create({
-          data: {
-            contentItemId,
-            platform: publisher.platform,
-            externalId: err.result.externalId,
-            url: err.result.url,
-            madeForKids: item.madeForKids,
-          },
-        });
-        await this.contentRepo.setStatus(contentItemId, 'FAILED', { publishedUrl: err.result.url });
-        await logActivity(contentItemId, 'Publishing', 'Uploaded, but needs attention', err.message);
-        throw err;
-      }
-      await this.contentRepo.setStatus(contentItemId, 'FAILED');
-      await logActivity(contentItemId, 'Publishing', 'Publish failed', err instanceof Error ? err.message : String(err));
-      throw err;
+    const platform = item.platform as Platform;
+    const publisher = this.publisherFor(platform);
+    const { units, firstUrlOut } = await this.uploadsOwed(item, platform);
+    if (units.length === 0) {
+      throw new Error(`Content item ${contentItemId} already went out to ${platform}${firstUrlOut ? ` (${firstUrlOut})` : ''} — not sending it twice`);
     }
+
+    let firstUrl = firstUrlOut;
+    const failures: Array<{ where: string; error: unknown }> = [];
+    for (const unit of units) {
+      const where = unit.send ? `${publisher.platform} ${placementLabel(platform, unit.send)}` : publisher.platform;
+      try {
+        const result = await publisher.publish({
+          brandSlug: this.brandSlug,
+          topic: item.topic,
+          caption: item.caption,
+          assetPath: item.assetPath,
+          madeForKids: item.madeForKids,
+          visibility: opts?.visibility,
+          placement: unit.send,
+        });
+        for (const placement of unit.covers) {
+          await prisma.publishLog.create({
+            data: {
+              contentItemId,
+              platform: publisher.platform,
+              placement,
+              externalId: result.externalId,
+              url: result.url,
+              madeForKids: item.madeForKids,
+            },
+          });
+        }
+        firstUrl ??= result.url;
+        await logActivity(contentItemId, 'Publishing', `Published to ${where}`, result.url);
+        if (result.warning) await logActivity(contentItemId, 'Publishing', 'Published with a note', result.warning);
+      } catch (err) {
+        if (err instanceof UploadedButIncompleteError) {
+          // The video is on the platform. Record where, so the card links to
+          // it and retryPublish (which only sends what has no PublishLog
+          // row) can't upload it a second time.
+          await prisma.publishLog.create({
+            data: {
+              contentItemId,
+              platform: publisher.platform,
+              placement: unit.covers[0] ?? null,
+              externalId: err.result.externalId,
+              url: err.result.url,
+              madeForKids: item.madeForKids,
+            },
+          });
+          await this.contentRepo.setStatus(contentItemId, 'FAILED', { publishedUrl: err.result.url });
+          await logActivity(contentItemId, 'Publishing', 'Uploaded, but needs attention', err.message);
+          throw err;
+        }
+        failures.push({ where, error: err });
+        const message = err instanceof Error ? err.message : String(err);
+        await logActivity(contentItemId, 'Publishing', 'Publish failed', unit.send ? `${placementLabel(platform, unit.send)}: ${message}` : message);
+      }
+    }
+
+    if (failures.length === 0) {
+      return this.contentRepo.setStatus(contentItemId, 'PUBLISHED', { publishedUrl: firstUrl });
+    }
+    // Whatever did go out stays linked on the card; "Try publishing again"
+    // sends only what is still missing.
+    await this.contentRepo.setStatus(contentItemId, 'FAILED', firstUrl ? { publishedUrl: firstUrl } : {});
+    if (failures.length === 1 && units.length === 1) throw failures[0]!.error;
+    throw new Error(
+      failures.map(({ where, error }) => `${where}: ${error instanceof Error ? error.message : String(error)}`).join('; '),
+    );
   }
 
   /**
@@ -281,8 +341,9 @@ export class ContentPipelineService {
    * itself only accepts APPROVED, which left a failed item stuck with no
    * way forward short of regenerating it. This is not a way around the
    * approval gate: it only runs for an item that already has an APPROVED
-   * decision on record and has never gone out on its platform, and it
-   * resends exactly the asset that was approved.
+   * decision on record, it resends exactly the asset that was approved,
+   * and it never sends anything that already went out — on Instagram /
+   * Facebook only the placements still missing.
    */
   async retryPublish(contentItemId: string, opts?: { visibility?: 'public' | 'private' }) {
     const item = await this.contentRepo.findById(contentItemId);
@@ -291,9 +352,9 @@ export class ContentPipelineService {
     }
     const approval = await prisma.approvalDecision.findFirst({ where: { contentItemId, decision: 'APPROVED' } });
     if (!approval) throw new Error(`Content item ${contentItemId} was never approved, so it can't be published`);
-    const alreadyOut = await prisma.publishLog.findFirst({ where: { contentItemId, platform: item.platform } });
-    if (alreadyOut) {
-      throw new Error(`Content item ${contentItemId} already went out to ${item.platform} (${alreadyOut.url}) — not sending it twice`);
+    const { units, firstUrlOut } = await this.uploadsOwed(item, item.platform as Platform);
+    if (units.length === 0) {
+      throw new Error(`Content item ${contentItemId} already went out to ${item.platform} (${firstUrlOut ?? 'recorded'}) — not sending it twice`);
     }
     await this.contentRepo.setStatus(contentItemId, 'APPROVED', { scheduledFor: null });
     await logActivity(contentItemId, 'Publishing', 'Retrying publish');
@@ -308,6 +369,7 @@ export class ContentPipelineService {
    * DriveAutoPostIngestService; every other content mode keeps targeting
    * the single platform on the content item itself via publish() above,
    * since AI Studio/Human Studio ideas are each written for one platform.
+   * On Instagram / Facebook it goes to the brand's default placements.
    */
   async publishToAllEnabled(contentItemId: string, platforms: Platform[], opts?: { visibility?: 'public' | 'private' }) {
     const item = await this.contentRepo.findById(contentItemId);
@@ -316,39 +378,46 @@ export class ContentPipelineService {
     }
     if (!item.assetPath) throw new Error(`Content item ${contentItemId} has no rendered asset`);
     const assetPath = item.assetPath;
+    const brand = await prisma.brand.findUnique({ where: { id: this.brandId }, select: { defaultPlacements: true } });
 
     const targets = platforms.filter((platform) => this.publishers.has(platform));
-    const outcomes = await Promise.allSettled(
+    const failed: string[] = [];
+    const outcomes = await Promise.all(
       targets.map(async (platform) => {
-        const result = await this.publisherFor(platform).publish({
-          brandSlug: this.brandSlug,
-          topic: item.topic,
-          caption: item.caption,
-          assetPath,
-          madeForKids: item.madeForKids,
-          visibility: opts?.visibility,
-        });
-        await prisma.publishLog.create({
-          data: { contentItemId, platform, externalId: result.externalId, url: result.url, madeForKids: item.madeForKids },
-        });
-        await logActivity(contentItemId, 'Publishing', `Published to ${platform}`, result.url);
-        return result;
+        const units: Array<{ send?: Placement; covers: Array<Placement | null> }> = platformHasPlacements(platform)
+          ? publishUnits(platform, resolvePlacements(platform, null, brand?.defaultPlacements))
+          : [{ covers: [null] }];
+        let firstUrl: string | null = null;
+        for (const unit of units) {
+          const where = unit.send ? `${platform} ${placementLabel(platform, unit.send)}` : platform;
+          try {
+            const result = await this.publisherFor(platform).publish({
+              brandSlug: this.brandSlug,
+              topic: item.topic,
+              caption: item.caption,
+              assetPath,
+              madeForKids: item.madeForKids,
+              visibility: opts?.visibility,
+              placement: unit.send,
+            });
+            for (const placement of unit.covers) {
+              await prisma.publishLog.create({
+                data: { contentItemId, platform, placement, externalId: result.externalId, url: result.url, madeForKids: item.madeForKids },
+              });
+            }
+            await logActivity(contentItemId, 'Publishing', `Published to ${where}`, result.url);
+            firstUrl ??= result.url;
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            failed.push(`${where}: ${message}`);
+            await logActivity(contentItemId, 'Publishing', `Publish to ${where} failed`, message);
+          }
+        }
+        return firstUrl;
       }),
     );
 
-    const failed: string[] = [];
-    let firstSuccessUrl: string | null = null;
-    for (const [i, outcome] of outcomes.entries()) {
-      if (outcome.status === 'fulfilled') {
-        firstSuccessUrl ??= (outcome.value as PublishResult).url;
-      } else {
-        const platform = targets[i];
-        const message = outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
-        failed.push(`${platform}: ${message}`);
-        await logActivity(contentItemId, 'Publishing', `Publish to ${platform} failed`, message);
-      }
-    }
-
+    const firstSuccessUrl = outcomes.find((url): url is string => !!url) ?? null;
     if (!firstSuccessUrl) {
       await this.contentRepo.setStatus(contentItemId, 'FAILED');
       throw new Error(`Publish failed on every platform (${targets.join(', ')}): ${failed.join('; ')}`);

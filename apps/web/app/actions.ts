@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import type { Platform, Audience, ContentMode, ContentStatus } from '@baza/shared';
-import { PLATFORMS } from '@baza/shared';
+import { PLATFORMS, PLACEMENT_OPTIONS, cleanPlacements, platformHasPlacements } from '@baza/shared';
 import {
   prisma,
   isAiVideoConfigured,
@@ -26,6 +26,10 @@ import {
   DRIVE_PULL_LIMIT,
   CONNECTABLE_PLATFORMS,
   SKILL_PACKS,
+  bestTimeService,
+  formatLocal,
+  isValidTimeZone,
+  timeZoneLabel,
 } from '@baza/api';
 import type { ConnectablePlatform, MoodboardContext } from '@baza/api';
 import { resolveRequestAccountId } from '../lib/account-context';
@@ -1080,10 +1084,47 @@ export async function decideApproval(formData: FormData) {
   await assertOwnsBrand(brand);
   const { approval } = await buildAgentPipelineForBrand(brandArgs(brand));
 
+  // Instagram / Facebook: where this video goes (Reel / Post / Story). The
+  // card always sends the boxes for those platforms, so none ticked is a
+  // mistake to point out, not a reason to fall back to a default silently.
+  const platform = contentItem!.platform as Platform;
+  let placements: string[] | undefined;
+  if (decision === 'APPROVED' && platformHasPlacements(platform) && formData.has('placementsShown')) {
+    placements = cleanPlacements(platform, formData.getAll('placements').map(String));
+    if (placements.length === 0) {
+      redirect(
+        `/brands/${brand.slug}?error=${encodeURIComponent('Tick at least one place for it to go — Reel, Post or Story.')}#review`,
+      );
+    }
+  }
+  const keepExactTime = formData.get('keepExactTime') === 'on';
+
   try {
-    await approval.decide(id, decision, decidedBy, note, scheduledFor);
+    await approval.decide(id, decision, decidedBy, note, scheduledFor, { keepExactTime, placements });
   } catch (err) {
     redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  // The timing agent looks at a newly scheduled video straight away, so the
+  // card shows its real time now rather than after the next cron run. It
+  // only changes when an approved video goes out; a failure here leaves the
+  // owner's own time in place.
+  let movedNotice: string | null = null;
+  if (decision === 'APPROVED' && scheduledFor) {
+    try {
+      const moves = await bestTimeService.optimizeBrand(brand.id);
+      const move = moves.find((entry) => entry.contentItemId === id);
+      if (move) {
+        const zone = brand.audienceTimeZone;
+        movedNotice = `Approved. The timing agent moved it from ${formatLocal(move.from, zone)} to ${formatLocal(move.to, zone)} (${timeZoneLabel(zone)} time) — ${
+          move.reason === 'SPACING'
+            ? `${brand.minPostGapHours} hours away from this account's other posts`
+            : 'a stronger hour for this account'
+        }.`;
+      }
+    } catch (err) {
+      console.error('[decideApproval] timing agent failed', brand.slug, id, err);
+    }
   }
 
   // Rejecting a Human Studio clip removes it from the app only — the file
@@ -1104,6 +1145,119 @@ export async function decideApproval(formData: FormData) {
   }
 
   revalidatePath('/');
+  if (movedNotice) redirect(`/brands/${brand.slug}?notice=${encodeURIComponent(movedNotice)}#review`);
+}
+
+/**
+ * "Use my time instead" on a video the timing agent moved: puts it back at
+ * the time the approver picked and pins it there. Only for a video that is
+ * approved and still waiting — it changes when it goes out, nothing else.
+ */
+export async function useMyScheduledTime(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  if (!id) redirect(`/?error=${encodeURIComponent('Missing content item id')}`);
+  const contentItem = await prisma.contentItem.findUnique({ where: { id } });
+  if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
+  const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+
+  if (contentItem!.status !== 'APPROVED' || !contentItem!.scheduledFor) {
+    redirect(`${back}?error=${encodeURIComponent('That video is not waiting on a schedule any more.')}#review`);
+  }
+  const mine = contentItem!.requestedFor ?? contentItem!.scheduledFor!;
+  if (mine.getTime() <= Date.now()) {
+    redirect(`${back}?error=${encodeURIComponent('The time you picked has already passed. Use "Publish now instead", or cancel and schedule again.')}#review`);
+  }
+  await prisma.contentItem.updateMany({
+    where: { id, status: 'APPROVED' },
+    data: { scheduledFor: mine, requestedFor: null, scheduleLocked: true, scheduleOptimizedAt: new Date() },
+  });
+  await logActivity(id, 'CEO', 'Kept own time', `${formatLocal(mine, brand.audienceTimeZone)} (${timeZoneLabel(brand.audienceTimeZone)} time) — the timing agent will not move it`);
+  revalidatePath(back);
+  redirect(`${back}?notice=${encodeURIComponent('Back at your own time. The timing agent will leave this video alone.')}#review`);
+}
+
+/** The brand's posting plan: timing agent on/off, the audience's time zone, the gap between posts, and where Instagram / Facebook videos go by default. */
+export async function savePostingPlan(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand')}`);
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+
+  const timeZone = String(formData.get('audienceTimeZone') ?? '').trim();
+  if (!isValidTimeZone(timeZone)) redirect(`${back}?error=${encodeURIComponent('Choose a time zone from the list.')}#timing`);
+  const gap = Number(formData.get('minPostGapHours'));
+  if (!Number.isInteger(gap) || gap < 1 || gap > 12) {
+    redirect(`${back}?error=${encodeURIComponent('The gap between posts must be between 1 and 12 hours.')}#timing`);
+  }
+
+  const defaults: Record<string, string[]> = {};
+  for (const platform of Object.keys(PLACEMENT_OPTIONS) as Platform[]) {
+    if (!formData.has(`placementsShown-${platform}`)) continue;
+    const chosen = cleanPlacements(platform, formData.getAll(`placements-${platform}`).map(String));
+    if (chosen.length === 0) {
+      redirect(`${back}?error=${encodeURIComponent(`Tick at least one place for ${platform === 'INSTAGRAM' ? 'Instagram' : 'Facebook'} videos to go.`)}#timing`);
+    }
+    defaults[platform] = chosen;
+  }
+  let stored: Record<string, unknown> = {};
+  try {
+    stored = brand.defaultPlacements ? (JSON.parse(brand.defaultPlacements) as Record<string, unknown>) : {};
+  } catch {
+    stored = {};
+  }
+
+  const timingAgent = formData.get('timingAgent') === 'on';
+  await prisma.brand.update({
+    where: { id: brand.id },
+    data: {
+      timingAgent,
+      audienceTimeZone: timeZone,
+      minPostGapHours: gap,
+      defaultPlacements: JSON.stringify({ ...stored, ...defaults }),
+    },
+  });
+
+  // Turned on (or its rules changed): place whatever is already scheduled.
+  let moved = 0;
+  if (timingAgent) {
+    try {
+      moved = (await bestTimeService.optimizeBrand(brand.id)).length;
+    } catch (err) {
+      console.error('[savePostingPlan] timing agent failed', brand.slug, err);
+    }
+  }
+  revalidatePath(back);
+  const notice = !timingAgent
+    ? 'Saved. The timing agent is off — scheduled times stay exactly as you set them.'
+    : moved > 0
+      ? `Saved. The timing agent moved ${moved} scheduled ${moved === 1 ? 'video' : 'videos'} to better times.`
+      : 'Saved.';
+  redirect(`${back}?notice=${encodeURIComponent(notice)}#timing`);
+}
+
+/** "Research now": rebuilds this brand's best-time profiles from its accounts' own numbers. Read-only on every platform. */
+export async function researchBestTimes(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand')}`);
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+  let notice: string;
+  try {
+    const views = await bestTimeService.researchBrand(brand.id);
+    const own = views.filter((view) => view.source === 'ACCOUNT').length;
+    notice =
+      own > 0
+        ? `Research done. ${own} of ${views.length} platforms now use the account's own numbers.`
+        : 'Research done. No account gave enough numbers of its own yet, so the times rest on published research for now.';
+  } catch (err) {
+    redirect(`${back}?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}#timing`);
+  }
+  revalidatePath(back);
+  redirect(`${back}?notice=${encodeURIComponent(notice)}#timing`);
 }
 
 /** Mirrors agent:publish — only runs past ContentPipelineService's own APPROVED check. */

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { prisma, brandService, buildAgentPipelineForBrand } from '@baza/api';
+import { prisma, brandService, buildAgentPipelineForBrand, bestTimeService } from '@baza/api';
 import type { Platform } from '@baza/shared';
 
 // Just a publish per due item (upload to the brand's connected account) —
@@ -29,6 +29,17 @@ export async function GET(request: NextRequest) {
   }
   if (request.headers.get('authorization') !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  // Before anything goes out: the timing agent places any scheduled video
+  // it has not looked at yet (normally done the moment it is approved —
+  // this catches the rest). It only moves videos that are still in the
+  // future, so nothing that is due right now is held back by it.
+  let retimed = 0;
+  try {
+    retimed = (await bestTimeService.optimizeAll()).length;
+  } catch (err) {
+    console.error('[publish-scheduled] timing agent failed', err);
   }
 
   const due = await prisma.contentItem.findMany({
@@ -68,5 +79,5 @@ export async function GET(request: NextRequest) {
     }),
   );
 
-  return NextResponse.json({ ranAt: new Date().toISOString(), results });
+  return NextResponse.json({ ranAt: new Date().toISOString(), retimed, results });
 }

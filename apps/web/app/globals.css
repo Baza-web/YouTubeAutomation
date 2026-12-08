@@ -3625,3 +3625,201 @@ button.is-pending:disabled {
 .connect-link-box p.facebook-page-warn {
   color: var(--warn);
 }
+
+/* ── Where a video goes (Reel / Post / Story) ───────────────────────── */
+.placements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 0.8rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  min-width: 0;
+}
+.placements legend {
+  padding: 0 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.placement {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex: 1 1 150px;
+  min-width: 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(6, 8, 26, 0.45);
+  cursor: pointer;
+}
+.placement:has(input:checked) {
+  border-color: var(--accent);
+  background: rgba(94, 242, 200, 0.08);
+}
+.placement input {
+  width: auto;
+  margin-top: 0.2rem;
+  flex: none;
+}
+.placement,
+.keep-time {
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 500;
+  margin: 0;
+}
+.placement strong {
+  color: var(--fg);
+  font-size: 0.92rem;
+}
+.placement span {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.placement small {
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+.placement.is-off {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.keep-time {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.keep-time input {
+  width: auto;
+  margin-top: 0.2rem;
+  flex: none;
+}
+
+.retimed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.8rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid rgba(167, 139, 250, 0.4);
+  background: rgba(167, 139, 250, 0.08);
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+.retimed > span {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+/* ── Posting plan & timing agent ────────────────────────────────────── */
+.posting-plan .plan-form {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 0.9rem;
+}
+.plan-switch strong {
+  color: var(--fg);
+}
+.plan-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.7rem;
+}
+.plan-fields select {
+  width: 100%;
+  min-width: 0;
+}
+.best-times {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1.4rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--line);
+}
+.best-times-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.best-times-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.best-time {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(6, 8, 26, 0.45);
+  min-width: 0;
+}
+.best-time-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.best-time-summary {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.heat {
+  display: grid;
+  gap: 2px;
+  max-width: 520px;
+}
+.heat-row {
+  display: grid;
+  grid-template-columns: 2.3rem repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  align-items: center;
+}
+.heat-row > span {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.heat-row > i {
+  display: block;
+  height: 13px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.heat-axis > em {
+  font-style: normal;
+  font-size: 0.64rem;
+  color: var(--muted);
+}
+.best-time-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.best-time-days li > span {
+  display: inline-block;
+  width: 2.4rem;
+  color: var(--muted);
+}
+.best-time-days li > span.wide {
+  width: auto;
+  margin-right: 0.6rem;
+}

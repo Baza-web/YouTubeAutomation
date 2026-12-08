@@ -25,6 +25,12 @@ export class ApprovalService {
     decidedBy: string,
     note?: string,
     scheduledFor?: Date,
+    extra?: {
+      /** "Keep exactly this time" — the timing agent will not move it. */
+      keepExactTime?: boolean;
+      /** Instagram / Facebook: where it goes (already validated for the platform). */
+      placements?: string[];
+    },
   ) {
     const item = await this.contentRepo.findById(contentItemId); // enforces brand scoping
     if (item.status !== 'PENDING_APPROVAL') {
@@ -43,8 +49,15 @@ export class ApprovalService {
       data: { contentItemId, decision, decidedBy, note },
     });
 
+    const scheduled = decision === 'APPROVED' ? scheduledFor ?? null : null;
     const result = await this.contentRepo.setStatus(contentItemId, decision, {
-      scheduledFor: decision === 'APPROVED' ? scheduledFor ?? null : null,
+      scheduledFor: scheduled,
+      // A fresh decision is a fresh schedule: the timing agent looks at it
+      // again, unless the approver pinned the time.
+      requestedFor: null,
+      scheduleOptimizedAt: null,
+      scheduleLocked: !!scheduled && !!extra?.keepExactTime,
+      ...(decision === 'APPROVED' && extra?.placements?.length ? { placements: JSON.stringify(extra.placements) } : {}),
     });
 
     await logActivity(
@@ -70,7 +83,12 @@ export class ApprovalService {
     if (item.status !== 'APPROVED') {
       throw new Error(`Content item ${contentItemId} is "${item.status}", not approved-and-waiting`);
     }
-    const result = await this.contentRepo.setStatus(contentItemId, 'PENDING_APPROVAL', { scheduledFor: null });
+    const result = await this.contentRepo.setStatus(contentItemId, 'PENDING_APPROVAL', {
+      scheduledFor: null,
+      requestedFor: null,
+      scheduleOptimizedAt: null,
+      scheduleLocked: false,
+    });
     await logActivity(contentItemId, 'CEO', 'Approval withdrawn', `${decidedBy} · sent back for review`);
     return result;
   }

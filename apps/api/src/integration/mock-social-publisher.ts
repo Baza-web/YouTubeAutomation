@@ -15,11 +15,12 @@ import type { Publisher, PublishResult } from './publisher.interface.js';
 export class MockSocialPublisher implements Publisher {
   constructor(readonly platform: Platform) {}
 
-  async publish(args: { brandSlug: string; topic: string }): Promise<PublishResult> {
+  async publish(args: { brandSlug: string; topic: string; placement?: string }): Promise<PublishResult> {
     const externalId = `mock-${randomUUID()}`;
+    const place = args.placement ? `${args.placement.toLowerCase()}/` : '';
     return {
       externalId,
-      url: `https://${this.platform.toLowerCase()}.example/mock-upload/${args.brandSlug}/${externalId}`,
+      url: `https://${this.platform.toLowerCase()}.example/mock-upload/${place}${args.brandSlug}/${externalId}`,
     };
   }
 }

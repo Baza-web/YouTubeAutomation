@@ -1,4 +1,5 @@
 import { Composio } from '@composio/core';
+import type { Placement } from '@baza/shared';
 import { postText, type Publisher, type PublishResult } from './publisher.interface.js';
 
 export interface ComposioInstagramPublisherOptions {
@@ -29,6 +30,12 @@ export interface ComposioInstagramPublisherOptions {
  * MadeForKids, so madeForKids is accepted for interface parity but unused,
  * and there's no private/unlisted option either — a published Reel is
  * public the moment it's up, so `visibility` is also ignored here.
+ *
+ * `placement` picks the kind of container. Every Instagram video is a
+ * Reel: REEL keeps it to the Reels tab (share_to_feed false), POST also
+ * puts it on the profile grid and in followers' feeds (share_to_feed
+ * true). STORY is a Stories container, which takes no caption. With no
+ * placement the Reel goes out exactly as it did before the choice existed.
  */
 export class ComposioInstagramPublisher implements Publisher {
   readonly platform = 'INSTAGRAM' as const;
@@ -38,7 +45,15 @@ export class ComposioInstagramPublisher implements Publisher {
     this.composio = new Composio({ apiKey: opts.apiKey });
   }
 
-  async publish(args: { brandSlug: string; topic: string; caption?: string | null; assetPath: string }): Promise<PublishResult> {
+  async publish(args: {
+    brandSlug: string;
+    topic: string;
+    caption?: string | null;
+    assetPath: string;
+    placement?: Placement;
+  }): Promise<PublishResult> {
+    const story = args.placement === 'STORY';
+    const kind = story ? 'Story' : 'Reel';
     const session = await this.composio.create(this.opts.userId, {
       toolkits: ['instagram'],
       connectedAccounts: { instagram: this.opts.connectedAccountId },
@@ -50,12 +65,18 @@ export class ComposioInstagramPublisher implements Publisher {
       throw new Error(`Could not resolve this brand's Instagram user id: ${JSON.stringify(userInfo)}`);
     }
 
-    const container = await session.execute('INSTAGRAM_POST_IG_USER_MEDIA', {
-      ig_user_id: igUserId,
-      video_url: args.assetPath,
-      caption: postText(args, 2200),
-      media_type: 'REELS',
-    });
+    const container = await session.execute(
+      'INSTAGRAM_POST_IG_USER_MEDIA',
+      story
+        ? { ig_user_id: igUserId, video_url: args.assetPath, media_type: 'STORIES' }
+        : {
+            ig_user_id: igUserId,
+            video_url: args.assetPath,
+            caption: postText(args, 2200),
+            media_type: 'REELS',
+            ...(args.placement ? { share_to_feed: args.placement === 'POST' } : {}),
+          },
+    );
     const creationId = container.data?.id as string | undefined;
     if (container.resultType !== 'completed' || !creationId) {
       throw new Error(`Instagram did not return a media container id: ${JSON.stringify(container)}`);
@@ -68,15 +89,20 @@ export class ComposioInstagramPublisher implements Publisher {
     });
     const mediaId = published.data?.id as string | undefined;
     if (published.resultType !== 'completed' || !mediaId) {
-      throw new Error(`Instagram did not publish the Reel: ${JSON.stringify(published)}`);
+      throw new Error(`Instagram did not publish the ${kind}: ${JSON.stringify(published)}`);
     }
 
-    let permalink = `https://www.instagram.com/reel/${mediaId}/`;
+    const username = typeof userInfo.data?.username === 'string' ? userInfo.data.username : null;
+    let permalink = story
+      ? username
+        ? `https://www.instagram.com/stories/${username}/`
+        : 'https://www.instagram.com/'
+      : `https://www.instagram.com/reel/${mediaId}/`;
     try {
       const media = await session.execute('INSTAGRAM_GET_IG_MEDIA', { ig_media_id: mediaId, fields: 'permalink' });
       if (typeof media.data?.permalink === 'string') permalink = media.data.permalink;
     } catch {
-      // Best-effort only — the Reel is already live either way.
+      // Best-effort only — it is already live either way.
     }
 
     return { externalId: mediaId, url: permalink };

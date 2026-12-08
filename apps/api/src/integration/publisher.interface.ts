@@ -1,4 +1,4 @@
-import type { Platform } from '@baza/shared';
+import type { Placement, Platform } from '@baza/shared';
 
 export interface PublishResult {
   externalId: string;
@@ -53,6 +53,13 @@ export interface Publisher {
      * they're published either way, so their adapters ignore this.
      */
     visibility?: 'public' | 'private';
+    /**
+     * Instagram / Facebook only: which place this one upload is for (Reel,
+     * Post or Story — see publishUnits in @baza/shared). Absent on
+     * platforms with a single place; an adapter given none behaves as it
+     * did before placements existed.
+     */
+    placement?: Placement;
   }): Promise<PublishResult>;
 }
 

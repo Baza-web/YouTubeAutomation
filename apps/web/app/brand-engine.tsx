@@ -1,4 +1,4 @@
-import type { ConnectablePlatform, FacebookPageOption, SocialConnectionView } from '@baza/api';
+import type { BestTimeView, ConnectablePlatform, FacebookPageOption, SocialConnectionView } from '@baza/api';
 import {
   SKILL_PACKS,
   suggestPublishTime,
@@ -7,12 +7,30 @@ import {
   isAiVideoConfigured,
   MAX_CAPTION_CHARS,
   MAX_CAPTION_NOTES_CHARS,
+  TIME_ZONE_CHOICES,
+  WEEKDAY_NAMES,
+  formatLocal,
+  timeZoneLabel,
 } from '@baza/api';
 import type { Platform } from '@baza/shared';
-import { PLATFORMS } from '@baza/shared';
-import type { ActivityLogEntry, Brand, ContentItem, Moodboard } from '@prisma/client';
+import { PLATFORMS, PLACEMENT_OPTIONS, brandDefaultPlacements, placementLabel, resolvePlacements } from '@baza/shared';
+import type { ActivityLogEntry, Brand, ContentItem, Moodboard, PublishLog } from '@prisma/client';
 
-type ContentItemWithTrail = ContentItem & { activityLog: ActivityLogEntry[] };
+type ContentItemWithTrail = ContentItem & { activityLog: ActivityLogEntry[]; publishLogs: PublishLog[] };
+
+/** What a video card needs to know about its brand's posting plan. */
+interface PostingContext {
+  timeZone: string;
+  gapHours: number;
+  agentOn: boolean;
+  defaultPlacements: string | null;
+  /** The timing agent's next strong free time per platform. */
+  suggested: Partial<Record<Platform, Date>>;
+}
+
+const PLATFORM_NAME: Record<string, string> = { YOUTUBE: 'YouTube', INSTAGRAM: 'Instagram', FACEBOOK: 'Facebook', TIKTOK: 'TikTok' };
+
+const utcStamp = (date: Date) => `${date.toISOString().replace('T', ' ').slice(0, 16)} UTC`;
 
 const ROLE_ICON: Record<string, IconName> = {
   'Content Creator': 'pencil',
@@ -21,6 +39,7 @@ const ROLE_ICON: Record<string, IconName> = {
   CFO: 'chart',
   CEO: 'check',
   Publishing: 'send',
+  'Timing Agent': 'clock',
 };
 
 /** How long after a reject the page keeps showing "loading the next clip" and re-checking for it. */
@@ -49,6 +68,9 @@ import {
   syncDriveNow,
   regenerateDriveClip,
   toggleAutoPostPaused,
+  useMyScheduledTime,
+  savePostingPlan,
+  researchBestTimes,
 } from './actions';
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 import { DriveFolderBrowser } from './drive-folder-browser';
@@ -73,6 +95,8 @@ export function BrandEngine({
   offTopicClips = [],
   connectLink = null,
   facebookPages = null,
+  bestTimes = [],
+  suggestedTimes = {},
   manageOpen = false,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
@@ -84,10 +108,21 @@ export function BrandEngine({
   connectLink?: { url: string; platform: string } | null;
   /** The Pages the business's Facebook sign-in manages; null when not signed in or the list could not be loaded. */
   facebookPages?: FacebookPageOption[] | null;
+  /** What the timing agent currently believes, per platform this brand posts to. */
+  bestTimes?: BestTimeView[];
+  /** The timing agent's next strong free time per platform — prefills "Post at". */
+  suggestedTimes?: Partial<Record<Platform, Date>>;
   /** Arriving from a brand card's "Edit" link on the home page: start with the settings form already open. */
   manageOpen?: boolean;
 }) {
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
+  const posting: PostingContext = {
+    timeZone: brand.audienceTimeZone,
+    gapHours: brand.minPostGapHours,
+    agentOn: brand.timingAgent,
+    defaultPlacements: brand.defaultPlacements,
+    suggested: suggestedTimes,
+  };
   const pillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
   const competitors = moodboard ? (JSON.parse(moodboard.competitorLinks) as string[]) : [];
   const images = moodboard ? (JSON.parse(moodboard.referenceImageUrls) as string[]) : [];
@@ -171,7 +206,7 @@ export function BrandEngine({
         )}
 
         {visible.map((item) => (
-          <ContentItemCard key={item.id} item={item} fromDrive={isHumanStudio} />
+          <ContentItemCard key={item.id} item={item} posting={posting} fromDrive={isHumanStudio} />
         ))}
 
         {refilling && (
@@ -204,7 +239,7 @@ export function BrandEngine({
             never blocks the next brainstorm.
           </p>
           {awaitingRender.map((item) => (
-            <ContentItemCard key={item.id} item={item} />
+            <ContentItemCard key={item.id} item={item} posting={posting} />
           ))}
         </section>
       )}
@@ -413,13 +448,15 @@ export function BrandEngine({
         )}
       </section>
 
+      <PostingPlan brand={brand} enabledPlatforms={enabledPlatforms} bestTimes={bestTimes} />
+
       <section id="history" className="anchor-section">
         <h3 className="section-title">
           <Icon name="clock" /> Schedule &amp; history
         </h3>
         {rest.length === 0 && <div className="item-detail">No other content yet for this brand.</div>}
         {rest.map((item) => (
-          <ContentItemCard key={item.id} item={item} />
+          <ContentItemCard key={item.id} item={item} posting={posting} />
         ))}
       </section>
 
@@ -934,9 +971,11 @@ function StudioSection({
 
 function ContentItemCard({
   item,
+  posting,
   fromDrive = false,
 }: {
   item: ContentItemWithTrail;
+  posting: PostingContext;
   /** Human Studio brands: the clip came from Drive, so the reject note says the file there is left alone. */
   fromDrive?: boolean;
 }) {
@@ -959,6 +998,17 @@ function ContentItemCard({
     : null;
   const canEditInPage = isPending && !!item.rawAssetPath && /^https?:\/\//.test(item.rawAssetPath);
   const cameFromDrive = fromDrive && !!item.rawAssetPath;
+  // Instagram / Facebook: where this video goes, and what of that is already out.
+  const platform = item.platform as Platform;
+  const placementOptions = PLACEMENT_OPTIONS[platform] ?? null;
+  const placements = resolvePlacements(platform, item.placements, posting.defaultPlacements);
+  const logsHere = item.publishLogs.filter((log) => log.platform === item.platform);
+  const allOut = logsHere.some((log) => log.placement === null);
+  const outPlacements = placements.filter((placement) => allOut || logsHere.some((log) => log.placement === placement));
+  const owedPlacements = placements.filter((placement) => !outPlacements.includes(placement));
+  const placementNames = (list: typeof placements) => list.map((placement) => placementLabel(platform, placement)).join(' + ');
+  const suggestedTime = posting.suggested[platform] ?? suggestPublishTime(platform);
+  const zoneLabel = timeZoneLabel(posting.timeZone);
 
   return (
     <article id={`item-${item.id}`} className={`item${isPlayableVideo ? ' has-media' : ''}${isPending ? ' is-review' : ''}`}>
@@ -996,6 +1046,19 @@ function ContentItemCard({
               View published <Icon name="arrow" size={12} />
             </a>
           )}
+          {placementOptions &&
+            !allOut &&
+            logsHere
+              .filter((log, index) => logsHere.findIndex((other) => other.url === log.url) === index)
+              .map((log) => (
+                <a key={log.id} href={log.url} target="_blank" rel="noreferrer">
+                  {logsHere
+                    .filter((other) => other.url === log.url && other.placement)
+                    .map((other) => placementLabel(platform, other.placement as 'REEL' | 'POST' | 'STORY'))
+                    .join(' + ')}{' '}
+                  <Icon name="arrow" size={12} />
+                </a>
+              ))}
         </div>
 
         {(item.caption || isPending) && (
@@ -1214,7 +1277,7 @@ function ContentItemCard({
                     type="datetime-local"
                     id={`schedule-${item.id}`}
                     name="scheduledFor"
-                    defaultValue={toDatetimeLocalUtc(suggestPublishTime(item.platform as Platform))}
+                    defaultValue={toDatetimeLocalUtc(suggestedTime)}
                   />
                 </div>
                 <div className="decide-note">
@@ -1230,10 +1293,48 @@ function ContentItemCard({
                   />
                 </div>
               </div>
-              <div className="section-hint">
-                The time is prefilled with a general best-time-to-post for {item.platform}, not your channel&apos;s own
-                analytics. Change it freely, or clear it to publish by hand later.
-              </div>
+              {placementOptions && (
+                <fieldset className="placements">
+                  <legend>Where it goes on {PLATFORM_NAME[item.platform] ?? item.platform}</legend>
+                  <input type="hidden" name="placementsShown" value="1" />
+                  {placementOptions.map((option) => (
+                    <label key={option.placement} className={`placement${option.available ? '' : ' is-off'}`}>
+                      <input
+                        type="checkbox"
+                        name="placements"
+                        value={option.placement}
+                        defaultChecked={option.available && placements.includes(option.placement)}
+                        disabled={!option.available}
+                      />
+                      <span>
+                        <strong>{option.label}</strong>
+                        <small>{option.hint}</small>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              {posting.agentOn ? (
+                <>
+                  <div className="section-hint">
+                    Prefilled with the timing agent&apos;s next strong, free time for this account:{' '}
+                    <strong>
+                      {formatLocal(suggestedTime, posting.timeZone)} {zoneLabel} time
+                    </strong>
+                    . Pick any time you like — if it is a weak hour, or within {posting.gapHours} hours of another post,
+                    the agent moves it to a better one. Clear it to publish by hand later.
+                  </div>
+                  <label className="keep-time">
+                    <input type="checkbox" name="keepExactTime" />
+                    <span>Keep exactly this time — the timing agent will not move it</span>
+                  </label>
+                </>
+              ) : (
+                <div className="section-hint">
+                  The timing agent is off for this brand, so the video goes out at exactly the time set here. Clear it
+                  to publish by hand later.
+                </div>
+              )}
               <SubmitButton className="approve-btn" pendingLabel="Approving…">
                 <Icon name="check" size={18} /> Approve
               </SubmitButton>
@@ -1256,10 +1357,38 @@ function ContentItemCard({
 
         {item.status === 'APPROVED' && (
           <div className="actions" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '0.4rem' }}>
+            {placementOptions && (
+              <div className="item-detail">
+                <Icon name="send" size={14} /> Goes out on {PLATFORM_NAME[item.platform] ?? item.platform} as:{' '}
+                <strong>{placementNames(placements)}</strong>
+              </div>
+            )}
             {item.scheduledFor && (
               <div className="item-detail">
-                <Icon name="clock" size={14} /> Scheduled to auto-publish at{' '}
-                {item.scheduledFor.toISOString().replace('T', ' ').slice(0, 16)} UTC
+                <Icon name="clock" size={14} /> Scheduled to auto-publish{' '}
+                <strong>
+                  {formatLocal(item.scheduledFor, posting.timeZone)} {zoneLabel} time
+                </strong>{' '}
+                ({utcStamp(item.scheduledFor)})
+              </div>
+            )}
+            {item.scheduledFor && item.requestedFor && (
+              <div className="retimed">
+                <span>
+                  <Icon name="sparkles" size={14} /> The timing agent moved this from your{' '}
+                  {formatLocal(item.requestedFor, posting.timeZone)} to a stronger, free time.
+                </span>
+                <form action={useMyScheduledTime}>
+                  <input type="hidden" name="id" value={item.id} />
+                  <SubmitButton className="secondary" pendingLabel="Putting it back…">
+                    Use my time instead
+                  </SubmitButton>
+                </form>
+              </div>
+            )}
+            {item.scheduledFor && item.scheduleLocked && (
+              <div className="item-detail">
+                <Icon name="check" size={14} /> Pinned to this time — the timing agent leaves it alone.
               </div>
             )}
             {item.platform === 'YOUTUBE' && (
@@ -1291,7 +1420,30 @@ function ContentItemCard({
                 <Icon name="alert" size={14} /> Last attempt: {lastPublishError}
               </div>
             )}
-            {item.publishedUrl ? (
+            {placementOptions && outPlacements.length > 0 && owedPlacements.length > 0 ? (
+              // Part of it is out. Only what is missing is sent again.
+              <>
+                <div className="item-detail">
+                  Already out: <strong>{placementNames(outPlacements)}</strong>
+                  {item.publishedUrl && (
+                    <>
+                      {' '}
+                      —{' '}
+                      <a href={item.publishedUrl} target="_blank" rel="noreferrer">
+                        open it
+                      </a>
+                    </>
+                  )}
+                  . Still to go: <strong>{placementNames(owedPlacements)}</strong>.
+                </div>
+                <form action={retryPublishContent}>
+                  <input type="hidden" name="id" value={item.id} />
+                  <SubmitButton pendingLabel="Publishing…">
+                    <Icon name="refresh" size={16} /> Send the {placementNames(owedPlacements)} again
+                  </SubmitButton>
+                </form>
+              </>
+            ) : item.publishedUrl ? (
               // The video did upload — sending it again would only duplicate it.
               <div className="item-detail">
                 The video is on the platform:{' '}
@@ -1315,6 +1467,177 @@ function ContentItemCard({
   );
 }
 
+
+const hoursText = (hours: number[]) => hours.map((hour) => `${String(hour).padStart(2, '0')}:00`).join(' · ');
+/** Before an account has numbers of its own the best hours are the same each day — say so once instead of seven times. */
+const sameHoursEveryDay = (view: BestTimeView) => view.topHours.every((day) => day.hours.join() === view.topHours[0]?.hours.join());
+
+/** Monday first — how the week is shown, while the scores themselves are stored Sunday first. */
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const GAP_CHOICES = [2, 3, 4, 6];
+
+/**
+ * The brand's posting plan: where Instagram / Facebook videos go by
+ * default, and the timing agent — on/off, whose clock it works on, the gap
+ * it keeps between posts, and what it currently believes the best hours
+ * are and why.
+ */
+function PostingPlan({
+  brand,
+  enabledPlatforms,
+  bestTimes,
+}: {
+  brand: Brand;
+  enabledPlatforms: Platform[];
+  bestTimes: BestTimeView[];
+}) {
+  const zoneLabel = timeZoneLabel(brand.audienceTimeZone);
+  const zoneChoices = TIME_ZONE_CHOICES.some((choice) => choice.id === brand.audienceTimeZone)
+    ? TIME_ZONE_CHOICES
+    : [...TIME_ZONE_CHOICES, { id: brand.audienceTimeZone, label: brand.audienceTimeZone }];
+  const gapChoices = GAP_CHOICES.includes(brand.minPostGapHours) ? GAP_CHOICES : [...GAP_CHOICES, brand.minPostGapHours].sort((a, b) => a - b);
+  const placementPlatforms = enabledPlatforms.filter((platform) => PLACEMENT_OPTIONS[platform]);
+
+  return (
+    <section className="card posting-plan" id="timing">
+      <h2>
+        <Icon name="clock" /> Posting plan &amp; timing agent
+      </h2>
+      <p className="section-hint">
+        The timing agent studies when each of this brand&apos;s accounts gets the most attention and keeps every
+        scheduled video at a strong hour, at least {brand.minPostGapHours} hours from the next one. Schedule a video
+        at a weak time, or several too close together, and it moves them for you.
+      </p>
+
+      <form action={savePostingPlan} className="plan-form">
+        <input type="hidden" name="brandId" value={brand.id} />
+        <label className="keep-time plan-switch">
+          <input type="checkbox" name="timingAgent" defaultChecked={brand.timingAgent} />
+          <span>
+            <strong>Timing agent on</strong> — move scheduled videos to the best times
+          </span>
+        </label>
+        <div className="plan-fields">
+          <div>
+            <label htmlFor="plan-zone">Your audience&apos;s time zone</label>
+            <select id="plan-zone" name="audienceTimeZone" defaultValue={brand.audienceTimeZone}>
+              {zoneChoices.map((choice) => (
+                <option key={choice.id} value={choice.id}>
+                  {choice.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="plan-gap">Gap between posts on one account</label>
+            <select id="plan-gap" name="minPostGapHours" defaultValue={brand.minPostGapHours}>
+              {gapChoices.map((hours) => (
+                <option key={hours} value={hours}>
+                  At least {hours} hours
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {placementPlatforms.map((platform) => {
+          const chosen = brandDefaultPlacements(platform, brand.defaultPlacements);
+          return (
+            <fieldset className="placements" key={platform}>
+              <legend>{PLATFORM_NAME[platform]} videos usually go to</legend>
+              <input type="hidden" name={`placementsShown-${platform}`} value="1" />
+              {PLACEMENT_OPTIONS[platform]!.map((option) => (
+                <label key={option.placement} className={`placement${option.available ? '' : ' is-off'}`}>
+                  <input
+                    type="checkbox"
+                    name={`placements-${platform}`}
+                    value={option.placement}
+                    defaultChecked={option.available && chosen.includes(option.placement)}
+                    disabled={!option.available}
+                  />
+                  <span>
+                    <strong>{option.label}</strong>
+                    <small>{option.hint}</small>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          );
+        })}
+        {placementPlatforms.length > 0 && (
+          <div className="section-hint">
+            This is only the starting choice — every video&apos;s approval card lets you change it for that one video
+            {brand.contentMode === 'DRIVE_AUTO_POST' ? ', and Auto Post uses it as is' : ''}.
+          </div>
+        )}
+        <SubmitButton style={{ justifySelf: 'start' }} pendingLabel="Saving…">
+          Save posting plan
+        </SubmitButton>
+      </form>
+
+      <div className="best-times">
+        <div className="best-times-head">
+          <h3>Best times, {zoneLabel} time</h3>
+          <form action={researchBestTimes}>
+            <input type="hidden" name="brandId" value={brand.id} />
+            <SubmitButton className="secondary" pendingLabel="Researching… up to a minute">
+              <Icon name="refresh" size={15} /> Research now
+            </SubmitButton>
+          </form>
+        </div>
+        {bestTimes.map((view) => (
+          <div className="best-time" key={view.platform}>
+            <div className="best-time-top">
+              <strong>{PLATFORM_NAME[view.platform]}</strong>
+              <span className={`pill ${view.source === 'ACCOUNT' ? 'conn-CONNECTED' : 'conn-NOT_CONNECTED'}`}>
+                {view.source === 'ACCOUNT' ? 'Uses this account’s own numbers' : 'General research so far'}
+              </span>
+            </div>
+            <p className="best-time-summary">{view.summary}</p>
+            <div className="heat" role="img" aria-label={`How strong each hour of the week is on ${PLATFORM_NAME[view.platform]}`}>
+              <div className="heat-row heat-axis" aria-hidden="true">
+                <span />
+                {Array.from({ length: 24 }, (_, hour) => (
+                  <em key={hour}>{hour % 6 === 0 ? hour : ''}</em>
+                ))}
+              </div>
+              {WEEK_ORDER.map((weekday) => (
+                <div className="heat-row" key={weekday}>
+                  <span>{WEEKDAY_NAMES[weekday]}</span>
+                  {view.grid[weekday]!.map((score, hour) => (
+                    <i key={hour} style={{ opacity: 0.07 + 0.93 * score }} title={`${WEEKDAY_NAMES[weekday]} ${hour}:00`} />
+                  ))}
+                </div>
+              ))}
+            </div>
+            <ul className="best-time-days">
+              {sameHoursEveryDay(view) ? (
+                <li>
+                  <span className="wide">Every day</span>
+                  {hoursText(view.topHours[0]?.hours ?? [])}
+                </li>
+              ) : (
+                WEEK_ORDER.map((weekday) => (
+                  <li key={weekday}>
+                    <span>{WEEKDAY_NAMES[weekday]}</span>
+                    {hoursText(view.topHours.find((entry) => entry.weekday === weekday)?.hours ?? [])}
+                  </li>
+                ))
+              )}
+            </ul>
+            <div className="section-hint">
+              {view.basis}{' '}
+              {view.researchedAt
+                ? `Last researched ${formatLocal(view.researchedAt, brand.audienceTimeZone)}.`
+                : 'Not researched for this account yet — the agent does it once a day, or press Research now.'}
+            </div>
+          </div>
+        ))}
+        {bestTimes.length === 0 && <div className="item-detail">Turn on at least one platform for this brand to see its best times.</div>}
+      </div>
+    </section>
+  );
+}
 
 /**
  * AI Studio's "AI generated video" skill: one switch per brand. When on,

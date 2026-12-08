@@ -164,6 +164,7 @@ export class BrandService {
       prisma.contentItem.deleteMany({ where: { brandId: id } }),
       prisma.socialConnection.deleteMany({ where: { brandId: id } }),
       prisma.moodboard.deleteMany({ where: { brandId: id } }),
+      prisma.bestTimeProfile.deleteMany({ where: { brandId: id } }),
       prisma.brand.delete({ where: { id } }),
     ]);
   }
