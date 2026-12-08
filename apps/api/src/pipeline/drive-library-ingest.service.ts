@@ -1,12 +1,17 @@
 import type { Audience, Platform } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
-import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js';
+import { claimNextDriveClip, downloadDriveClip, markDriveClipOffTopic } from '../render/drive-source.js';
 import { polishDriveClip } from '../render/drive-clip-polish.js';
 import { extractPreviewFrames } from '../render/drive-frame-extractor.js';
 import type { DriveCaptionWriter } from '../render/drive-caption-writer.interface.js';
 import { logActivity } from '../activity/activity-log.service.js';
 import type { ManagerReviewer } from '../review/manager-reviewer.interface.js';
+
+/** What one ingest attempt did: drafted a clip, or set one aside because it does not fit the brand's niche. */
+export type DriveIngestOutcome =
+  | { kind: 'loaded'; item: { id: string } }
+  | { kind: 'off-topic'; fileName: string; reason: string };
 
 /**
  * "Drive library" brands skip brainstorm/script/render entirely — the
@@ -37,8 +42,20 @@ export class DriveLibraryIngestService {
     private readonly managerReviewer: ManagerReviewer,
   ) {}
 
-  /** Ingests at most one clip. Returns the created item, or null if there was nothing to claim/download. */
-  async ingestNext(platform: Platform) {
+  /**
+   * Handles at most one clip. Returns what happened to it, or null if there
+   * was nothing to claim/download.
+   *
+   * Niche check (owner's rule, 2026-12-08: "get the videos which are
+   * related to the niche, not just whatever"): the caption writer looks at
+   * real frames of the clip anyway, so the same call also says whether the
+   * footage belongs on this brand's channel. A clip that clearly does not
+   * is set aside before anything is drafted, stored or shown for approval
+   * — the caller simply moves on to the next one. Nothing happens to the
+   * file in Drive, and the owner can overrule it from the "Not on topic"
+   * list (that sets forceInclude, which skips the check here).
+   */
+  async ingestNext(platform: Platform): Promise<DriveIngestOutcome | null> {
     if (!this.brandDriveConnectedAccountId) return null;
     const claimed = await claimNextDriveClip(this.brandId);
     if (!claimed) return null;
@@ -54,7 +71,7 @@ export class DriveLibraryIngestService {
     const contentPillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
     const toneNotes = moodboard?.toneNotes ?? null;
 
-    let { topic, caption, hookOverlay } = await this.captionWriter.write({
+    const draft = await this.captionWriter.write({
       fileName: claimed.fileName,
       niche: this.brandNiche,
       audience: this.brandAudience,
@@ -63,6 +80,12 @@ export class DriveLibraryIngestService {
       platform,
       previewFrames,
     });
+    if (!draft.fitsNiche && !claimed.forceInclude) {
+      const reason = draft.nicheReason || `Does not look like ${this.brandNiche} content.`;
+      await markDriveClipOffTopic(this.brandId, claimed.driveFileId, reason);
+      return { kind: 'off-topic', fileName: claimed.fileName, reason };
+    }
+    let { topic, caption, hookOverlay } = draft;
 
     // Content Creator's draft is created as an item right away (not just
     // held in memory) so the Manager review below — and any revision —
@@ -81,6 +104,14 @@ export class DriveLibraryIngestService {
       previewFrames.length > 0
         ? `looked at ${previewFrames.length} real frames from your clip "${claimed.fileName}"`
         : `no preview frames available — went off the filename "${claimed.fileName}" only`,
+    );
+    await logActivity(
+      item.id,
+      'Manager',
+      claimed.forceInclude ? 'Niche check skipped — you asked for this clip' : 'Checked it fits the channel',
+      claimed.forceInclude
+        ? 'It was set aside as not on topic and you brought it in anyway.'
+        : draft.nicheReason || `Fits ${this.brandNiche}.`,
     );
 
     const review = await this.safeManagerReview({
@@ -142,7 +173,7 @@ export class DriveLibraryIngestService {
       'Polished your clip',
       musicAdded ? 'burned in the hook text and mixed in music' : 'burned in the hook text, kept your original sound — add music in the editor',
     );
-    return result;
+    return { kind: 'loaded', item: result };
   }
 
   /** Never lets a flaky review call block ingestion — same best-effort convention as every other step here. */

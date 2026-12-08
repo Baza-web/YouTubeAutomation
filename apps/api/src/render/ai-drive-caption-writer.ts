@@ -26,9 +26,18 @@ hook (lowercase, no punctuation at the end, 40 characters or fewer).
 This is separate from the caption: it's the text viewers see overlaid
 on the clip, not the post's written caption.
 
+You also judge whether the clip belongs on this channel at all. Compare
+what you can actually see in the frames with the brand's niche. Be
+lenient: answer "fitsNiche": false ONLY when the clip is clearly about
+something unrelated to the niche (for example a cooking clip for a
+jewelry brand, or a car review for a nursery-rhyme channel). If the clip
+could plausibly be used by this brand, if you are unsure, or if no
+frames were given, answer true. "nicheReason" is one short plain
+sentence saying what the clip shows and why it does or does not fit.
+
 Respond with ONLY a JSON object (no prose, no markdown fences), shaped
 exactly like:
-{"topic": "...", "caption": "...", "hookOverlay": "..."}
+{"topic": "...", "caption": "...", "hookOverlay": "...", "fitsNiche": true, "nicheReason": "..."}
 
 "topic" is a short working title (shown to the operator, not posted).
 "caption" is the actual ready-to-post caption, including relevant
@@ -85,7 +94,7 @@ export class AIDriveCaptionWriter implements DriveCaptionWriter {
       },
       body: JSON.stringify({
         model: this.opts.model ?? 'claude-sonnet-5-5',
-        max_tokens: 600,
+        max_tokens: 800,
         thinking: { type: 'between_tools' },
         system,
         messages: [{ role: 'user', content }],
@@ -101,11 +110,11 @@ export class AIDriveCaptionWriter implements DriveCaptionWriter {
     const text = data.content.find((block) => block.type === 'text')?.text;
     if (!text) throw new Error(`Anthropic API returned no text content: ${JSON.stringify(data)}`);
 
-    return parseCaption(text);
+    return parseCaption(text, input.previewFrames.length > 0);
   }
 }
 
-function parseCaption(text: string): DriveCaptionResult {
+function parseCaption(text: string, sawFrames: boolean): DriveCaptionResult {
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) throw new Error(`Drive caption writer returned no parseable JSON object:\n${text}`);
 
@@ -116,9 +125,17 @@ function parseCaption(text: string): DriveCaptionResult {
     throw new Error(`Drive caption writer returned invalid JSON: ${err instanceof Error ? err.message : String(err)}\n${text}`);
   }
 
-  const e = raw as { topic?: unknown; caption?: unknown; hookOverlay?: unknown };
+  const e = raw as { topic?: unknown; caption?: unknown; hookOverlay?: unknown; fitsNiche?: unknown; nicheReason?: unknown };
   if (typeof e.topic !== 'string' || typeof e.caption !== 'string') {
     throw new Error(`Drive caption writer response missing topic/caption: ${JSON.stringify(raw)}`);
   }
-  return { topic: e.topic, caption: e.caption, hookOverlay: typeof e.hookOverlay === 'string' ? e.hookOverlay : 'POV:' };
+  return {
+    topic: e.topic,
+    caption: e.caption,
+    hookOverlay: typeof e.hookOverlay === 'string' ? e.hookOverlay : 'POV:',
+    // Only an explicit "false" from a writer that really saw the clip sets
+    // it aside — anything else (missing field, no frames) counts as a fit.
+    fitsNiche: !(sawFrames && e.fitsNiche === false),
+    nicheReason: typeof e.nicheReason === 'string' ? e.nicheReason.slice(0, 240) : '',
+  };
 }

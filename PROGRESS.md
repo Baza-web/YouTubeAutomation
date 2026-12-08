@@ -1147,3 +1147,58 @@ finished" with a line explaining it, and a note says Instagram only
 connects a Business or Creator account (the most likely reason for
 Instagram's "the link you followed may be broken" page — not confirmed,
 since that page appears on Instagram's side after sign-in).
+
+## Human Studio niche check + AI caption box (2026-12-08)
+
+**Niche check (Human Studio)**
+
+- Every new Drive clip is looked at by the caption writer before it is
+  drafted. The same call that writes the caption also answers whether the
+  clip fits the brand's niche (`fitsNiche`, `nicheReason`).
+- The check is lenient: a clip is only set aside when it is clearly about
+  something else. If the AI is unsure, or could not see any frames, the
+  clip is loaded as before.
+- A set-aside clip gets `DriveSourceClip.status = 'OFF_TOPIC'` with the
+  reason in `skipReason`. Nothing is drafted for it. Nothing in the
+  owner's Drive is changed, moved or deleted.
+- The brand page lists set-aside clips under "Not on topic" with the
+  reason and a "Bring it in anyway" button (`includeOffTopicClip`). That
+  puts the clip back at the front of the queue with `forceInclude = true`,
+  so the check is skipped for it once.
+- One pull sets aside at most 8 clips (`MAX_SET_ASIDE_PER_PULL`), so a
+  folder full of unrelated clips cannot use up the whole run.
+- Clips that were already waiting for approval were not re-checked.
+
+**AI caption box (every video waiting for approval, all studios)**
+
+- Each card now shows the caption that will be posted, with "Edit
+  caption". Inside: a box for the owner's own words + "Regenerate
+  caption" (`regenerateCaption` → `rewriteCaption`), and a second box to
+  write the final caption by hand (`saveCaption`).
+- The rewriter keeps the owner's facts and does not add any of its own.
+  Made-for-kids brands get the child-safety rules. Both actions check
+  brand ownership and only work while the item is waiting for approval.
+- Each change is written on the item's "Who did what" trail.
+
+**The approved caption is now what gets posted**
+
+- Before this change the caption on the card was not sent to the
+  platforms: YouTube's description was "title — brand", Instagram's
+  caption and Facebook's description were the title only.
+- Now the approved caption is posted as the YouTube description, the
+  Instagram caption and the Facebook description (`postText`), in every
+  mode including Auto Post. If there is no caption, the title is used as
+  before. The YouTube title is unchanged.
+
+**Tested / not tested**
+
+- Tested on this machine: off-topic clip set aside with its reason and
+  nothing drafted; "Bring it in anyway" loads it once and is limited to
+  the owner's brand; caption rewrite, hand save, refusal and error paths;
+  the page on desktop and phone.
+- NOT tested: the real AI's judgement of a real clip and the real AI
+  caption rewrite (no AI key on this machine — stand-ins were used), and
+  real posts carrying the new caption (nothing was published).
+
+**Database**: two additive columns applied to production before the
+deploy — `DriveSourceClip.skipReason`, `DriveSourceClip.forceInclude`.

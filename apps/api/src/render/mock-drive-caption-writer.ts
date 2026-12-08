@@ -7,6 +7,12 @@ export class MockDriveCaptionWriter implements DriveCaptionWriter {
       topic: `[mock] ${input.fileName}`,
       caption: `[mock caption] A ${input.niche} moment from today. (real caption needs ANTHROPIC_API_KEY)`,
       hookOverlay: `POV: a ${input.niche} moment`,
+      // No real model to judge with — except a filename that says so, which
+      // lets the niche check be exercised locally without an API key.
+      fitsNiche: !/off[-_ ]?topic/i.test(input.fileName),
+      nicheReason: /off[-_ ]?topic/i.test(input.fileName)
+        ? `[mock] "${input.fileName}" does not look like ${input.niche} content.`
+        : '',
     };
   }
 }

@@ -160,8 +160,16 @@ model DriveSourceClip {
   brand       Brand     @relation(fields: [brandId], references: [id])
   driveFileId String
   fileName    String
-  // QUEUED | USED | REJECTED (rejected by the owner in the app; the Drive file itself is never touched)
+  // QUEUED | USED | REJECTED (rejected by the owner in the app) | OFF_TOPIC
+  // (set aside by the niche check — see drive-library-ingest.service.ts).
+  // The Drive file itself is never touched in any of these states.
   status      String    @default("QUEUED")
+  // Why the niche check set this clip aside — one plain sentence, shown to
+  // the owner in the "Not on topic" list.
+  skipReason  String?
+  // The owner pressed "Bring it in anyway" on a set-aside clip: it is
+  // queued again, loaded first, and the niche check is not applied to it.
+  forceInclude Boolean  @default(false)
   createdAt   DateTime  @default(now())
   usedAt      DateTime?
 

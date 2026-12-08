@@ -9,6 +9,9 @@ import {
 } from '../render/drive-source.js';
 import { logActivity } from '../activity/activity-log.service.js';
 
+/** Most clips one pull will set aside as off-topic before stopping; the next pull carries on. */
+const MAX_SET_ASIDE_PER_PULL = 8;
+
 /** The brand columns everything here needs — a plain Brand row satisfies it. */
 export interface DriveBrandRow {
   id: string;
@@ -27,6 +30,8 @@ export interface DriveTopUpResult {
   queued: number;
   /** Clips drafted into "waiting for approval" by this pull. */
   loaded: number;
+  /** Clips this pull set aside because they do not fit the brand's niche (see drive-library-ingest.service.ts). */
+  setAside: number;
   /** Clips waiting for approval once this pull finished. */
   waiting: number;
   /** True when the brand already holds DRIVE_PULL_LIMIT clips, so nothing more was loaded. */
@@ -55,14 +60,14 @@ export async function topUpDriveLibrary(
     prisma.contentItem.count({ where: { brandId: brand.id, status: 'PENDING_APPROVAL' } });
 
   let waiting = await countWaiting();
-  if (brand.contentMode !== 'DRIVE_LIBRARY') return { queued: 0, loaded: 0, waiting, full: false, skipped: 'not-human-studio' };
-  if (!brand.driveFolderId) return { queued: 0, loaded: 0, waiting, full: false, skipped: 'no-folder' };
-  if (waiting >= DRIVE_PULL_LIMIT) return { queued: 0, loaded: 0, waiting, full: true };
+  if (brand.contentMode !== 'DRIVE_LIBRARY') return { queued: 0, loaded: 0, setAside: 0, waiting, full: false, skipped: 'not-human-studio' };
+  if (!brand.driveFolderId) return { queued: 0, loaded: 0, setAside: 0, waiting, full: false, skipped: 'no-folder' };
+  if (waiting >= DRIVE_PULL_LIMIT) return { queued: 0, loaded: 0, setAside: 0, waiting, full: true };
 
   const connected = socialConnectionService.isConfigured
     ? await socialConnectionService.getConnectedAccount(brand.id, 'GOOGLE_DRIVE')
     : null;
-  if (!connected) return { queued: 0, loaded: 0, waiting, full: false, skipped: 'drive-not-connected' };
+  if (!connected) return { queued: 0, loaded: 0, setAside: 0, waiting, full: false, skipped: 'drive-not-connected' };
 
   // Only goes back to Drive when the queue can't cover the free slots —
   // a refill after a reject usually finds the next clip already queued.
@@ -91,18 +96,23 @@ export async function topUpDriveLibrary(
   const maxClips = Math.min(opts.maxClips ?? DRIVE_PULL_LIMIT, DRIVE_PULL_LIMIT);
   const deadline = Date.now() + (opts.budgetMs ?? 60_000);
   let loaded = 0;
-  while (loaded < maxClips && Date.now() < deadline) {
+  let setAside = 0;
+  // A clip that fails the niche check costs a download and one AI look but
+  // fills no slot, so the loop carries on to the next one — bounded, so a
+  // folder full of unrelated footage cannot run up a bill in one pull.
+  while (loaded < maxClips && setAside < MAX_SET_ASIDE_PER_PULL && Date.now() < deadline) {
     // Re-counted every time rather than assumed: another pull may be
     // running alongside this one (hourly check + a click, two rejects).
     waiting = await countWaiting();
     if (waiting >= DRIVE_PULL_LIMIT) break;
-    const item = await driveLibrary.ingestNext(enabledPlatforms[0] ?? 'YOUTUBE');
-    if (!item) break;
-    loaded++;
+    const outcome = await driveLibrary.ingestNext(enabledPlatforms[0] ?? 'YOUTUBE');
+    if (!outcome) break;
+    if (outcome.kind === 'off-topic') setAside++;
+    else loaded++;
   }
 
   waiting = await countWaiting();
-  return { queued, loaded, waiting, full: waiting >= DRIVE_PULL_LIMIT };
+  return { queued, loaded, setAside, waiting, full: waiting >= DRIVE_PULL_LIMIT };
 }
 
 /**

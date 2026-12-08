@@ -30,6 +30,12 @@ export interface Publisher {
   publish(args: {
     brandSlug: string;
     topic: string;
+    /**
+     * The caption the owner saw (and may have edited) on the approval
+     * card — this is the text that goes out with the post. Null/absent on
+     * older items that never had one; adapters then fall back to the topic.
+     */
+    caption?: string | null;
     assetPath: string;
     /**
      * From the content item's snapshotted classification (docs/compliance.md).
@@ -48,4 +54,16 @@ export interface Publisher {
      */
     visibility?: 'public' | 'private';
   }): Promise<PublishResult>;
+}
+
+/**
+ * The written text that goes out with a post: the caption the owner
+ * approved, or the topic when the item has none (older items, manual
+ * topics). A placeholder caption from the no-API-key mock writer is never
+ * posted. Cut to the platform's limit rather than failing the publish.
+ */
+export function postText(args: { topic: string; caption?: string | null }, maxChars: number): string {
+  const caption = (args.caption ?? '').trim();
+  const text = caption && !caption.startsWith('[mock') ? caption : args.topic.trim();
+  return text.length <= maxChars ? text : `${text.slice(0, maxChars - 1).trimEnd()}…`;
 }

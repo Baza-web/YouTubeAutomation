@@ -1,5 +1,5 @@
 import { Composio } from '@composio/core';
-import type { Publisher, PublishResult } from './publisher.interface.js';
+import { postText, type Publisher, type PublishResult } from './publisher.interface.js';
 
 export interface ComposioInstagramPublisherOptions {
   /** See ComposioYouTubePublisherOptions — same Composio API key convention. */
@@ -38,7 +38,7 @@ export class ComposioInstagramPublisher implements Publisher {
     this.composio = new Composio({ apiKey: opts.apiKey });
   }
 
-  async publish(args: { brandSlug: string; topic: string; assetPath: string }): Promise<PublishResult> {
+  async publish(args: { brandSlug: string; topic: string; caption?: string | null; assetPath: string }): Promise<PublishResult> {
     const session = await this.composio.create(this.opts.userId, {
       toolkits: ['instagram'],
       connectedAccounts: { instagram: this.opts.connectedAccountId },
@@ -53,7 +53,7 @@ export class ComposioInstagramPublisher implements Publisher {
     const container = await session.execute('INSTAGRAM_POST_IG_USER_MEDIA', {
       ig_user_id: igUserId,
       video_url: args.assetPath,
-      caption: args.topic,
+      caption: postText(args, 2200),
       media_type: 'REELS',
     });
     const creationId = container.data?.id as string | undefined;

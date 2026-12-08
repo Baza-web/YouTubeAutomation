@@ -1,5 +1,5 @@
 import { Composio } from '@composio/core';
-import type { Publisher, PublishResult } from './publisher.interface.js';
+import { postText, type Publisher, type PublishResult } from './publisher.interface.js';
 
 export interface ComposioFacebookPublisherOptions {
   /** See ComposioYouTubePublisherOptions — same Composio API key convention. */
@@ -31,7 +31,7 @@ export class ComposioFacebookPublisher implements Publisher {
     this.composio = new Composio({ apiKey: opts.apiKey });
   }
 
-  async publish(args: { brandSlug: string; topic: string; assetPath: string }): Promise<PublishResult> {
+  async publish(args: { brandSlug: string; topic: string; caption?: string | null; assetPath: string }): Promise<PublishResult> {
     const session = await this.composio.create(this.opts.userId, {
       toolkits: ['facebook'],
       connectedAccounts: { facebook: this.opts.connectedAccountId },
@@ -46,7 +46,7 @@ export class ComposioFacebookPublisher implements Publisher {
     const post = await session.execute('FACEBOOK_CREATE_VIDEO_POST', {
       page_id: pageId,
       file_url: args.assetPath,
-      description: args.topic,
+      description: postText(args, 5000),
       published: true,
     });
     const videoId = (post.data?.id ?? post.data?.video_id) as string | undefined;

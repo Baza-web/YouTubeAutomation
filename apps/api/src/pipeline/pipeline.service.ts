@@ -234,6 +234,7 @@ export class ContentPipelineService {
       const result = await publisher.publish({
         brandSlug: this.brandSlug,
         topic: item.topic,
+        caption: item.caption,
         assetPath: item.assetPath,
         madeForKids: item.madeForKids,
         visibility: opts?.visibility,
@@ -322,6 +323,7 @@ export class ContentPipelineService {
         const result = await this.publisherFor(platform).publish({
           brandSlug: this.brandSlug,
           topic: item.topic,
+          caption: item.caption,
           assetPath,
           madeForKids: item.madeForKids,
           visibility: opts?.visibility,

@@ -30,6 +30,16 @@ export interface DriveCaptionResult {
    * the social caption. Same no-invented-visual-details rule as caption.
    */
   hookOverlay: string;
+  /**
+   * Whether the clip belongs on this brand's channel at all, judged from
+   * the same frames. Lenient on purpose: false only when the footage is
+   * clearly about something unrelated to the niche. Always true when the
+   * writer could not see the clip (no frames) — it must never set a clip
+   * aside on a guess.
+   */
+  fitsNiche: boolean;
+  /** One short plain sentence: what the clip shows and why it does or does not fit. */
+  nicheReason: string;
 }
 
 /**

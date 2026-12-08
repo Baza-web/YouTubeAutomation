@@ -1,5 +1,13 @@
 import type { ConnectablePlatform, SocialConnectionView } from '@baza/api';
-import { SKILL_PACKS, suggestPublishTime, toDatetimeLocalUtc, DRIVE_PULL_LIMIT, isAiVideoConfigured } from '@baza/api';
+import {
+  SKILL_PACKS,
+  suggestPublishTime,
+  toDatetimeLocalUtc,
+  DRIVE_PULL_LIMIT,
+  isAiVideoConfigured,
+  MAX_CAPTION_CHARS,
+  MAX_CAPTION_NOTES_CHARS,
+} from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
 import type { ActivityLogEntry, Brand, ContentItem, Moodboard } from '@prisma/client';
@@ -32,6 +40,9 @@ import {
   setAiVideo,
   useAiClip,
   editContent,
+  regenerateCaption,
+  saveCaption,
+  includeOffTopicClip,
   renderContent,
   syncDriveNow,
   regenerateDriveClip,
@@ -57,12 +68,15 @@ export function BrandEngine({
   connections,
   moodboard,
   driveFolders,
+  offTopicClips = [],
   manageOpen = false,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
   connections: SocialConnectionView[];
   moodboard: Moodboard | null;
   driveFolders: { id: string; name: string }[];
+  /** Human Studio: Drive clips the niche check set aside (page.tsx loads them). */
+  offTopicClips?: OffTopicClip[];
   /** Arriving from a brand card's "Edit" link on the home page: start with the settings form already open. */
   manageOpen?: boolean;
 }) {
@@ -194,6 +208,7 @@ export function BrandEngine({
             brand={brand}
             pending={pending.length}
             driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
+            offTopicClips={offTopicClips}
           />
         ) : brand.contentMode === 'DRIVE_AUTO_POST' ? (
           <AutoPostSection
@@ -414,14 +429,18 @@ const DRIVE_LIBRARY_STAGES: { icon: IconName; label: string }[] = [
  * your approval" below, where picking a schedule time and approving is
  * the only manual step left.
  */
+type OffTopicClip = { id: string; fileName: string; skipReason: string | null };
+
 function DriveLibrarySection({
   brand,
   pending,
   driveConnected,
+  offTopicClips,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
   pending: number;
   driveConnected: boolean;
+  offTopicClips: OffTopicClip[];
 }) {
   const approved = brand.contentItems.filter((item) => item.status === 'APPROVED').length;
   const published = brand.contentItems.filter((item) => item.status === 'PUBLISHED').length;
@@ -490,6 +509,43 @@ function DriveLibrarySection({
             hour.
           </span>
         </form>
+      )}
+
+      <div className="niche-rule">
+        <Icon name="eye" size={15} />
+        <span>
+          Only clips that fit this channel are loaded: <strong>{brand.niche}</strong>. The AI looks at each clip
+          first and sets aside anything clearly unrelated. Nothing is ever changed in your Drive.
+        </span>
+      </div>
+
+      {offTopicClips.length > 0 && (
+        <details className="item-fold off-topic">
+          <summary>
+            <Icon name="folder" size={14} /> Not on topic — {offTopicClips.length} set aside
+          </summary>
+          <p className="section-hint" style={{ margin: '0.5rem 0' }}>
+            These clips were found in your folder but did not look like {brand.niche} content, so they were not
+            loaded. The files are still in your Drive, untouched. If the AI got one wrong, bring it in.
+          </p>
+          <ul className="off-topic-list">
+            {offTopicClips.map((clip) => (
+              <li key={clip.id}>
+                <div className="off-topic-text">
+                  <span className="off-topic-name">{clip.fileName}</span>
+                  {clip.skipReason && <span className="off-topic-reason">{clip.skipReason}</span>}
+                </div>
+                <form action={includeOffTopicClip}>
+                  <input type="hidden" name="brandId" value={brand.id} />
+                  <input type="hidden" name="clipId" value={clip.id} />
+                  <SubmitButton className="secondary" pendingLabel="Bringing it in…">
+                    Bring it in anyway
+                  </SubmitButton>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );
@@ -778,7 +834,7 @@ function ContentItemCard({
   const cameFromDrive = fromDrive && !!item.rawAssetPath;
 
   return (
-    <article className={`item${isPlayableVideo ? ' has-media' : ''}${isPending ? ' is-review' : ''}`}>
+    <article id={`item-${item.id}`} className={`item${isPlayableVideo ? ' has-media' : ''}${isPending ? ' is-review' : ''}`}>
       {isPlayableVideo && (
         <div className="item-media">
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
@@ -815,7 +871,60 @@ function ContentItemCard({
           )}
         </div>
 
-        {item.caption && <p className="item-caption">{item.caption}</p>}
+        {(item.caption || isPending) && (
+          <div className="caption-block">
+            <div className="caption-label">
+              <Icon name="text" size={13} /> Caption{isPending ? ' — the text posted with this video' : ''}
+            </div>
+            {item.caption ? (
+              <p className="item-caption">{item.caption}</p>
+            ) : (
+              <p className="item-detail">No caption yet — write one below.</p>
+            )}
+            {isPending && (
+              <details className="item-fold caption-ai">
+                <summary>
+                  <Icon name="sparkles" size={14} /> Edit caption
+                </summary>
+                <form action={regenerateCaption} className="caption-ai-form">
+                  <input type="hidden" name="id" value={item.id} />
+                  <label htmlFor={`caption-notes-${item.id}`}>AI caption — your words</label>
+                  <textarea
+                    id={`caption-notes-${item.id}`}
+                    name="notes"
+                    rows={3}
+                    required
+                    maxLength={MAX_CAPTION_NOTES_CHARS}
+                    placeholder="Type what you want it to say, in any rough form — e.g. new blue sapphire ring, handmade, message us to order"
+                  />
+                  <div className="caption-ai-row">
+                    <SubmitButton pendingLabel="Writing your caption…">
+                      <Icon name="sparkles" size={16} /> Regenerate caption
+                    </SubmitButton>
+                    <span className="section-hint" style={{ margin: 0 }}>
+                      The AI writes the caption from your words. The video is not changed and nothing is posted
+                      until you approve.
+                    </span>
+                  </div>
+                </form>
+                <form action={saveCaption} className="caption-ai-form">
+                  <input type="hidden" name="id" value={item.id} />
+                  <label htmlFor={`caption-final-${item.id}`}>Or write the final caption yourself</label>
+                  <textarea
+                    id={`caption-final-${item.id}`}
+                    name="caption"
+                    rows={4}
+                    maxLength={MAX_CAPTION_CHARS}
+                    defaultValue={item.caption ?? ''}
+                  />
+                  <SubmitButton className="secondary" style={{ justifySelf: 'start' }} pendingLabel="Saving…">
+                    Save caption
+                  </SubmitButton>
+                </form>
+              </details>
+            )}
+          </div>
+        )}
         {item.rawAssetPath && (
           <div className="item-tags">
             <span className="tag">
@@ -880,10 +989,6 @@ function ContentItemCard({
               <div>
                 <label htmlFor={`edit-topic-${item.id}`}>Topic</label>
                 <input type="text" id={`edit-topic-${item.id}`} name="topic" defaultValue={item.topic} required />
-              </div>
-              <div>
-                <label htmlFor={`edit-caption-${item.id}`}>Caption (AI-generated — edit freely)</label>
-                <textarea id={`edit-caption-${item.id}`} name="caption" rows={2} defaultValue={item.caption ?? ''} />
               </div>
               <div>
                 <label htmlFor={`edit-script-${item.id}`}>

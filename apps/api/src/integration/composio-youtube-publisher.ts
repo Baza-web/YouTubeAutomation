@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Composio } from '@composio/core';
-import { UploadedButIncompleteError, type Publisher, type PublishResult } from './publisher.interface.js';
+import { UploadedButIncompleteError, postText, type Publisher, type PublishResult } from './publisher.interface.js';
 
 /**
  * A real render's assetPath is a Vercel Blob URL when it was produced in a
@@ -97,6 +97,7 @@ export class ComposioYouTubePublisher implements Publisher {
   async publish(args: {
     brandSlug: string;
     topic: string;
+    caption?: string | null;
     assetPath: string;
     madeForKids: boolean;
     visibility?: 'public' | 'private';
@@ -125,7 +126,11 @@ export class ComposioYouTubePublisher implements Publisher {
       });
       uploadResult = await session.execute(UPLOAD_TOOL, {
         title: youTubeTitle(args.topic),
-        description: `${args.topic} — ${args.brandSlug}`,
+        // The approved caption is the description. Angle brackets make
+        // YouTube reject the whole upload, same as in the title.
+        description: args.caption?.trim()
+          ? postText(args, 4900).replace(/[<>]/g, '')
+          : `${args.topic} — ${args.brandSlug}`.replace(/[<>]/g, ''),
         categoryId: this.opts.categoryId ?? '27',
         privacyStatus,
         videoFile: { name: basename(localVideoPath), mimetype: 'video/mp4', s3key: staged.s3key },

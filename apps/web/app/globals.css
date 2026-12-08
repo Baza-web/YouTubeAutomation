@@ -3441,3 +3441,60 @@ button.is-pending:disabled {
   border-radius: 12px;
 }
 .ai-clip-waiting .section-hint { flex: 1; min-width: 200px; margin: 0; }
+
+/* Caption on a card, with the "Edit caption" / AI caption box (brand-engine.tsx). */
+.item { scroll-margin-top: 7rem; }
+.caption-block { margin-top: 0.8rem; }
+.caption-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.caption-block .item-caption { margin-top: 0.45rem; }
+.caption-ai > summary { color: var(--accent); }
+.caption-ai-form {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.7rem;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(6, 8, 26, 0.45);
+  min-width: 0;
+}
+.caption-ai-form textarea { width: 100%; min-width: 0; }
+.caption-ai-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.caption-ai-row .section-hint { flex: 1 1 14rem; min-width: 0; }
+
+/* Human Studio: the niche rule line and the "Not on topic" list. */
+.niche-rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.niche-rule .icon { color: var(--accent); flex: none; margin-top: 0.2rem; }
+.off-topic { margin-top: 0.6rem; }
+.off-topic-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.off-topic-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(6, 8, 26, 0.45);
+}
+.off-topic-text { display: grid; gap: 0.15rem; flex: 1 1 14rem; min-width: 0; }
+.off-topic-name { font-weight: 600; font-size: 0.88rem; overflow-wrap: anywhere; }
+.off-topic-reason { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }

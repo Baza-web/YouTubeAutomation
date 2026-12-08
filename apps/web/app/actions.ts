@@ -18,6 +18,11 @@ import {
   logActivity,
   topUpDriveLibrary,
   noteRejectedDriveClip,
+  requeueOffTopicDriveClip,
+  rewriteCaption,
+  extractPreviewFrames,
+  MAX_CAPTION_CHARS,
+  MAX_CAPTION_NOTES_CHARS,
   DRIVE_PULL_LIMIT,
   CONNECTABLE_PLATFORMS,
   SKILL_PACKS,
@@ -256,19 +261,23 @@ export async function syncDriveNow(formData: FormData) {
     } catch (err) {
       redirect(`/brands/${brand.slug}?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
     }
-    const { loaded, waiting, full } = result!;
+    const { loaded, setAside, waiting, full } = result!;
     const stillQueued = await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED' } });
     const plural = (n: number) => `${n} video${n === 1 ? '' : 's'}`;
+    // Clips the niche check kept out of the queue this pull (drive-library-ingest.service.ts).
+    const asideNote = setAside > 0 ? ` ${plural(setAside)} set aside as not on topic — see "Not on topic" in the Studio section.` : '';
     const message =
       loaded > 0
         ? `Loaded ${plural(loaded)} from Drive — ${waiting} of ${DRIVE_PULL_LIMIT} now waiting for you.${
             !full && stillQueued > 0 ? ` ${plural(stillQueued)} more queued; pull again, or they load on the hourly check.` : ''
-          }`
+          }${asideNote}`
         : full
           ? `You already have ${waiting} waiting — the limit is ${DRIVE_PULL_LIMIT} per brand. Approve or reject some and more will load.`
-          : stillQueued > 0
-            ? `Found ${plural(stillQueued)} — still processing, check back in a moment.`
-            : 'No new videos found in that Drive folder (already loaded, or none there yet).';
+          : setAside > 0
+            ? `Nothing loaded this time.${asideNote}${stillQueued > 0 ? ' Pull again to check more.' : ''}`
+            : stillQueued > 0
+              ? `Found ${plural(stillQueued)} — still processing, check back in a moment.`
+              : 'No new videos found in that Drive folder (already loaded, or none there yet).';
     revalidatePath('/');
     redirect(`/brands/${brand.slug}?notice=${encodeURIComponent(message)}#review`);
   }
@@ -773,7 +782,9 @@ export async function createContent(formData: FormData) {
 export async function editContent(formData: FormData) {
   const id = String(formData.get('id') ?? '');
   const topic = String(formData.get('topic') ?? '').trim();
-  const caption = String(formData.get('caption') ?? '').trim();
+  // The caption has its own box on the card now (saveCaption /
+  // regenerateCaption); this form only touches it if it still sends one.
+  const captionField = formData.get('caption');
   const scriptText = String(formData.get('scriptText') ?? '').trim();
   if (!id || !topic) redirect(`/?error=${encodeURIComponent('Topic is required')}`);
 
@@ -786,13 +797,12 @@ export async function editContent(formData: FormData) {
   const scriptChanged = scriptText.length > 0 && scriptText !== (contentItem!.scriptText ?? '');
 
   try {
-    await contentRepo.update(id, { topic, caption, ...(scriptChanged ? { scriptText } : {}) });
-    await logActivity(
-      id,
-      'CEO',
-      scriptChanged ? 'Edited the script by hand' : 'Edited the topic/caption by hand',
+    await contentRepo.update(id, {
       topic,
-    );
+      ...(captionField === null ? {} : { caption: String(captionField).trim().slice(0, MAX_CAPTION_CHARS) }),
+      ...(scriptChanged ? { scriptText } : {}),
+    });
+    await logActivity(id, 'CEO', scriptChanged ? 'Edited the script by hand' : 'Edited the topic by hand', topic);
     if (scriptChanged) {
       await pipeline.render(id);
       await pipeline.submitForApproval(id);
@@ -802,6 +812,131 @@ export async function editContent(formData: FormData) {
   }
 
   revalidatePath('/');
+}
+
+/**
+ * A few stills from a Human Studio clip, so a rewritten caption does not
+ * contradict what is on screen. Purely a nicety: any problem, or taking
+ * longer than a quarter of a minute, simply means no frames.
+ */
+async function captionFrames(item: { rawAssetPath: string | null }): Promise<Buffer[]> {
+  const url = item.rawAssetPath;
+  if (!url || !/^https:\/\//.test(url)) return [];
+  const work = (async () => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(12_000) });
+    if (!response.ok) return [];
+    if (Number(response.headers.get('content-length') ?? 0) > 80 * 1024 * 1024) return [];
+    return extractPreviewFrames(Buffer.from(await response.arrayBuffer()));
+  })().catch(() => [] as Buffer[]);
+  return Promise.race([work, new Promise<Buffer[]>((resolve) => setTimeout(() => resolve([]), 15_000))]);
+}
+
+/** Loads a waiting item for one of the caption actions, enforcing brand ownership and that it is still awaiting approval. */
+async function loadItemForCaption(id: string) {
+  const contentItem = id ? await prisma.contentItem.findUnique({ where: { id } }) : null;
+  if (!contentItem) redirect(`/?error=${encodeURIComponent('That video could not be found.')}`);
+  const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
+  if (contentItem!.status !== 'PENDING_APPROVAL') {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('The caption can only be changed while the video is waiting for your approval.')}#review`);
+  }
+  return { contentItem: contentItem!, brand };
+}
+
+/**
+ * The "AI caption" box on a waiting video: the owner types what they want
+ * the caption to say and the AI writes the finished caption from those
+ * words (render/caption-rewriter.ts). Only the caption text changes — the
+ * video is not touched, nothing is approved, nothing is posted.
+ */
+export async function regenerateCaption(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  const notes = String(formData.get('notes') ?? '').replace(/\r\n?/g, '\n').trim().slice(0, MAX_CAPTION_NOTES_CHARS);
+  const { contentItem, brand } = await loadItemForCaption(id);
+  const back = `/brands/${brand.slug}`;
+  if (!notes) redirect(`${back}?error=${encodeURIComponent('Type what you want the caption to say first.')}#item-${id}`);
+
+  let failure: string | null = null;
+  try {
+    const [moodboard, previewFrames] = await Promise.all([moodboardService.get(brand.id), captionFrames(contentItem)]);
+    const caption = await rewriteCaption({
+      ownerNotes: notes,
+      currentCaption: contentItem.caption,
+      topic: contentItem.topic,
+      niche: brand.niche,
+      audience: brand.audience as Audience,
+      toneNotes: moodboard?.toneNotes ?? null,
+      contentPillars: moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [],
+      platform: contentItem.platform as Platform,
+      previewFrames,
+    });
+    const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
+    await contentRepo.update(id, { caption });
+    await logActivity(id, 'Content Creator', 'Rewrote the caption from your words', notes.slice(0, 200));
+  } catch (err) {
+    failure = err instanceof Error ? err.message : String(err);
+  }
+  if (failure) redirect(`${back}?error=${encodeURIComponent(failure)}#item-${id}`);
+
+  revalidatePath('/');
+  redirect(`${back}?notice=${encodeURIComponent('Caption rewritten from your words — read it on the video before you approve.')}#item-${id}`);
+}
+
+/** The owner typing the final caption by hand in the same box — saved exactly as written. */
+export async function saveCaption(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  // Browsers send a textarea's line breaks as CRLF; store plain newlines so the post reads the same everywhere.
+  const caption = String(formData.get('caption') ?? '').replace(/\r\n?/g, '\n').trim().slice(0, MAX_CAPTION_CHARS);
+  const { brand } = await loadItemForCaption(id);
+  const back = `/brands/${brand.slug}`;
+
+  let failure: string | null = null;
+  try {
+    const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
+    await contentRepo.update(id, { caption });
+    await logActivity(id, 'CEO', 'Wrote the caption by hand', caption.slice(0, 200));
+  } catch (err) {
+    failure = err instanceof Error ? err.message : String(err);
+  }
+  if (failure) redirect(`${back}?error=${encodeURIComponent(failure)}#item-${id}`);
+
+  revalidatePath('/');
+  redirect(`${back}?notice=${encodeURIComponent('Caption saved.')}#item-${id}`);
+}
+
+/**
+ * "Bring it in anyway" on a clip the niche check set aside (Human Studio).
+ * Puts that one file back at the front of the brand's queue with the check
+ * switched off for it, then loads it after the response — or as soon as a
+ * review slot frees up, if the brand already has its 20 waiting.
+ */
+export async function includeOffTopicClip(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const clipId = String(formData.get('clipId') ?? '');
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+
+  const requeued = await requeueOffTopicDriveClip(brand.id, clipId);
+  if (!requeued) redirect(`${back}?error=${encodeURIComponent('That clip is no longer in the list.')}#studio`);
+
+  const waiting = await prisma.contentItem.count({ where: { brandId: brand.id, status: 'PENDING_APPROVAL' } });
+  after(async () => {
+    try {
+      await topUpDriveLibrary(brand, { maxClips: 1 });
+    } catch (err) {
+      console.error('[includeOffTopicClip] load after requeue failed', brand.slug, clipId, err);
+    }
+  });
+
+  revalidatePath('/');
+  redirect(
+    `${back}?notice=${encodeURIComponent(
+      waiting >= DRIVE_PULL_LIMIT
+        ? `"${requeued!.fileName}" is next in line — it will load as soon as one of your ${DRIVE_PULL_LIMIT} waiting videos is approved or rejected.`
+        : `"${requeued!.fileName}" is being brought in — it will be in your review queue in about a minute.`,
+    )}#review`,
+  );
 }
 
 /** Disconnects a brand's platform account — revokes upstream via Composio, then clears the local row. */

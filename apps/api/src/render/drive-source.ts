@@ -209,19 +209,22 @@ export async function listDriveFolders(
  * running at once (the hourly check, a manual pull, a refill after a
  * reject) can never both take the same clip and draft it twice.
  */
-export async function claimNextDriveClip(brandId: string): Promise<{ driveFileId: string; fileName: string } | null> {
+export async function claimNextDriveClip(
+  brandId: string,
+): Promise<{ driveFileId: string; fileName: string; forceInclude: boolean } | null> {
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
       const next = await prisma.driveSourceClip.findFirst({
         where: { brandId, status: 'QUEUED' },
-        orderBy: { createdAt: 'asc' },
+        // A clip the owner asked for by hand ("Bring it in anyway") goes first.
+        orderBy: [{ forceInclude: 'desc' }, { createdAt: 'asc' }],
       });
       if (!next) return null;
       const claimed = await prisma.driveSourceClip.updateMany({
         where: { id: next.id, status: 'QUEUED' },
         data: { status: 'USED', usedAt: new Date() },
       });
-      if (claimed.count === 1) return { driveFileId: next.driveFileId, fileName: next.fileName };
+      if (claimed.count === 1) return { driveFileId: next.driveFileId, fileName: next.fileName, forceInclude: next.forceInclude };
     }
     return null;
   } catch {
@@ -256,6 +259,46 @@ export async function markDriveClipRejected(brandId: string, driveFileId: string
   await prisma.driveSourceClip
     .updateMany({ where: { brandId, driveFileId }, data: { status: 'REJECTED' } })
     .catch(() => undefined);
+}
+
+/**
+ * Records that the niche check set a pulled file aside (Human Studio only).
+ * Same promise as a reject: the row keeps the file from being queued again,
+ * and the file itself is never touched.
+ */
+export async function markDriveClipOffTopic(brandId: string, driveFileId: string, reason: string): Promise<void> {
+  await prisma.driveSourceClip
+    .updateMany({ where: { brandId, driveFileId }, data: { status: 'OFF_TOPIC', skipReason: reason.slice(0, 240) || null } })
+    .catch(() => undefined);
+}
+
+/** The clips the niche check set aside for this brand, newest first — the owner's "Not on topic" list. */
+export async function listOffTopicDriveClips(
+  brandId: string,
+  limit = 30,
+): Promise<Array<{ id: string; fileName: string; skipReason: string | null }>> {
+  return prisma.driveSourceClip.findMany({
+    where: { brandId, status: 'OFF_TOPIC' },
+    orderBy: { usedAt: 'desc' },
+    take: limit,
+    select: { id: true, fileName: true, skipReason: true },
+  });
+}
+
+/**
+ * The owner overruling the niche check on one set-aside clip: it goes back
+ * in the queue, ahead of everything else, and is not checked again. Scoped
+ * to the brand so one brand can never requeue another's file. Returns
+ * whether a clip was actually requeued.
+ */
+export async function requeueOffTopicDriveClip(brandId: string, clipId: string): Promise<{ fileName: string } | null> {
+  const clip = await prisma.driveSourceClip.findFirst({ where: { id: clipId, brandId, status: 'OFF_TOPIC' } });
+  if (!clip) return null;
+  const updated = await prisma.driveSourceClip.updateMany({
+    where: { id: clip.id, brandId, status: 'OFF_TOPIC' },
+    data: { status: 'QUEUED', forceInclude: true, usedAt: null },
+  });
+  return updated.count === 1 ? { fileName: clip.fileName } : null;
 }
 
 /** Downloads one claimed clip's real bytes. */

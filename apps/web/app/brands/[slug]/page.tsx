@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { prisma, socialConnectionService, moodboardService, listDriveFolders } from '@baza/api';
+import { prisma, socialConnectionService, moodboardService, listDriveFolders, listOffTopicDriveClips } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { BrandEngine } from '../../brand-engine';
 import { SiteNav } from '../../site-nav';
@@ -55,6 +55,9 @@ export default async function BrandEnginePage({
   const driveFolders = driveConnection
     ? await listDriveFolders(brand.slug, driveConnection.composioConnectedAccountId)
     : [];
+
+  // Human Studio only: the clips the niche check kept out of the review queue.
+  const offTopicClips = brand.contentMode === 'DRIVE_LIBRARY' ? await listOffTopicDriveClips(brand.id) : [];
 
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   const waiting = brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').length;
@@ -112,6 +115,7 @@ export default async function BrandEnginePage({
         connections={connections}
         moodboard={moodboard}
         driveFolders={driveFolders}
+        offTopicClips={offTopicClips}
         manageOpen={manage === '1'}
       />
     </div>
