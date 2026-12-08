@@ -7,6 +7,7 @@ import type { Platform, Audience, ContentMode, ContentStatus } from '@baza/share
 import { PLATFORMS } from '@baza/shared';
 import {
   prisma,
+  isAiVideoConfigured,
   brandService,
   moodboardService,
   buildAgentPipelineForBrand,
@@ -635,6 +636,30 @@ export async function saveMoodboard(formData: FormData) {
 }
 
 /**
+ * Turns AI-generated video clips on or off for one brand (AI Studio's
+ * "AI generated video" card). Its own action rather than a field on the
+ * settings form, so saving unrelated settings can never flip a switch
+ * that spends money. Turning it on is refused until the service key is
+ * configured — otherwise the switch would say "on" and do nothing.
+ */
+export async function setAiVideo(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const enable = formData.get('enable') === 'true';
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  if (enable && !isAiVideoConfigured()) {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('AI video is not set up yet — the MuAPI key has not been added to this site.')}#studio`);
+  }
+  await prisma.brand.update({ where: { id: brand.id }, data: { useAiVideo: enable } });
+  revalidatePath('/');
+  redirect(
+    `/brands/${brand.slug}?notice=${encodeURIComponent(
+      enable ? 'AI generated video is on for this brand. Each new video will use one paid AI clip.' : 'AI generated video is off for this brand.',
+    )}#studio`,
+  );
+}
+
+/**
  * One-click studio starting point: overwrites the brand's tone/content
  * pillars and its renderStyle (which the real ffmpeg renderer maps to a
  * matching accent color — see ffmpeg-video-renderer.ts) from a named skill
@@ -793,6 +818,41 @@ export async function disconnectSocialConnection(formData: FormData) {
   }
 
   revalidatePath('/');
+}
+
+/**
+ * For a waiting video whose AI clip was still generating when it was first
+ * rendered (ContentItem.aiVideoRequestId is set): renders it again so the
+ * clip — already paid for — replaces the stock background, then puts the
+ * video straight back in the review queue. Never orders a second clip
+ * while the first is still on its way; if it still isn't ready the video
+ * simply keeps its current background and the button stays.
+ */
+export async function useAiClip(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  const contentItem = await prisma.contentItem.findUnique({ where: { id } });
+  if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
+
+  const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
+  if (contentItem!.status !== 'PENDING_APPROVAL' || !contentItem!.aiVideoRequestId) {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('This video has no AI clip waiting.')}#review`);
+  }
+  const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
+  let stillWaiting = false;
+  try {
+    await pipeline.render(id);
+    await pipeline.submitForApproval(id);
+    stillWaiting = !!(await prisma.contentItem.findUnique({ where: { id }, select: { aiVideoRequestId: true } }))?.aiVideoRequestId;
+  } catch (err) {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}#review`);
+  }
+  revalidatePath('/');
+  redirect(
+    `/brands/${brand.slug}?notice=${encodeURIComponent(
+      stillWaiting ? 'The AI clip is still being made — try again in a few minutes.' : 'Done — check the video again before you approve it.',
+    )}#review`,
+  );
 }
 
 /**

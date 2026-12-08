@@ -1,5 +1,5 @@
 import type { ConnectablePlatform, SocialConnectionView } from '@baza/api';
-import { SKILL_PACKS, suggestPublishTime, toDatetimeLocalUtc, DRIVE_PULL_LIMIT } from '@baza/api';
+import { SKILL_PACKS, suggestPublishTime, toDatetimeLocalUtc, DRIVE_PULL_LIMIT, isAiVideoConfigured } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { PLATFORMS } from '@baza/shared';
 import type { ActivityLogEntry, Brand, ContentItem, Moodboard } from '@prisma/client';
@@ -29,6 +29,8 @@ import {
   saveMoodboard,
   brainstormIdeas,
   applySkillPack,
+  setAiVideo,
+  useAiClip,
   editContent,
   renderContent,
   syncDriveNow,
@@ -213,7 +215,7 @@ export function BrandEngine({
             <span className={`pill conn-${conn.status}`}>
               {CONNECTION_LABEL[conn.platform as ConnectablePlatform]}
               {conn.status === 'CONNECTED' && ` · ${conn.externalLabel ?? 'connected'}`}
-              {conn.status === 'PENDING' && ' · connecting…'}
+              {conn.status === 'PENDING' && ' · not finished'}
               {conn.status === 'FAILED' && ' · failed'}
               {conn.status === 'NOT_CONNECTED' && ' · not connected'}
             </span>
@@ -237,6 +239,18 @@ export function BrandEngine({
           </div>
         ))}
         </div>
+        {connections.some((conn) => conn.status === 'PENDING') && (
+          <p className="section-hint" style={{ marginTop: '0.75rem' }}>
+            &quot;Not finished&quot; means the sign-in was started but never completed. Press Reconnect to try again.
+          </p>
+        )}
+        {connections.some((conn) => conn.platform === 'INSTAGRAM' && conn.status !== 'CONNECTED') && (
+          <p className="section-hint" style={{ marginTop: '0.5rem' }}>
+            Instagram only connects a <strong>Business or Creator</strong> account. If Instagram shows &quot;the link you
+            followed may be broken&quot;, switch the account to Professional in the Instagram app (Settings → Account
+            type and tools), sign in to that account in this browser, then press Connect again.
+          </p>
+        )}
 
         {brand.contentMode !== 'DRIVE_LIBRARY' && (
           <form action={createContent} className="form-row" style={{ marginTop: '1rem' }}>
@@ -666,6 +680,8 @@ function StudioSection({
         ))}
       </div>
 
+      <AiVideoSkill brandId={brand.id} enabled={brand.useAiVideo} kids={brand.audience === 'MADE_FOR_KIDS'} />
+
       <form action={brainstormIdeas} className="brainstorm-bar">
         <input type="hidden" name="brandId" value={brand.id} />
         <div>
@@ -932,6 +948,18 @@ function ContentItemCard({
           </details>
         )}
 
+        {isPending && item.aiVideoRequestId && (
+          <form action={useAiClip} className="ai-clip-waiting">
+            <input type="hidden" name="id" value={item.id} />
+            <span className="section-hint">
+              This version uses a stock background — its AI clip was still being made. The clip is already paid for.
+            </span>
+            <SubmitButton className="secondary" pendingLabel="Fetching the clip…">
+              <Icon name="film" size={16} /> Use the AI clip
+            </SubmitButton>
+          </form>
+        )}
+
         {isPending && (
           <div className="decide">
             <form action={decideApproval} className="decide-approve">
@@ -1045,5 +1073,54 @@ function ContentItemCard({
         )}
       </div>
     </article>
+  );
+}
+
+
+/**
+ * AI Studio's "AI generated video" skill: one switch per brand. When on,
+ * each new video's picture is a short clip made by a paid video model
+ * (see render/ai-video-clip.ts) instead of stock footage; the voice,
+ * captions, music and the approval step are unchanged. Shown as "not set
+ * up" — with no switch to press — until the service key is on this site.
+ */
+function AiVideoSkill({ brandId, enabled, kids }: { brandId: string; enabled: boolean; kids: boolean }) {
+  const ready = isAiVideoConfigured();
+  const on = ready && enabled;
+  return (
+    <div className={`ai-video-skill${on ? ' is-on' : ''}`}>
+      <span className="ai-video-icon" aria-hidden="true">
+        <Icon name="film" size={20} />
+      </span>
+      <div className="ai-video-body">
+        <div className="ai-video-title">
+          AI generated video
+          <span className={`tag${on ? ' tag-accent' : ''}`}>{!ready ? 'Not set up' : on ? 'On' : 'Off'}</span>
+        </div>
+        <p className="section-hint" style={{ margin: 0 }}>
+          {!ready ? (
+            <>
+              Makes each video&apos;s picture with an AI video model instead of stock footage. It needs a MuAPI account
+              and key added to this site before it can be switched on.
+            </>
+          ) : (
+            <>
+              Each new video gets one AI-made clip as its picture; the voice, captions and music are added as usual and
+              nothing posts without your approval. <strong>Every clip is a paid generation.</strong>
+              {kids && ' Clips for this made-for-kids brand are requested as gentle, child-safe animation.'}
+            </>
+          )}
+        </p>
+      </div>
+      {ready && (
+        <form action={setAiVideo}>
+          <input type="hidden" name="brandId" value={brandId} />
+          <input type="hidden" name="enable" value={on ? 'false' : 'true'} />
+          <SubmitButton className={on ? 'secondary' : undefined} pendingLabel="Saving…">
+            {on ? 'Turn off' : 'Turn on'}
+          </SubmitButton>
+        </form>
+      )}
+    </div>
   );
 }

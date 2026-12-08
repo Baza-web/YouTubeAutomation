@@ -41,3 +41,4 @@ export { syncDriveQueue, listDriveFolders, listDriveFolderChildren, DRIVE_PULL_L
 export { topUpDriveLibrary, noteRejectedDriveClip } from './pipeline/drive-top-up.js';
 export type { DriveTopUpResult } from './pipeline/drive-top-up.js';
 export { suggestPublishTime, toDatetimeLocalUtc } from './render/schedule-suggestion.js';
+export { isAiVideoConfigured, aiVideoModel } from './render/ai-video-clip.js';

@@ -76,6 +76,11 @@ model Brand {
   // by default — it costs real money per render, unlike the free Pixabay
   // path — see gemini-image-background.ts.
   useAiBackground Boolean  @default(false)
+  // Opt-in per brand: AI Studio asks a paid video model (MuAPI — see
+  // render/ai-video-clip.ts) for a short generated clip and uses it as the
+  // video's picture instead of stock footage. Off by default: every clip
+  // costs real money. Does nothing unless MUAPI_API_KEY is set.
+  useAiVideo      Boolean  @default(false)
   // Opt-in per brand: the Google Drive folder (its file ID, not a full URL)
   // this brand pulls ready-made video clips from instead of generating a
   // background — see drive-source.ts. Null until the brand sets one; the
@@ -180,6 +185,11 @@ model ContentItem {
   // classified as when created, not whatever the brand config says today.
   madeForKids  Boolean  @default(false)
   scriptText   String?
+  // Set when an AI video clip was requested for this item but was still
+  // generating when the render had to finish (see ai-video-clip.ts). The
+  // clip is already paid for, so the next render collects it by this id
+  // instead of ordering a second one. Cleared once it has been used.
+  aiVideoRequestId String?
   assetPath    String?
   // The pristine, unpolished Drive clip (DriveLibraryIngestService) before
   // any music/hook-text burn-in — kept so "Regenerate" (actions.ts) can

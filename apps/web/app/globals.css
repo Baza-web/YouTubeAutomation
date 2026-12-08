@@ -3397,3 +3397,42 @@ button.is-pending:disabled {
     animation-duration: 1.6s;
   }
 }
+
+
+/* AI generated video skill (AI Studio) */
+.ai-video-skill {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  margin: 1rem 0 0.25rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--glass, rgba(255, 255, 255, 0.03));
+}
+.ai-video-skill.is-on { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.ai-video-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  flex: none;
+}
+.ai-video-body { flex: 1; min-width: 220px; }
+.ai-video-title { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; margin-bottom: 0.2rem; }
+.tag.tag-accent { border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); }
+.ai-clip-waiting {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 12px;
+}
+.ai-clip-waiting .section-hint { flex: 1; min-width: 200px; margin: 0; }

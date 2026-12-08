@@ -1088,3 +1088,62 @@ A reject now only removes the clip from the app: the source row is marked
 "Rejected in the app only", and one replacement clip is loaded. Nothing in
 this app deletes, moves or trashes anything in the owner's Drive. The
 earlier bullet above describing the trash step is superseded by this.
+
+## AI generated video — Phase 0 (2026-12-08)
+
+Owner's brief: add AI video generation to AI Studio (pointing at
+Open-Generative-AI and Freefield), make videos without a Drive link, and
+keep the approval step before anything posts.
+
+**What was chosen and why**
+
+- Open-Generative-AI is a full desktop/web app in front of a paid service
+  (MuAPI), not a library, so nothing of it is installed. The app talks to
+  the same HTTP API directly — `render/ai-video-clip.ts`.
+- Freefield needs a rented 24 GB+ graphics card running all the time. It
+  cannot run on the hosting this site uses, so it is not integrated.
+- Clips are made inside AI Studio and go straight to the review queue.
+  No Drive round trip: that would add a second place for things to fail
+  and nothing the owner asked for depends on it.
+
+**How it works**
+
+- Opt-in per brand: `Brand.useAiVideo` (default off), switched from the
+  new "AI generated video" card in the Studio section (`setAiVideo`). The
+  card reads "Not set up" until `MUAPI_API_KEY` exists on the site.
+- In `pipeline.render`, when the brand has it on and no Drive clip was
+  used, one short vertical clip is requested and used as the picture. The
+  normal renderer still adds the voice, captions and music. A brand's own
+  Drive clip always wins over an AI clip.
+- Only six named models can ever be called (`ALLOWED_MODELS`); the
+  service's unfiltered variants are not on the list and no setting can
+  select them. Made-for-kids brands get a child-safe animation prompt.
+- The wait is capped at 90 s. If the clip is not ready, the video is
+  rendered on the usual background, the request id is kept on the item
+  (`ContentItem.aiVideoRequestId`) and "Use the AI clip" appears on the
+  item in the review queue (`useAiClip`) — the clip is collected, never
+  paid for twice.
+- Every generation writes a cost line on the item's "Who did what" trail.
+- Any failure falls back to the normal background; a render never fails
+  because of this.
+- The approval gate is untouched. Nothing posts without a human approval.
+
+Optional settings: `MUAPI_VIDEO_MODEL` (one of the six),
+`MUAPI_VIDEO_SECONDS` (4–15, default 8).
+
+**Tested / not tested**
+
+- Tested end to end against a stand-in service on this machine: on, off,
+  kids brand, slow clip (falls back and is collected later), existing
+  request (no second charge), no key (no calls).
+- NOT tested: the real MuAPI service. No key exists yet, so no real clip
+  has been generated and the price per clip is not known.
+
+**Database**: two additive columns applied to production before the
+deploy — `Brand.useAiVideo`, `ContentItem.aiVideoRequestId`.
+
+**Connected accounts**: an unfinished connection now reads "not
+finished" with a line explaining it, and a note says Instagram only
+connects a Business or Creator account (the most likely reason for
+Instagram's "the link you followed may be broken" page — not confirmed,
+since that page appears on Instagram's side after sign-in).

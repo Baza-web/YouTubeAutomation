@@ -40,6 +40,7 @@ export interface UpdateBrandInput {
   audience: Audience;
   renderStyle?: string;
   useAiBackground?: boolean;
+  useAiVideo?: boolean;
   driveFolderId?: string | null;
   enabledPlatforms: Platform[];
 }
@@ -136,6 +137,9 @@ export class BrandService {
         audience: input.audience,
         renderStyle: input.renderStyle,
         useAiBackground: input.useAiBackground ?? false,
+        // Left as it is when the caller doesn't mention it — only the brand
+        // settings form sends this.
+        ...(input.useAiVideo === undefined ? {} : { useAiVideo: input.useAiVideo }),
         driveFolderId: input.driveFolderId,
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
       },

@@ -1,4 +1,5 @@
 import { prisma } from '../prisma/client.js';
+import { generateAiVideoClip, buildAiVideoPrompt, isAiVideoConfigured } from '../render/ai-video-clip.js';
 import type { Audience, Platform } from '@baza/shared';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
 import type { ScriptWriter, VideoRenderer } from '../render/renderer.interface.js';
@@ -155,6 +156,35 @@ export class ContentPipelineService {
       }
     }
 
+    // AI-generated clip (opt-in per brand, paid — see ai-video-clip.ts).
+    // It rides in the same slot as a Drive clip, so the voice-over,
+    // captions and music are added exactly as for any other background. A
+    // brand's own Drive footage always wins over a generated clip.
+    let aiClipNote: string | null = null;
+    let usedAiClip = false;
+    let aiVideoRequestId: string | null | undefined;
+    if (!driveClipBuffer && isAiVideoConfigured()) {
+      const brand = await prisma.brand.findUnique({ where: { id: this.brandId }, select: { useAiVideo: true } });
+      if (brand?.useAiVideo) {
+        const clip = await generateAiVideoClip({
+          prompt: buildAiVideoPrompt({ topic: item.topic, niche: this.brandNiche, audience: this.brandAudience }),
+          existingRequestId: item.aiVideoRequestId,
+        });
+        if (clip.status === 'ready') {
+          driveClipBuffer = clip.buffer;
+          usedAiClip = true;
+          aiVideoRequestId = null;
+          aiClipNote = `AI-generated video clip (MuAPI, ${clip.model})`;
+        } else if (clip.status === 'pending') {
+          aiVideoRequestId = clip.requestId;
+          aiClipNote = 'The AI clip was still being generated, so this version uses a stock background. It is already paid for — press "Use the AI clip" on this video in a few minutes to swap it in.';
+        } else {
+          aiVideoRequestId = null;
+          aiClipNote = `The AI clip could not be made (${clip.reason}), so this version uses a stock background.`;
+        }
+      }
+    }
+
     const assetPath = await this.videoRenderer.render(
       item.scriptText,
       this.brandSlug,
@@ -164,13 +194,23 @@ export class ContentPipelineService {
       this.brandUseAiBackground,
       driveClipBuffer,
     );
-    const result = await this.contentRepo.setStatus(contentItemId, 'RENDERED', { assetPath });
+    const result = await this.contentRepo.setStatus(contentItemId, 'RENDERED', {
+      assetPath,
+      ...(aiVideoRequestId === undefined ? {} : { aiVideoRequestId }),
+    });
     await logActivity(
       contentItemId,
       'Video Editor',
       'Rendered the video',
-      driveClipBuffer ? 'used your own Drive clip as the background' : 'used a generated background',
+      usedAiClip
+        ? 'used an AI-generated clip as the background'
+        : driveClipBuffer
+          ? 'used your own Drive clip as the background'
+          : 'used a generated background',
     );
+    if (aiClipNote) {
+      await logActivity(contentItemId, usedAiClip ? 'CFO' : 'Video Editor', usedAiClip ? 'Flagged a real cost' : 'AI clip not used', aiClipNote);
+    }
     if (this.brandUseAiBackground && !driveClipBuffer) {
       await logActivity(contentItemId, 'CFO', 'Flagged a real cost', 'AI-generated background image (Gemini, via Composio)');
     }
