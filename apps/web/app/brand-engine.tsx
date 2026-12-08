@@ -54,7 +54,7 @@ import { EditInStudio } from './edit-in-studio';
 import { ClipEditor } from './clip-editor';
 import { parseClipEdit } from './clip-edit-types';
 import { Icon, PlatformMarks, type IconName } from './icons';
-import { SubmitButton, AutoRefresh } from './ui';
+import { SubmitButton, AutoRefresh, CopyLink } from './ui';
 
 /**
  * One brand's whole "engine" — edit/delete, moodboard + brainstorm,
@@ -69,6 +69,7 @@ export function BrandEngine({
   moodboard,
   driveFolders,
   offTopicClips = [],
+  connectLink = null,
   manageOpen = false,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
@@ -77,6 +78,7 @@ export function BrandEngine({
   driveFolders: { id: string; name: string }[];
   /** Human Studio: Drive clips the niche check set aside (page.tsx loads them). */
   offTopicClips?: OffTopicClip[];
+  connectLink?: { url: string; platform: string } | null;
   /** Arriving from a brand card's "Edit" link on the home page: start with the settings form already open. */
   manageOpen?: boolean;
 }) {
@@ -243,41 +245,80 @@ export function BrandEngine({
                 </SubmitButton>
               </form>
             ) : (
-              <form action="/api/connections/start" method="GET">
-                <input type="hidden" name="brandSlug" value={brand.slug} />
-                <input type="hidden" name="platform" value={conn.platform} />
-                <button type="submit" className="secondary">
-                  {conn.status === 'FAILED' ? 'Retry' : conn.status === 'PENDING' ? 'Reconnect' : 'Connect'}
-                </button>
-              </form>
+              <>
+                <form action="/api/connections/start" method="GET">
+                  <input type="hidden" name="brandSlug" value={brand.slug} />
+                  <input type="hidden" name="platform" value={conn.platform} />
+                  <button type="submit" className="secondary">
+                    {conn.status === 'FAILED' ? 'Retry' : conn.status === 'PENDING' ? 'Reconnect' : 'Connect'}
+                  </button>
+                </form>
+                <form action="/api/connections/start" method="GET">
+                  <input type="hidden" name="brandSlug" value={brand.slug} />
+                  <input type="hidden" name="platform" value={conn.platform} />
+                  <input type="hidden" name="mode" value="link" />
+                  <button type="submit" className="ghost" title="Get a link to finish this sign-in on another device">
+                    Sign-in link
+                  </button>
+                </form>
+              </>
             )}
           </div>
         ))}
         </div>
+        {connectLink && (
+          <div className="connect-link-box">
+            <strong>{CONNECTION_LABEL[connectLink.platform as ConnectablePlatform]} sign-in link</strong>
+            <CopyLink url={connectLink.url} />
+            <p>
+              The link works for about 10 minutes. Open it on a computer, or send it to the person who runs this
+              account — only someone you trust, because whoever opens it chooses which account gets connected to{' '}
+              {brand.name}. When the sign-in is finished, open this page again and it will show as connected.
+            </p>
+          </div>
+        )}
         {connections.some((conn) => conn.status === 'PENDING') && (
           <p className="section-hint" style={{ marginTop: '0.75rem' }}>
-            &quot;Not finished&quot; means the sign-in was started but never completed. Press Reconnect to try again.
+            &quot;Not finished&quot; means the sign-in was started but not completed. This page checks again by itself
+            every time it opens, so a sign-in finished on another device shows up here.
           </p>
         )}
-        {connections.some((conn) => conn.platform === 'INSTAGRAM' && conn.status !== 'CONNECTED') && (
-          <p className="section-hint" style={{ marginTop: '0.5rem' }}>
-            <strong>Connect Instagram from a computer.</strong> On a phone that has the Instagram app, the app takes
-            over the sign-in link and shows &quot;The profile that you&apos;re looking for doesn&apos;t exist&quot; or
-            &quot;the link you followed may be broken&quot;. On a computer: sign in to this site, sign in to
-            instagram.com in the same browser, then press Connect. It only has to be done once per brand.
-          </p>
-        )}
-        {connections.some((conn) => conn.platform === 'INSTAGRAM' && conn.status !== 'CONNECTED') && (
-          <p className="section-hint" style={{ marginTop: '0.5rem' }}>
-            Instagram only connects a <strong>Business or Creator</strong> account. To check or switch: Instagram app →
-            Settings → Account type and tools.
-          </p>
+        {connections.some(
+          (conn) => (conn.platform === 'INSTAGRAM' || conn.platform === 'FACEBOOK') && conn.status !== 'CONNECTED',
+        ) && (
+          <details className="item-fold connect-help" open>
+            <summary>
+              <Icon name="link" /> Instagram or Facebook not connecting on an iPhone?
+            </summary>
+            <p>
+              The sign-in page has a <strong>Connect Account</strong> button. On an iPhone that has the Instagram or
+              Facebook app, tapping it opens the app instead of the sign-in, and the app says &quot;The profile that
+              you&apos;re looking for doesn&apos;t exist&quot; or &quot;the link you followed may be broken&quot;. Nothing
+              is wrong with your account. Any of these works:
+            </p>
+            <ol>
+              <li>
+                <strong>On a computer:</strong> sign in to this site and press Connect.
+              </li>
+              <li>
+                <strong>From this phone:</strong> press <strong>Sign-in link</strong>, copy it, and open it on a
+                computer — or send it to whoever runs the account.
+              </li>
+              <li>
+                <strong>iPhone only:</strong> remove the Instagram app, press Connect here in Safari, then install the
+                app again.
+              </li>
+            </ol>
+            <p>
+              Instagram only connects a <strong>Business or Creator</strong> account (Instagram app → Settings → Account
+              type and tools). It only has to be done once per brand.
+            </p>
+          </details>
         )}
         {connections.some((conn) => conn.status !== 'CONNECTED') && (
           <p className="section-hint" style={{ marginTop: '0.5rem' }}>
             On a phone, open this site in <strong>Safari or Chrome itself</strong> — not in a browser window inside
-            another app. Sign-in and security checks from Instagram, Facebook or Google often fail to load there, and
-            the connection can only finish in the same browser you are signed in to here.
+            another app, where sign-in and security checks from Instagram, Facebook or Google often fail to load.
           </p>
         )}
 

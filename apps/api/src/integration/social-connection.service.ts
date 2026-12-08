@@ -163,15 +163,22 @@ export class SocialConnectionService {
 
     const account = await composio.connectedAccounts.get(row.composioConnectedAccountId);
     const connected = account.status === 'ACTIVE';
+    // Only a definite answer changes the row. A sign-in that is still being
+    // processed stays "not finished" and is picked up by refreshPending the
+    // next time the brand page opens, rather than being marked as failed.
+    const failed = account.status === 'FAILED' || account.status === 'EXPIRED';
 
-    const updated = await prisma.socialConnection.update({
-      where: { id: row.id },
-      data: {
-        status: connected ? 'CONNECTED' : 'FAILED',
-        externalLabel: connected ? extractLabel(account.data) : null,
-        connectedAt: connected ? new Date() : null,
-      },
-    });
+    const updated =
+      connected || failed
+        ? await prisma.socialConnection.update({
+            where: { id: row.id },
+            data: {
+              status: connected ? 'CONNECTED' : 'FAILED',
+              externalLabel: connected ? extractLabel(account.data) : null,
+              connectedAt: connected ? new Date() : null,
+            },
+          })
+        : row;
 
     return {
       platform,
@@ -179,6 +186,42 @@ export class SocialConnectionService {
       externalLabel: updated.externalLabel,
       connectedAt: updated.connectedAt,
     };
+  }
+
+  /**
+   * Re-checks every unfinished sign-in for a brand with the connection
+   * service. A sign-in can finish somewhere this app never hears about — a
+   * different browser, another device, a link sent to whoever runs the
+   * account — and without this the brand page would say "not finished"
+   * forever even though the account is in fact connected.
+   *
+   * Only ever moves a row from PENDING to CONNECTED (or FAILED when the
+   * service says the attempt is dead). Never touches a connected account.
+   * Best-effort: any error leaves the row exactly as it was.
+   */
+  async refreshPending(brandId: string): Promise<void> {
+    const composio = this.composio;
+    if (!composio) return;
+    const rows = await prisma.socialConnection.findMany({
+      where: { brandId, status: 'PENDING', composioConnectedAccountId: { not: null } },
+    });
+    await Promise.all(
+      rows.map(async (row) => {
+        try {
+          const account = await composio.connectedAccounts.get(row.composioConnectedAccountId as string);
+          if (account.status === 'ACTIVE') {
+            await prisma.socialConnection.update({
+              where: { id: row.id },
+              data: { status: 'CONNECTED', externalLabel: extractLabel(account.data), connectedAt: new Date() },
+            });
+          } else if (account.status === 'FAILED') {
+            await prisma.socialConnection.update({ where: { id: row.id }, data: { status: 'FAILED' } });
+          }
+        } catch {
+          // Leave the row as it is.
+        }
+      }),
+    );
   }
 
   async disconnect(brandId: string, platform: ConnectablePlatform): Promise<void> {

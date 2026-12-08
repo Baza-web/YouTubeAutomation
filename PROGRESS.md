@@ -1202,3 +1202,33 @@ since that page appears on Instagram's side after sign-in).
 
 **Database**: two additive columns applied to production before the
 deploy — `DriveSourceClip.skipReason`, `DriveSourceClip.forceInclude`.
+
+## Connecting Instagram / Facebook (2026-12-08)
+
+**Cause of "The profile that you're looking for doesn't exist"**: the
+connection service's sign-in page has a "Connect Account" button. On an
+iPhone with the Instagram app installed, tapping it hands the sign-in link
+to the app, which cannot open it. The service's direct route (no page, no
+button) was retired for managed sign-ins in 2026, so the button cannot be
+removed from this side.
+
+**What changed**
+
+- `socialConnectionService.refreshPending(brandId)`: every time a brand
+  page opens, unfinished sign-ins are re-checked with the connection
+  service, so a sign-in finished on another device or browser shows as
+  connected. Only ever moves "not finished" to connected or failed.
+- "Sign-in link" button next to Connect (`/api/connections/start?mode=link`):
+  shows the sign-in link on the brand page with a Copy button, to open on
+  a computer or send to whoever runs the account. Works ~10 minutes.
+- After sign-in the browser returns to the brand's own page with a clear
+  result instead of the dashboard. A sign-in finished in a browser that is
+  not signed in to the business lands on a public "Sign-in finished" page
+  (`/connected`) that reads and changes nothing.
+- A sign-in still being processed is no longer marked as failed.
+- The accounts section explains the iPhone problem and the three ways
+  that work.
+
+**Not tested**: a real Instagram or Facebook sign-in from start to finish
+(no brand has completed one yet, and sign-ins to the owner's accounts are
+never done from here).

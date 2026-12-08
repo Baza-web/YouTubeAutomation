@@ -20,10 +20,10 @@ export default async function BrandEnginePage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ error?: string; notice?: string; manage?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; manage?: string; connectLink?: string; connectPlatform?: string }>;
 }) {
   const { slug } = await params;
-  const { error, notice, manage } = await searchParams;
+  const { error, notice, manage, connectLink, connectPlatform } = await searchParams;
 
   const brand = await prisma.brand.findUnique({
     where: { slug },
@@ -43,6 +43,14 @@ export default async function BrandEnginePage({
   // tenant session) and 404s rather than leaking that the brand exists.
   const requestAccountId = await resolveRequestAccountId();
   if (brand.accountId !== requestAccountId) notFound();
+
+  // A sign-in finished in another browser or on another device never comes
+  // back through this one, so unfinished ones are re-checked here. Capped
+  // so a slow answer cannot hold the page up.
+  await Promise.race([
+    socialConnectionService.refreshPending(brand.id).catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, 4000)),
+  ]);
 
   const [connections, moodboard] = await Promise.all([
     socialConnectionService.listForBrand(brand.id),
@@ -113,6 +121,7 @@ export default async function BrandEnginePage({
       <BrandEngine
         brand={brand}
         connections={connections}
+        connectLink={safeConnectLink(connectLink, connectPlatform)}
         moodboard={moodboard}
         driveFolders={driveFolders}
         offTopicClips={offTopicClips}
@@ -120,4 +129,22 @@ export default async function BrandEnginePage({
       />
     </div>
   );
+}
+
+/**
+ * The sign-in link shown after "Sign-in link" is pressed arrives in the
+ * address bar, so it is only shown when it really is a link to the
+ * connection service and names a known platform.
+ */
+function safeConnectLink(link: string | undefined, platform: string | undefined): { url: string; platform: string } | null {
+  if (!link || !platform) return null;
+  if (!['YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'GOOGLE_DRIVE'].includes(platform)) return null;
+  try {
+    const url = new URL(link);
+    if (url.protocol !== 'https:') return null;
+    if (url.hostname !== 'composio.dev' && !url.hostname.endsWith('.composio.dev')) return null;
+    return { url: url.toString(), platform };
+  } catch {
+    return null;
+  }
 }

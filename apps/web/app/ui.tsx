@@ -1,7 +1,7 @@
 /// <reference types="react-dom/canary" />
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 
@@ -66,4 +66,33 @@ export function AutoRefresh({ active, everyMs = 20_000, maxTimes = 9 }: { active
     return () => clearInterval(timer);
   }, [active, everyMs, maxTimes, router]);
   return null;
+}
+
+/**
+ * A link shown as selectable text with a Copy button. Copying can be
+ * refused by some browsers, so the text itself is always there to select.
+ */
+export function CopyLink({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  return (
+    <div className="copy-link">
+      <input ref={field} readOnly value={url} aria-label="Sign-in link" onFocus={(event) => event.currentTarget.select()} />
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2500);
+          } catch {
+            field.current?.focus();
+            field.current?.select();
+          }
+        }}
+      >
+        {copied ? 'Copied' : 'Copy link'}
+      </button>
+    </div>
+  );
 }

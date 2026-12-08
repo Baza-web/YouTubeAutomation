@@ -3,7 +3,15 @@ import { brandService, socialConnectionService, CONNECTABLE_PLATFORMS } from '@b
 import type { ConnectablePlatform } from '@baza/api';
 import { resolveRequestAccountId } from '../../../../lib/account-context';
 
-/** Composio redirects the browser here once the provider's OAuth flow finishes. */
+const PLATFORM_NAME: Record<ConnectablePlatform, string> = {
+  YOUTUBE: 'YouTube',
+  INSTAGRAM: 'Instagram',
+  FACEBOOK: 'Facebook',
+  TIKTOK: 'TikTok',
+  GOOGLE_DRIVE: 'Google Drive',
+};
+
+/** The connection service sends the browser here once the provider's sign-in finishes. */
 export async function GET(request: NextRequest) {
   const { origin, searchParams } = request.nextUrl;
   const brandSlug = searchParams.get('brandSlug') ?? '';
@@ -13,20 +21,28 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/?error=${encodeURIComponent('Missing or invalid brand/platform in callback')}`);
   }
 
+  const name = PLATFORM_NAME[platform];
+  const brandPage = `${origin}/brands/${encodeURIComponent(brandSlug)}`;
   try {
     const brand = await brandService.getBySlug(brandSlug);
     if (brand.accountId !== (await resolveRequestAccountId())) {
-      return NextResponse.redirect(`${origin}/?error=${encodeURIComponent('Brand not found')}`);
+      // The sign-in was finished in a browser that is not signed in to this
+      // brand's business (another device, or a link that was sent on).
+      // Nothing is read or changed from here: the brand page re-checks the
+      // connection itself the next time its owner opens it.
+      return NextResponse.redirect(`${origin}/connected?platform=${platform}`);
     }
     const connection = await socialConnectionService.confirmConnection(brand.id, platform);
-    if (connection.status !== 'CONNECTED') {
-      return NextResponse.redirect(
-        `${origin}/?error=${encodeURIComponent(`${platform} connection for "${brandSlug}" did not complete — try again.`)}`,
-      );
+    if (connection.status === 'CONNECTED') {
+      return NextResponse.redirect(`${brandPage}?notice=${encodeURIComponent(`${name} is connected.`)}#accounts`);
     }
-    return NextResponse.redirect(`${origin}/`);
+    const message =
+      connection.status === 'FAILED'
+        ? `${name} did not connect — the sign-in was cancelled or refused. Press Retry to try again.`
+        : `${name} sign-in is not finished yet. If you completed it, reload this page in a moment.`;
+    return NextResponse.redirect(`${brandPage}?error=${encodeURIComponent(message)}#accounts`);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.redirect(`${origin}/?error=${encodeURIComponent(message)}`);
+    return NextResponse.redirect(`${brandPage}?error=${encodeURIComponent(message)}#accounts`);
   }
 }
