@@ -36,6 +36,7 @@ model Account {
   createdAt            DateTime @default(now())
 
   brands      Brand[]
+  connections AccountConnection[]
   musicTracks MusicTrack[]
 }
 
@@ -87,6 +88,10 @@ model Brand {
   // brand must also connect GOOGLE_DRIVE (SocialConnection) for it to do
   // anything.
   driveFolderId   String?
+  // The Facebook Page this brand posts to, picked from the Pages the
+  // business's one Facebook sign-in (AccountConnection) can manage.
+  facebookPageId   String?
+  facebookPageName String?
   // "AUTOMATED" (Ai Studio — brainstorm -> AI script -> ffmpeg render),
   // "DRIVE_LIBRARY" (Human Studio — raw Drive footage, AI drafts hook/
   // caption/music, a human finishes + one-click approves before it posts),
@@ -148,6 +153,30 @@ model SocialConnection {
   updatedAt     DateTime  @updatedAt
 
   @@unique([brandId, platform])
+}
+
+// A sign-in that belongs to the whole business rather than to one brand.
+// Facebook works this way: one Facebook login manages many Pages, so the
+// business signs in once and each brand picks its own Page
+// (Brand.facebookPageId) instead of signing in again per brand.
+model AccountConnection {
+  id        String  @id @default(cuid())
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id])
+  // "FACEBOOK"
+  platform String
+  // PENDING | CONNECTED | FAILED | DISCONNECTED
+  status                     String    @default("PENDING")
+  composioConnectedAccountId String?
+  // A second sign-in started while the first is still working (to add
+  // more Pages, say). It replaces the first only once it is confirmed.
+  pendingComposioConnectedAccountId String?
+  externalLabel              String?
+  connectedAt                DateTime?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  @@unique([accountId, platform])
 }
 
 // One row per Drive file this brand has been queued to use as a render

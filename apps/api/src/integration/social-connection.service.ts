@@ -30,13 +30,38 @@ const EXECUTABLE_TOOLS: Partial<Record<ConnectablePlatform, string[]>> = {
   GOOGLE_DRIVE: ['GOOGLEDRIVE_FIND_FILE', 'GOOGLEDRIVE_DOWNLOAD_FILE'],
 };
 
-export type SocialConnectionStatus = 'NOT_CONNECTED' | 'PENDING' | 'CONNECTED' | 'FAILED';
+/**
+ * CHOOSE_PAGE is Facebook-only: the business is signed in to Facebook but
+ * this brand has not picked which Page it posts to yet. It is not
+ * CONNECTED — nothing can be posted until a Page is chosen.
+ */
+export type SocialConnectionStatus = 'NOT_CONNECTED' | 'PENDING' | 'CONNECTED' | 'FAILED' | 'CHOOSE_PAGE';
 
 export interface SocialConnectionView {
   platform: ConnectablePlatform;
   status: SocialConnectionStatus;
   externalLabel: string | null;
   connectedAt: Date | null;
+}
+
+/**
+ * Platforms where one sign-in belongs to the whole business instead of to
+ * one brand. A single Facebook login manages many Pages, so the business
+ * signs in once (AccountConnection) and every brand picks its own Page.
+ */
+export const SHARED_LOGIN_PLATFORMS: readonly ConnectablePlatform[] = ['FACEBOOK'];
+
+export interface FacebookPageOption {
+  id: string;
+  name: string;
+  category: string | null;
+  /** False when this login may see the Page but not post to it. */
+  canPost: boolean;
+}
+
+/** The connection service's user id for a business-wide sign-in — never a brand's slug. */
+function sharedLoginUserId(accountId: string): string {
+  return `account-${accountId}`;
 }
 
 /**
@@ -66,9 +91,22 @@ export class SocialConnectionService {
   }
 
   async listForBrand(brandId: string): Promise<SocialConnectionView[]> {
-    const rows = await prisma.socialConnection.findMany({ where: { brandId } });
+    const [rows, brand] = await Promise.all([
+      prisma.socialConnection.findMany({ where: { brandId } }),
+      prisma.brand.findUnique({
+        where: { id: brandId },
+        select: { accountId: true, facebookPageId: true, facebookPageName: true },
+      }),
+    ]);
+    const sharedRows = brand
+      ? await prisma.accountConnection.findMany({ where: { accountId: brand.accountId } })
+      : [];
     const byPlatform = new Map(rows.map((row) => [row.platform, row]));
+    const sharedByPlatform = new Map(sharedRows.map((row) => [row.platform, row]));
     return CONNECTABLE_PLATFORMS.map((platform) => {
+      if (SHARED_LOGIN_PLATFORMS.includes(platform)) {
+        return sharedView(platform, sharedByPlatform.get(platform), brand);
+      }
       const row = byPlatform.get(platform);
       // A DISCONNECTED row is kept for audit but reads the same as never
       // having connected — the operator can just hit Connect again.
@@ -83,11 +121,33 @@ export class SocialConnectionService {
     });
   }
 
-  /** The brand's own connected Composio account for a platform, or null if not CONNECTED. */
+  /**
+   * The connected account this brand posts through on a platform, or null
+   * if it cannot post there yet. `userId` is who the connection service
+   * knows the sign-in as: the brand itself for a per-brand sign-in, the
+   * business for a shared one. For Facebook, `pageId` is the Page this
+   * brand chose — without one the brand is not connected.
+   */
   async getConnectedAccount(
     brandId: string,
     platform: ConnectablePlatform,
-  ): Promise<{ composioConnectedAccountId: string } | null> {
+  ): Promise<{ composioConnectedAccountId: string; userId?: string; pageId?: string } | null> {
+    if (SHARED_LOGIN_PLATFORMS.includes(platform)) {
+      const brand = await prisma.brand.findUnique({
+        where: { id: brandId },
+        select: { accountId: true, facebookPageId: true },
+      });
+      if (!brand?.facebookPageId) return null;
+      const shared = await prisma.accountConnection.findUnique({
+        where: { accountId_platform: { accountId: brand.accountId, platform } },
+      });
+      if (!shared || shared.status !== 'CONNECTED' || !shared.composioConnectedAccountId) return null;
+      return {
+        composioConnectedAccountId: shared.composioConnectedAccountId,
+        userId: sharedLoginUserId(brand.accountId),
+        pageId: brand.facebookPageId,
+      };
+    }
     const row = await prisma.socialConnection.findUnique({
       where: { brandId_platform: { brandId, platform } },
     });
@@ -114,22 +174,57 @@ export class SocialConnectionService {
     return id;
   }
 
-  /** Starts (or restarts) an OAuth connection; returns the URL to send the browser to. */
+  /**
+   * Starts (or restarts) a sign-in; returns the URL to send the browser to.
+   * For a shared-login platform the sign-in is made for the brand's whole
+   * business, not for the brand.
+   */
   async startConnection(
-    brand: { id: string; slug: string },
+    brand: { id: string; slug: string; accountId: string },
     platform: ConnectablePlatform,
     callbackUrl: string,
   ): Promise<string> {
     const composio = this.requireComposio();
     const toolkit = TOOLKIT_SLUG[platform];
     const authConfigId = await this.resolveAuthConfigId(platform, toolkit);
-    const request = await composio.connectedAccounts.link(brand.slug, authConfigId, {
-      callbackUrl,
-      allowMultiple: true,
-    });
+    const shared = SHARED_LOGIN_PLATFORMS.includes(platform);
+    const request = await composio.connectedAccounts.link(
+      shared ? sharedLoginUserId(brand.accountId) : brand.slug,
+      authConfigId,
+      { callbackUrl, allowMultiple: true },
+    );
 
     if (!request.redirectUrl) {
       throw new Error(`Composio did not return a redirect URL for ${platform}`);
+    }
+
+    if (shared) {
+      const existing = await prisma.accountConnection.findUnique({
+        where: { accountId_platform: { accountId: brand.accountId, platform } },
+      });
+      if (existing?.status === 'CONNECTED') {
+        // Signing in again while already signed in (to add more Pages, say)
+        // must not cut every brand off while the new sign-in is in
+        // progress, so the working one stays until the new one is
+        // confirmed — the new request is remembered separately.
+        await prisma.accountConnection.update({
+          where: { id: existing.id },
+          data: { pendingComposioConnectedAccountId: request.id },
+        });
+      } else {
+        await prisma.accountConnection.upsert({
+          where: { accountId_platform: { accountId: brand.accountId, platform } },
+          create: { accountId: brand.accountId, platform, status: 'PENDING', composioConnectedAccountId: request.id },
+          update: {
+            status: 'PENDING',
+            composioConnectedAccountId: request.id,
+            pendingComposioConnectedAccountId: null,
+            externalLabel: null,
+            connectedAt: null,
+          },
+        });
+      }
+      return request.redirectUrl;
     }
 
     await prisma.socialConnection.upsert({
@@ -151,9 +246,18 @@ export class SocialConnectionService {
     return request.redirectUrl;
   }
 
-  /** Called from the OAuth callback route; confirms the real status with Composio and persists it. */
+  /** Called when the browser returns from a sign-in; confirms the real status with the connection service and saves it. */
   async confirmConnection(brandId: string, platform: ConnectablePlatform): Promise<SocialConnectionView> {
     const composio = this.requireComposio();
+
+    if (SHARED_LOGIN_PLATFORMS.includes(platform)) {
+      const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId }, select: { accountId: true } });
+      await this.settleSharedLogin(brand.accountId, platform, true);
+      const view = (await this.listForBrand(brandId)).find((entry) => entry.platform === platform);
+      if (!view) throw new Error(`No ${platform} sign-in for this business`);
+      return view;
+    }
+
     const row = await prisma.socialConnection.findUnique({
       where: { brandId_platform: { brandId, platform } },
     });
@@ -189,6 +293,60 @@ export class SocialConnectionService {
   }
 
   /**
+   * Brings a business-wide sign-in up to date with the connection service.
+   *
+   * - A first sign-in: PENDING becomes CONNECTED once it is active (or
+   *   FAILED when `markFailures` and the service says the attempt is dead).
+   * - A repeat sign-in made while already connected: the new one replaces
+   *   the old only once it is active; until then every brand keeps posting
+   *   through the old one.
+   *
+   * Best-effort: any error leaves the row exactly as it was.
+   */
+  private async settleSharedLogin(accountId: string, platform: ConnectablePlatform, markFailures: boolean): Promise<void> {
+    const composio = this.composio;
+    if (!composio) return;
+    const row = await prisma.accountConnection.findUnique({ where: { accountId_platform: { accountId, platform } } });
+    if (!row) return;
+    try {
+      if (row.status === 'CONNECTED' && row.pendingComposioConnectedAccountId) {
+        const next = await composio.connectedAccounts.get(row.pendingComposioConnectedAccountId);
+        if (next.status === 'ACTIVE') {
+          const previous = row.composioConnectedAccountId;
+          await prisma.accountConnection.update({
+            where: { id: row.id },
+            data: {
+              composioConnectedAccountId: row.pendingComposioConnectedAccountId,
+              pendingComposioConnectedAccountId: null,
+              externalLabel: extractLabel(next.data) ?? row.externalLabel,
+              connectedAt: new Date(),
+            },
+          });
+          if (previous && previous !== row.pendingComposioConnectedAccountId) {
+            await composio.connectedAccounts.delete(previous).catch(() => undefined);
+          }
+        } else if (next.status === 'FAILED' || next.status === 'EXPIRED') {
+          await prisma.accountConnection.update({ where: { id: row.id }, data: { pendingComposioConnectedAccountId: null } });
+        }
+        return;
+      }
+      if (row.status === 'PENDING' && row.composioConnectedAccountId) {
+        const account = await composio.connectedAccounts.get(row.composioConnectedAccountId);
+        if (account.status === 'ACTIVE') {
+          await prisma.accountConnection.update({
+            where: { id: row.id },
+            data: { status: 'CONNECTED', externalLabel: extractLabel(account.data), connectedAt: new Date() },
+          });
+        } else if (account.status === 'FAILED' || (markFailures && account.status === 'EXPIRED')) {
+          await prisma.accountConnection.update({ where: { id: row.id }, data: { status: 'FAILED' } });
+        }
+      }
+    } catch {
+      // Leave the row as it is.
+    }
+  }
+
+  /**
    * Re-checks every unfinished sign-in for a brand with the connection
    * service. A sign-in can finish somewhere this app never hears about — a
    * different browser, another device, a link sent to whoever runs the
@@ -202,11 +360,14 @@ export class SocialConnectionService {
   async refreshPending(brandId: string): Promise<void> {
     const composio = this.composio;
     if (!composio) return;
-    const rows = await prisma.socialConnection.findMany({
-      where: { brandId, status: 'PENDING', composioConnectedAccountId: { not: null } },
-    });
-    await Promise.all(
-      rows.map(async (row) => {
+    const [rows, brand] = await Promise.all([
+      prisma.socialConnection.findMany({
+        where: { brandId, status: 'PENDING', composioConnectedAccountId: { not: null } },
+      }),
+      prisma.brand.findUnique({ where: { id: brandId }, select: { accountId: true } }),
+    ]);
+    await Promise.all([
+      ...rows.map(async (row) => {
         try {
           const account = await composio.connectedAccounts.get(row.composioConnectedAccountId as string);
           if (account.status === 'ACTIVE') {
@@ -221,10 +382,101 @@ export class SocialConnectionService {
           // Leave the row as it is.
         }
       }),
-    );
+      ...(brand ? SHARED_LOGIN_PLATFORMS.map((platform) => this.settleSharedLogin(brand.accountId, platform, false)) : []),
+    ]);
+  }
+
+  /**
+   * The Facebook Pages the business's Facebook sign-in can manage — what a
+   * brand picks its Page from. Never asks Facebook for the Pages' access
+   * tokens (they are part of its default answer, so the fields are named
+   * explicitly here).
+   */
+  async listFacebookPages(accountId: string): Promise<FacebookPageOption[]> {
+    const composio = this.requireComposio();
+    const shared = await prisma.accountConnection.findUnique({
+      where: { accountId_platform: { accountId, platform: 'FACEBOOK' } },
+    });
+    if (!shared || shared.status !== 'CONNECTED' || !shared.composioConnectedAccountId) return [];
+
+    const session = await composio.create(sharedLoginUserId(accountId), {
+      toolkits: ['facebook'],
+      connectedAccounts: { facebook: shared.composioConnectedAccountId },
+    });
+    const pages: FacebookPageOption[] = [];
+    let after: string | undefined;
+    for (let page = 0; page < 5; page += 1) {
+      const result = await session.execute('FACEBOOK_LIST_MANAGED_PAGES', {
+        fields: 'id,name,category,tasks',
+        limit: 100,
+        ...(after ? { after } : {}),
+      });
+      if (result.resultType !== 'completed') {
+        throw new Error('Facebook did not return the list of Pages. Try again in a moment.');
+      }
+      const data = result.data as
+        | { data?: Array<{ id?: string; name?: string; category?: string; tasks?: string[] }>; paging?: { cursors?: { after?: string }; next?: string } }
+        | undefined;
+      for (const entry of data?.data ?? []) {
+        if (!entry.id) continue;
+        pages.push({
+          id: entry.id,
+          name: entry.name?.trim() || entry.id,
+          category: entry.category ?? null,
+          canPost: !entry.tasks || entry.tasks.includes('CREATE_CONTENT') || entry.tasks.includes('MANAGE'),
+        });
+      }
+      after = data?.paging?.next ? data.paging.cursors?.after : undefined;
+      if (!after) break;
+    }
+    return pages;
+  }
+
+  /**
+   * Sets which Facebook Page a brand posts to. The Page must be one the
+   * brand's own business can manage through its Facebook sign-in — an id
+   * that is not on that list is refused, so a brand can never be pointed
+   * at a Page from someone else's login.
+   */
+  async setFacebookPage(brandId: string, pageId: string): Promise<FacebookPageOption> {
+    const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId }, select: { accountId: true } });
+    const pages = await this.listFacebookPages(brand.accountId);
+    const page = pages.find((entry) => entry.id === pageId);
+    if (!page) throw new Error('That Page is not one your Facebook sign-in manages. Reload and pick from the list.');
+    if (!page.canPost) throw new Error(`Your Facebook sign-in can see "${page.name}" but is not allowed to post to it.`);
+    await prisma.brand.update({ where: { id: brandId }, data: { facebookPageId: page.id, facebookPageName: page.name } });
+    return page;
+  }
+
+  /** Signs the whole business out of a shared-login platform; every brand loses its Page choice. */
+  async disconnectSharedLogin(accountId: string, platform: ConnectablePlatform): Promise<void> {
+    const row = await prisma.accountConnection.findUnique({ where: { accountId_platform: { accountId, platform } } });
+    if (!row) return;
+    for (const id of [row.composioConnectedAccountId, row.pendingComposioConnectedAccountId]) {
+      if (id && this.composio) await this.composio.connectedAccounts.delete(id).catch(() => undefined);
+    }
+    await prisma.$transaction([
+      prisma.accountConnection.update({
+        where: { id: row.id },
+        data: {
+          status: 'DISCONNECTED',
+          composioConnectedAccountId: null,
+          pendingComposioConnectedAccountId: null,
+          externalLabel: null,
+          connectedAt: null,
+        },
+      }),
+      prisma.brand.updateMany({ where: { accountId }, data: { facebookPageId: null, facebookPageName: null } }),
+    ]);
   }
 
   async disconnect(brandId: string, platform: ConnectablePlatform): Promise<void> {
+    if (SHARED_LOGIN_PLATFORMS.includes(platform)) {
+      // The sign-in belongs to the whole business, so "disconnect" on one
+      // brand only removes that brand's own Page choice.
+      await prisma.brand.update({ where: { id: brandId }, data: { facebookPageId: null, facebookPageName: null } });
+      return;
+    }
     const row = await prisma.socialConnection.findUnique({
       where: { brandId_platform: { brandId, platform } },
     });
@@ -242,6 +494,29 @@ export class SocialConnectionService {
       data: { status: 'DISCONNECTED', composioConnectedAccountId: null, externalLabel: null, connectedAt: null },
     });
   }
+}
+
+/** How a business-wide sign-in reads on one brand's page. */
+function sharedView(
+  platform: ConnectablePlatform,
+  shared: { status: string; externalLabel: string | null; connectedAt: Date | null } | undefined,
+  brand: { facebookPageId: string | null; facebookPageName: string | null } | null,
+): SocialConnectionView {
+  if (!shared || shared.status === 'DISCONNECTED') {
+    return { platform, status: 'NOT_CONNECTED', externalLabel: null, connectedAt: null };
+  }
+  if (shared.status !== 'CONNECTED') {
+    return { platform, status: shared.status as SocialConnectionStatus, externalLabel: null, connectedAt: null };
+  }
+  if (!brand?.facebookPageId) {
+    return { platform, status: 'CHOOSE_PAGE', externalLabel: shared.externalLabel, connectedAt: shared.connectedAt };
+  }
+  return {
+    platform,
+    status: 'CONNECTED',
+    externalLabel: brand.facebookPageName ?? brand.facebookPageId,
+    connectedAt: shared.connectedAt,
+  };
 }
 
 function extractLabel(data: Record<string, unknown> | undefined): string | null {

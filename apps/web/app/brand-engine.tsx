@@ -1,4 +1,4 @@
-import type { ConnectablePlatform, SocialConnectionView } from '@baza/api';
+import type { ConnectablePlatform, FacebookPageOption, SocialConnectionView } from '@baza/api';
 import {
   SKILL_PACKS,
   suggestPublishTime,
@@ -34,6 +34,8 @@ import {
   retryPublishContent,
   withdrawApproval,
   disconnectSocialConnection,
+  setFacebookPage,
+  signOutOfFacebook,
   saveMoodboard,
   brainstormIdeas,
   applySkillPack,
@@ -70,6 +72,7 @@ export function BrandEngine({
   driveFolders,
   offTopicClips = [],
   connectLink = null,
+  facebookPages = null,
   manageOpen = false,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
@@ -79,6 +82,8 @@ export function BrandEngine({
   /** Human Studio: Drive clips the niche check set aside (page.tsx loads them). */
   offTopicClips?: OffTopicClip[];
   connectLink?: { url: string; platform: string } | null;
+  /** The Pages the business's Facebook sign-in manages; null when not signed in or the list could not be loaded. */
+  facebookPages?: FacebookPageOption[] | null;
   /** Arriving from a brand card's "Edit" link on the home page: start with the settings form already open. */
   manageOpen?: boolean;
 }) {
@@ -235,8 +240,13 @@ export function BrandEngine({
               {conn.status === 'PENDING' && ' · not finished'}
               {conn.status === 'FAILED' && ' · failed'}
               {conn.status === 'NOT_CONNECTED' && ' · not connected'}
+              {conn.status === 'CHOOSE_PAGE' && ' · choose a Page'}
             </span>
-            {conn.status === 'CONNECTED' ? (
+            {conn.platform === 'FACEBOOK' && (conn.status === 'CONNECTED' || conn.status === 'CHOOSE_PAGE') ? (
+              <a className="conn-jump" href="#facebook-page">
+                {conn.status === 'CONNECTED' ? 'Change Page' : 'Choose Page'}
+              </a>
+            ) : conn.status === 'CONNECTED' ? (
               <form action={disconnectSocialConnection}>
                 <input type="hidden" name="brandId" value={brand.id} />
                 <input type="hidden" name="platform" value={conn.platform} />
@@ -266,6 +276,75 @@ export function BrandEngine({
           </div>
         ))}
         </div>
+        {(() => {
+          const facebook = connections.find((conn) => conn.platform === 'FACEBOOK');
+          if (!facebook || (facebook.status !== 'CONNECTED' && facebook.status !== 'CHOOSE_PAGE')) return null;
+          const chosen = brand.facebookPageId;
+          return (
+            <div className="connect-link-box facebook-page" id="facebook-page">
+              <strong>Facebook Page for {brand.name}</strong>
+              <p>
+                Your business is signed in to Facebook once, for every brand. Each brand only picks which Page it posts
+                to{chosen ? <> — this one posts to <strong>{brand.facebookPageName ?? chosen}</strong>.</> : '.'}
+              </p>
+              {facebookPages === null ? (
+                <p className="facebook-page-warn">
+                  The list of Pages could not be loaded just now. Reload the page in a moment.
+                </p>
+              ) : facebookPages.length === 0 ? (
+                <p className="facebook-page-warn">
+                  Facebook did not share any Pages with this sign-in. Press <strong>Sign in to Facebook again</strong>{' '}
+                  and, when Facebook asks which Pages to share, tick every Page you want to use.
+                </p>
+              ) : (
+                <form action={setFacebookPage} className="facebook-page-form">
+                  <input type="hidden" name="brandId" value={brand.id} />
+                  <select name="pageId" defaultValue={chosen ?? ''} required aria-label="Facebook Page">
+                    <option value="" disabled>
+                      Choose a Page…
+                    </option>
+                    {facebookPages.map((page) => (
+                      <option key={page.id} value={page.id} disabled={!page.canPost}>
+                        {page.name}
+                        {page.category ? ` — ${page.category}` : ''}
+                        {page.canPost ? '' : ' (no permission to post)'}
+                      </option>
+                    ))}
+                  </select>
+                  <SubmitButton pendingLabel="Saving…">{chosen ? 'Change Page' : 'Use this Page'}</SubmitButton>
+                </form>
+              )}
+              <div className="facebook-page-more">
+                <form action="/api/connections/start" method="GET">
+                  <input type="hidden" name="brandSlug" value={brand.slug} />
+                  <input type="hidden" name="platform" value="FACEBOOK" />
+                  <button type="submit" className="ghost">
+                    Sign in to Facebook again
+                  </button>
+                </form>
+                {chosen && (
+                  <form action={disconnectSocialConnection}>
+                    <input type="hidden" name="brandId" value={brand.id} />
+                    <input type="hidden" name="platform" value="FACEBOOK" />
+                    <SubmitButton className="ghost" pendingLabel="Removing…">
+                      Remove Page from this brand
+                    </SubmitButton>
+                  </form>
+                )}
+                <form action={signOutOfFacebook}>
+                  <input type="hidden" name="brandId" value={brand.id} />
+                  <SubmitButton className="ghost" pendingLabel="Signing out…">
+                    Sign out of Facebook (all brands)
+                  </SubmitButton>
+                </form>
+              </div>
+              <p>
+                A Page missing from the list? Sign in to Facebook again and tick it when Facebook asks which Pages to
+                share.
+              </p>
+            </div>
+          );
+        })()}
         {connectLink && (
           <div className="connect-link-box">
             <strong>{CONNECTION_LABEL[connectLink.platform as ConnectablePlatform]} sign-in link</strong>

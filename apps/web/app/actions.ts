@@ -955,6 +955,45 @@ export async function disconnectSocialConnection(formData: FormData) {
   revalidatePath('/');
 }
 
+/** Sets which Facebook Page this brand posts to, from the Pages the business's Facebook sign-in manages. */
+export async function setFacebookPage(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const pageId = String(formData.get('pageId') ?? '').trim();
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand')}`);
+
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+  if (!pageId) redirect(`${back}?error=${encodeURIComponent('Choose a Page first.')}#accounts`);
+
+  let notice: string;
+  try {
+    const page = await socialConnectionService.setFacebookPage(brandId, pageId);
+    notice = `${brand.name} now posts to the Facebook Page "${page.name}".`;
+  } catch (err) {
+    redirect(`${back}?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}#accounts`);
+  }
+  revalidatePath(back);
+  redirect(`${back}?notice=${encodeURIComponent(notice)}#accounts`);
+}
+
+/** Signs the whole business out of Facebook. Every brand in the business loses its Page. */
+export async function signOutOfFacebook(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand')}`);
+
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+  try {
+    await socialConnectionService.disconnectSharedLogin(brand.accountId, 'FACEBOOK');
+  } catch (err) {
+    redirect(`${back}?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}#accounts`);
+  }
+  revalidatePath('/');
+  redirect(`${back}?notice=${encodeURIComponent('Signed out of Facebook for every brand in this business.')}#accounts`);
+}
+
 /**
  * For a waiting video whose AI clip was still generating when it was first
  * rendered (ContentItem.aiVideoRequestId is set): renders it again so the

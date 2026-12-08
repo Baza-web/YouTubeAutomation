@@ -3568,3 +3568,60 @@ button.is-pending:disabled {
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
+
+/* ── Connected accounts: Facebook Page picker ────────────────────────── */
+.pill.conn-CHOOSE_PAGE {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.conn-jump {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.facebook-page {
+  scroll-margin-top: 6.5rem;
+}
+
+.facebook-page > p:first-of-type {
+  margin-top: 0.35rem;
+}
+
+.facebook-page-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+  min-width: 0;
+}
+
+.facebook-page-form select {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.facebook-page-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.7rem;
+}
+
+.facebook-page-more button {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.74rem;
+  background: transparent;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+}
+
+.connect-link-box p.facebook-page-warn {
+  color: var(--warn);
+}

@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { prisma, socialConnectionService, moodboardService, listDriveFolders, listOffTopicDriveClips } from '@baza/api';
+import type { FacebookPageOption } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { BrandEngine } from '../../brand-engine';
 import { SiteNav } from '../../site-nav';
@@ -56,6 +57,18 @@ export default async function BrandEnginePage({
     socialConnectionService.listForBrand(brand.id),
     moodboardService.get(brand.id),
   ]);
+
+  // Once the business is signed in to Facebook, this brand picks its Page
+  // from the ones that sign-in manages. Capped, and a failure only means
+  // the picker says so — the rest of the page still loads.
+  const facebook = connections.find((conn) => conn.platform === 'FACEBOOK');
+  let facebookPages: FacebookPageOption[] | null = null;
+  if (facebook && (facebook.status === 'CHOOSE_PAGE' || facebook.status === 'CONNECTED')) {
+    facebookPages = await Promise.race([
+      socialConnectionService.listFacebookPages(brand.accountId).catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+    ]);
+  }
 
   // Only worth the extra Composio round-trip once Drive is actually
   // connected — otherwise the edit form just falls back to a manual field.
@@ -122,6 +135,7 @@ export default async function BrandEnginePage({
         brand={brand}
         connections={connections}
         connectLink={safeConnectLink(connectLink, connectPlatform)}
+        facebookPages={facebookPages}
         moodboard={moodboard}
         driveFolders={driveFolders}
         offTopicClips={offTopicClips}

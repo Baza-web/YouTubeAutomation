@@ -6,18 +6,21 @@ export interface ComposioFacebookPublisherOptions {
   apiKey: string;
   /** Composio user id whose connected Facebook account should be used. */
   userId: string;
-  /** The brand's connected Facebook account id (SocialConnection.composioConnectedAccountId). */
+  /** The connected Facebook sign-in to post through. */
   connectedAccountId: string;
+  /** The Page this brand chose (Brand.facebookPageId). */
+  pageId?: string;
 }
 
 /**
- * Real adapter for Publisher, against the Facebook Page already connected
- * via Composio. Facebook's Page video upload is a single call, but it
- * still needs the Page id, not just the connected user — a connected
- * account can manage more than one Page, so this always resolves and uses
- * the first one FACEBOOK_LIST_MANAGED_PAGES returns. If a brand ever needs
- * to pick a specific Page instead, that's a real feature to add (a Page
- * picker in the brand's Connect flow), not a default to guess around.
+ * Real adapter for Publisher, against a Facebook Page. One Facebook
+ * sign-in can manage many Pages, so the Page is the one the brand chose
+ * (`pageId`). Only if none was given does this fall back to the first
+ * Page the sign-in manages.
+ *
+ * The list of Pages is always asked for by id and name only: Facebook's
+ * default answer includes each Page's access token, which must never end
+ * up in an error message or a log.
  *
  * Like Instagram, Facebook has no selfDeclaredMadeForKids equivalent and
  * no real "private" option for a Page post — `published: true` means live
@@ -37,10 +40,13 @@ export class ComposioFacebookPublisher implements Publisher {
       connectedAccounts: { facebook: this.opts.connectedAccountId },
     });
 
-    const pages = await session.execute('FACEBOOK_LIST_MANAGED_PAGES', {});
-    const pageId = (pages.data?.data as Array<{ id?: string }> | undefined)?.[0]?.id;
-    if (pages.resultType !== 'completed' || !pageId) {
-      throw new Error(`This brand's Facebook connection has no manageable Page: ${JSON.stringify(pages)}`);
+    let pageId = this.opts.pageId;
+    if (!pageId) {
+      const pages = await session.execute('FACEBOOK_LIST_MANAGED_PAGES', { fields: 'id,name', limit: 1 });
+      pageId = (pages.data?.data as Array<{ id?: string }> | undefined)?.[0]?.id;
+      if (pages.resultType !== 'completed' || !pageId) {
+        throw new Error("This brand's Facebook sign-in has no Page it can post to. Choose a Page in Connected accounts.");
+      }
     }
 
     const post = await session.execute('FACEBOOK_CREATE_VIDEO_POST', {

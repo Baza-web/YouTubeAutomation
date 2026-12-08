@@ -36,6 +36,11 @@ export async function GET(request: NextRequest) {
     if (connection.status === 'CONNECTED') {
       return NextResponse.redirect(`${brandPage}?notice=${encodeURIComponent(`${name} is connected.`)}#accounts`);
     }
+    if (connection.status === 'CHOOSE_PAGE') {
+      return NextResponse.redirect(
+        `${brandPage}?notice=${encodeURIComponent(`${name} is signed in. Now choose the Page this brand posts to.`)}#accounts`,
+      );
+    }
     const message =
       connection.status === 'FAILED'
         ? `${name} did not connect — the sign-in was cancelled or refused. Press Retry to try again.`

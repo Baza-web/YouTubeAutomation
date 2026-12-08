@@ -25,11 +25,13 @@ export {
 export {
   SocialConnectionService,
   CONNECTABLE_PLATFORMS,
+  SHARED_LOGIN_PLATFORMS,
 } from './integration/social-connection.service.js';
 export type {
   ConnectablePlatform,
   SocialConnectionStatus,
   SocialConnectionView,
+  FacebookPageOption,
 } from './integration/social-connection.service.js';
 export { MoodboardService } from './moodboard/moodboard.service.js';
 export type { UpsertMoodboardInput } from './moodboard/moodboard.service.js';

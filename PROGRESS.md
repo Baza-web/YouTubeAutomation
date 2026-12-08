@@ -1232,3 +1232,38 @@ removed from this side.
 **Not tested**: a real Instagram or Facebook sign-in from start to finish
 (no brand has completed one yet, and sign-ins to the owner's accounts are
 never done from here).
+
+## Facebook: one sign-in for the business, a Page per brand (2026-12-08)
+
+- New table `AccountConnection`: a sign-in that belongs to the whole
+  business. Facebook uses it (`SHARED_LOGIN_PLATFORMS`). YouTube,
+  Instagram, Google Drive and TikTok stay one sign-in per brand.
+- `Brand.facebookPageId` / `facebookPageName`: the Page a brand posts to.
+- Pressing Connect on Facebook from any brand signs the business in once.
+  Every brand in that business then shows "choose a Page" with a list of
+  the Pages that sign-in manages (`listFacebookPages`), and the owner
+  picks one per brand (`setFacebookPage`). A Page that is not on the
+  business's own list is refused.
+- A brand is only "connected" to Facebook once it has a Page; posts go to
+  that Page (`ComposioFacebookPublisher` `pageId`).
+- Signing in again (to add more Pages) keeps every brand working until
+  the new sign-in is confirmed. "Remove Page from this brand" affects one
+  brand; "Sign out of Facebook (all brands)" affects the business.
+- The Page list is always asked for without the Pages' access tokens
+  (they are part of Facebook's default answer and used to be fetched and
+  could end up in an error message).
+
+**Instagram cannot ride on the Facebook sign-in.** Checked on a real
+Facebook sign-in: it grants Page permissions only, none of the Instagram
+posting permissions. Each Instagram account still needs its own sign-in.
+
+**Tested**: 7 tests against a real local database with a stand-in sign-in
+service (shared sign-in, Page list, Page choice, refusal of foreign and
+view-only Pages, post goes to the chosen Page, re-sign-in, sign-out,
+business isolation, Instagram unchanged), and the picker on desktop and
+phone with a made-up Page list.
+**Not tested**: a real Facebook sign-in through the site, and a real post
+to a Page.
+
+**Database**: `AccountConnection` table (row level security on) and two
+`Brand` columns, applied to production before the deploy.

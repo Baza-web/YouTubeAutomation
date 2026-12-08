@@ -194,10 +194,12 @@ export async function buildAgentPipelineForBrand(brand: {
       continue;
     }
     const apiKey = process.env.COMPOSIO_API_KEY!;
-    const common = { apiKey, userId: brand.slug, connectedAccountId: connected.composioConnectedAccountId };
+    // A shared sign-in (Facebook) belongs to the business, so it comes with
+    // its own user id and the Page this brand chose.
+    const common = { apiKey, userId: connected.userId ?? brand.slug, connectedAccountId: connected.composioConnectedAccountId };
     if (platform === 'YOUTUBE') publishers.set('YOUTUBE', new ComposioYouTubePublisher(common));
     else if (platform === 'INSTAGRAM') publishers.set('INSTAGRAM', new ComposioInstagramPublisher(common));
-    else if (platform === 'FACEBOOK') publishers.set('FACEBOOK', new ComposioFacebookPublisher(common));
+    else if (platform === 'FACEBOOK') publishers.set('FACEBOOK', new ComposioFacebookPublisher({ ...common, pageId: connected.pageId }));
   }
   // YOUTUBE always gets a publisher regardless of enabledPlatforms — every
   // content mode's render/publish flow predates per-platform targeting and
