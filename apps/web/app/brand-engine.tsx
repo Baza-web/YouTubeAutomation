@@ -251,6 +251,13 @@ export function BrandEngine({
             type and tools), sign in to that account in this browser, then press Connect again.
           </p>
         )}
+        {connections.some((conn) => conn.status !== 'CONNECTED') && (
+          <p className="section-hint" style={{ marginTop: '0.5rem' }}>
+            On a phone, open this site in <strong>Safari or Chrome itself</strong> — not in a browser window inside
+            another app. Sign-in and security checks from Instagram, Facebook or Google often fail to load there, and
+            the connection can only finish in the same browser you are signed in to here.
+          </p>
+        )}
 
         {brand.contentMode !== 'DRIVE_LIBRARY' && (
           <form action={createContent} className="form-row" style={{ marginTop: '1rem' }}>
