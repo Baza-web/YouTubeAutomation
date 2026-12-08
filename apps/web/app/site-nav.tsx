@@ -10,11 +10,14 @@ export function SiteNav({
   crumb,
   links,
   right,
+  tabs,
 }: {
   /** On a brand page: the brand's name, shown after "Brands". */
   crumb?: string;
   links: { label: string; href: string; count?: number }[];
   right?: ReactNode;
+  /** A brand page's tabs, in place of plain links. On a phone they move to the bar at the bottom of the screen. */
+  tabs?: ReactNode;
 }) {
   return (
     <nav className="site-nav" aria-label="Main">
@@ -31,7 +34,8 @@ export function SiteNav({
           <span aria-hidden="true">/</span> {crumb}
         </span>
       )}
-      <div className="site-links">
+      <div className={tabs ? 'site-links is-tabs' : 'site-links'}>
+        {tabs}
         {links.map((link) => (
           <a key={link.href} href={link.href}>
             {link.label}

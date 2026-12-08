@@ -10,6 +10,7 @@ import {
   TIME_ZONE_CHOICES,
   WEEKDAY_NAMES,
   formatLocal,
+  localParts,
   timeZoneLabel,
 } from '@baza/api';
 import type { Platform } from '@baza/shared';
@@ -79,6 +80,7 @@ import { ClipEditor } from './clip-editor';
 import { parseClipEdit } from './clip-edit-types';
 import { Icon, PlatformMarks, type IconName } from './icons';
 import { SubmitButton, AutoRefresh, CopyLink } from './ui';
+import { BrandTabController } from './brand-tabs';
 
 /**
  * One brand's whole "engine" — edit/delete, moodboard + brainstorm,
@@ -97,7 +99,7 @@ export function BrandEngine({
   facebookPages = null,
   bestTimes = [],
   suggestedTimes = {},
-  manageOpen = false,
+  initialTab = 'review',
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
   connections: SocialConnectionView[];
@@ -112,8 +114,8 @@ export function BrandEngine({
   bestTimes?: BestTimeView[];
   /** The timing agent's next strong free time per platform — prefills "Post at". */
   suggestedTimes?: Partial<Record<Platform, Date>>;
-  /** Arriving from a brand card's "Edit" link on the home page: start with the settings form already open. */
-  manageOpen?: boolean;
+  /** The tab shown when the address names none. */
+  initialTab?: string;
 }) {
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   const posting: PostingContext = {
@@ -132,6 +134,28 @@ export function BrandEngine({
     (item) => item.status !== 'PENDING_APPROVAL' && item.status !== 'SCRIPT_READY' && item.status !== 'IDEA',
   );
 
+  const approved = rest.filter((item) => item.status === 'APPROVED');
+  // Needs-attention first, then newest.
+  const past = rest
+    .filter((item) => item.status !== 'APPROVED')
+    .sort((a, b) => Number(b.status === 'FAILED') - Number(a.status === 'FAILED'));
+  // Which tab holds each thing a link can point at (see the script at the top of the page).
+  const anchorPanels: Record<string, string> = {
+    review: 'review',
+    schedule: 'schedule',
+    timing: 'schedule',
+    studio: 'studio',
+    history: 'history',
+    setup: 'setup',
+    accounts: 'setup',
+    'facebook-page': 'setup',
+    manage: 'setup',
+  };
+  for (const item of pending) anchorPanels[`item-${item.id}`] = 'review';
+  for (const item of awaitingRender) anchorPanels[`item-${item.id}`] = 'studio';
+  for (const item of approved) anchorPanels[`item-${item.id}`] = 'schedule';
+  for (const item of past) anchorPanels[`item-${item.id}`] = 'history';
+
   const isHumanStudio = brand.contentMode === 'DRIVE_LIBRARY';
   // The owner's cap: 20 on screen at a time. Anything already loaded beyond
   // that is held back, not lost — it moves up as the ones above are cleared.
@@ -148,8 +172,17 @@ export function BrandEngine({
     isHumanStudio && !!brand.driveFolderId && pending.length < DRIVE_PULL_LIMIT && Date.now() - lastReject < REFILL_WINDOW_MS;
 
   return (
-    <>
-      <section className="review" id="review">
+    <div className="tabs-root" data-tab={initialTab} suppressHydrationWarning>
+      {/* Chooses the tab from the address before the page is painted, so a link to "#timing" never flashes Review first. */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `(function(){try{var m=${JSON.stringify(anchorPanels).replace(/</g, '\\u003c')};var t=m[decodeURIComponent(location.hash.slice(1))];if(t)document.currentScript.parentElement.dataset.tab=t;}catch(e){}})()`,
+        }}
+      />
+      <BrandTabController />
+
+      <div className="tab-panel" data-panel="review" id="review">
+      <section className="review">
         <div className="review-head">
           <div>
             <h2>
@@ -205,9 +238,13 @@ export function BrandEngine({
           </div>
         )}
 
-        {visible.map((item) => (
-          <ContentItemCard key={item.id} item={item} posting={posting} fromDrive={isHumanStudio} />
-        ))}
+        {visible.length > 0 && (
+          <div className="vlist">
+            {visible.map((item, index) => (
+              <VideoRow key={item.id} item={item} posting={posting} fromDrive={isHumanStudio} group="review-open" open={index === 0} />
+            ))}
+          </div>
+        )}
 
         {refilling && (
           <div className="item skeleton-card" aria-live="polite">
@@ -228,7 +265,14 @@ export function BrandEngine({
           </div>
         )}
       </section>
+      </div>
 
+      <div className="tab-panel" data-panel="schedule" id="schedule">
+        <ScheduleView items={approved} posting={posting} />
+        <PostingPlan brand={brand} enabledPlatforms={enabledPlatforms} bestTimes={bestTimes} />
+      </div>
+
+      <div className="tab-panel" data-panel="studio" id="studio">
       {awaitingRender.length > 0 && (
         <section>
           <h3 className="section-title">
@@ -238,13 +282,14 @@ export function BrandEngine({
             Idea and script are written — rendering (real voice, captions, music) is its own quick step so it
             never blocks the next brainstorm.
           </p>
-          {awaitingRender.map((item) => (
-            <ContentItemCard key={item.id} item={item} posting={posting} />
-          ))}
+          <div className="vlist">
+            {awaitingRender.map((item) => (
+              <VideoRow key={item.id} item={item} posting={posting} group="render-open" />
+            ))}
+          </div>
         </section>
       )}
-
-      <div id="studio" className="anchor-section">
+      <div>
         {brand.contentMode === 'DRIVE_LIBRARY' ? (
           <DriveLibrarySection
             brand={brand}
@@ -261,7 +306,23 @@ export function BrandEngine({
           <StudioSection brand={brand} moodboard={moodboard} pillars={pillars} competitors={competitors} images={images} pending={pending.length} />
         )}
       </div>
+        {brand.contentMode !== 'DRIVE_LIBRARY' && (
+          <form action={createContent} className="form-row card manual-topic">
+            <input type="hidden" name="brandSlug" value={brand.slug} />
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <label htmlFor="topic">Add one topic by hand</label>
+              <input type="text" name="topic" id="topic" placeholder="e.g. Five Little Ducks — counting song" required />
+            </div>
+            <SubmitButton pendingLabel="Creating…">Create</SubmitButton>
+          </form>
+        )}
+      </div>
 
+      <div className="tab-panel" data-panel="history" id="history">
+        <HistoryView items={past} posting={posting} />
+      </div>
+
+      <div className="tab-panel" data-panel="setup" id="setup">
       <section className="card" id="accounts">
         <h2>
           <Icon name="link" /> Connected accounts
@@ -436,36 +497,13 @@ export function BrandEngine({
           </p>
         )}
 
-        {brand.contentMode !== 'DRIVE_LIBRARY' && (
-          <form action={createContent} className="form-row" style={{ marginTop: '1rem' }}>
-            <input type="hidden" name="brandSlug" value={brand.slug} />
-            <div style={{ flex: 1, minWidth: 220 }}>
-              <label htmlFor="topic">Or add one topic manually</label>
-              <input type="text" name="topic" id="topic" placeholder="e.g. Five Little Ducks — counting song" required />
-            </div>
-            <SubmitButton pendingLabel="Creating…">Create</SubmitButton>
-          </form>
-        )}
       </section>
-
-      <PostingPlan brand={brand} enabledPlatforms={enabledPlatforms} bestTimes={bestTimes} />
-
-      <section id="history" className="anchor-section">
-        <h3 className="section-title">
-          <Icon name="clock" /> Schedule &amp; history
-        </h3>
-        {rest.length === 0 && <div className="item-detail">No other content yet for this brand.</div>}
-        {rest.map((item) => (
-          <ContentItemCard key={item.id} item={item} posting={posting} />
-        ))}
-      </section>
-
-      <details className="card brand-manage" id="manage" open={manageOpen}>
+      <details className="card brand-manage" id="manage" open>
         <summary>
           <Icon name="sliders" /> Brand settings — rename, edit or delete
         </summary>
 
-        <form action={updateBrand} className="form-row" style={{ marginTop: '0.8rem' }}>
+        <form action={updateBrand} className="settings-form">
           <input type="hidden" name="brandId" value={brand.id} />
           <div style={{ flex: 1, minWidth: 180 }}>
             <label htmlFor="edit-name">Name</label>
@@ -518,7 +556,7 @@ export function BrandEngine({
             <div className="section-hint" style={{ marginTop: '0.2rem' }}>
               {driveFolders.length > 0
                 ? "Pick the folder this brand's videos should come from — takes priority over AI/stock backgrounds."
-                : 'Connect Google Drive below to pick a folder from a list, or paste its ID manually (the part of its Drive URL after /folders/).'}
+                : 'Connect Google Drive above to pick a folder from a list, or paste its ID manually (the part of its Drive URL after /folders/).'}
             </div>
             {connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED') && (
               <div style={{ marginTop: '0.4rem' }}>
@@ -541,19 +579,21 @@ export function BrandEngine({
           )}
           <div>
             <label>Platforms</label>
-            <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', paddingBlock: '0.3rem' }}>
+            <div className="platform-ticks">
               {PLATFORMS.map((platform) => (
                 <label key={platform} style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', textTransform: 'none', fontWeight: 400 }}>
                   <input type="checkbox" name={`platform-${platform}`} defaultChecked={enabledPlatforms.includes(platform)} />
-                  {platform}
+                  {PLATFORM_NAME[platform] ?? platform}
                 </label>
               ))}
             </div>
           </div>
-          <SubmitButton pendingLabel="Saving…">Save changes</SubmitButton>
+          <div className="settings-save">
+            <SubmitButton pendingLabel="Saving…">Save changes</SubmitButton>
+          </div>
         </form>
 
-        <form action={deleteBrand} className="form-row" style={{ marginTop: '0.6rem' }}>
+        <form action={deleteBrand} className="form-row danger-zone">
           <input type="hidden" name="brandId" value={brand.id} />
           <div style={{ flex: 1, minWidth: 220 }}>
             <label htmlFor="delete-confirm">Type &quot;{brand.slug}&quot; to permanently delete this brand and all its content</label>
@@ -564,7 +604,8 @@ export function BrandEngine({
           </SubmitButton>
         </form>
       </details>
-    </>
+      </div>
+    </div>
   );
 }
 
@@ -615,9 +656,9 @@ function DriveLibrarySection({
         <Icon name="film" /> Human Studio
       </h2>
       <p className="section-hint">
-        This brand posts your own real footage. Clips from the Drive folder you pick below get a title, a caption
-        and a short on-screen line written for them, are checked by an AI Manager, and then wait in the review
-        queue above — never more than {DRIVE_PULL_LIMIT} at a time. Your clip keeps its own sound; add music in the
+        This brand posts your own real footage. Clips from the Drive folder you pick in Setup get a title, a caption
+        and a short on-screen line written for them, are checked by an AI Manager, and then wait in the
+        Review tab — never more than {DRIVE_PULL_LIMIT} at a time. Your clip keeps its own sound; add music in the
         editor if you want it. Open &quot;Who did what&quot; on any clip to see every step.
       </p>
 
@@ -659,7 +700,9 @@ function DriveLibrarySection({
           <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
         </>
       ) : (
-        <div className="section-hint">Connect Google Drive below first, then come back here to pick a folder.</div>
+        <div className="section-hint">
+          Connect Google Drive in <a href="#accounts">Setup</a> first, then pick a folder there.
+        </div>
       )}
 
       {brand.driveFolderId && (
@@ -746,9 +789,9 @@ function AutoPostSection({
       </h2>
       <p className="section-hint">
         This brand posts your own already-edited footage exactly as uploaded — no hook text burned in, no music
-        mixed in, nothing cropped or trimmed. New clips from the Drive folder you pick below get a title and caption
+        mixed in, nothing cropped or trimmed. New clips from the Drive folder you pick in Setup get a title and caption
         written automatically, checked once by an AI Manager, and then <strong>post immediately — nobody reviews
-        them first.</strong> Open &quot;Who did what&quot; on any item below to see every step, including the
+        them first.</strong> Open &quot;Who did what&quot; on any video to see every step, including the
         auto-approval.
       </p>
 
@@ -804,7 +847,9 @@ function AutoPostSection({
           <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
         </>
       ) : (
-        <div className="section-hint">Connect Google Drive below first, then come back here to pick a folder.</div>
+        <div className="section-hint">
+          Connect Google Drive in <a href="#accounts">Setup</a> first, then pick a folder there.
+        </div>
       )}
 
       {brand.driveFolderId && (
@@ -857,7 +902,7 @@ function StudioSection({
         Fully automated: pick a skill pack below, hit brainstorm, and the AI writes the idea and the script, an AI
         Manager reviews the script before anything gets rendered (sending it back for one automatic redo if it&apos;s
         off-brief or broken), then it renders a free animated reel on its own. The only thing it ever waits on you
-        for is the final approval. Open &quot;Who did what&quot; on any item below to see every step.
+        for is the final approval. Open &quot;Who did what&quot; on any video to see every step.
       </p>
 
       <div className="studio-pipeline" aria-label="Automated pipeline">
@@ -919,7 +964,7 @@ function StudioSection({
           <Icon name="sparkles" size={18} /> Brainstorm ideas now
         </SubmitButton>
         <span className="section-hint" style={{ margin: 0 }}>
-          Each idea runs all the way to a rendered reel, waiting in &quot;Pending your approval&quot; below.
+          Each idea runs all the way to a rendered reel, waiting for you in the Review tab.
         </span>
       </form>
 
@@ -969,6 +1014,257 @@ function StudioSection({
   );
 }
 
+/** "3 hours ago" — short enough for a list row. */
+function ago(date: Date): string {
+  const minutes = Math.max(0, Math.round((Date.now() - date.getTime()) / 60_000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+
+/**
+ * One video as a row in a list: what it is, where it stands, and — once
+ * opened — its whole card. Rows that share a `group` open one at a time,
+ * so a list of twenty videos is twenty lines, not twenty full cards.
+ */
+function VideoRow({
+  item,
+  posting,
+  fromDrive = false,
+  group,
+  open = false,
+  lead,
+}: {
+  item: ContentItemWithTrail;
+  posting: PostingContext;
+  fromDrive?: boolean;
+  /** Rows with the same group name close each other. */
+  group: string;
+  open?: boolean;
+  /** Shown before the title — the time of day on the schedule. */
+  lead?: string;
+}) {
+  const platform = item.platform as Platform;
+  const platformName = PLATFORM_NAME[item.platform] ?? item.platform;
+  const placements = PLACEMENT_OPTIONS[platform]
+    ? resolvePlacements(platform, item.placements, posting.defaultPlacements)
+        .map((placement) => placementLabel(platform, placement))
+        .join(' + ')
+    : null;
+  const failure = item.activityLog.filter((entry) => entry.action === 'Publish failed').at(-1)?.detail;
+
+  let detail: string;
+  if (item.status === 'PENDING_APPROVAL') detail = `${platformName} · loaded ${ago(item.createdAt)}`;
+  else if (item.status === 'APPROVED') {
+    detail = [
+      placements ? `${platformName} · ${placements}` : platformName,
+      item.scheduledFor && item.requestedFor ? 'moved by the timing agent' : null,
+      item.scheduleLocked ? 'pinned' : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  } else if (item.status === 'PUBLISHED') detail = `${platformName} · published ${ago(item.updatedAt)}`;
+  else if (item.status === 'FAILED') detail = `${platformName} · ${failure ? failure.slice(0, 80) : 'did not go out'}`;
+  else if (item.status === 'REJECTED') detail = `${platformName} · rejected ${ago(item.updatedAt)}`;
+  else detail = `${platformName} · created ${ago(item.createdAt)}`;
+
+  return (
+    <details className="vrow" id={`item-${item.id}`} data-status={item.status} open={open} {...{ name: group }}>
+      <summary>
+        {lead ? <span className="vrow-lead">{lead}</span> : null}
+        <PlatformMarks platforms={[item.platform]} size={15} />
+        <span className="vrow-main">
+          <strong>{item.topic}</strong>
+          <small>{detail}</small>
+        </span>
+        <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status] ?? item.status}</span>
+        <Icon name="chevron" size={18} className="vrow-chevron" />
+      </summary>
+      <ContentItemCard item={item} posting={posting} fromDrive={fromDrive} />
+    </details>
+  );
+}
+
+/**
+ * The Schedule tab: everything approved, in the order it goes out, day by
+ * day on the audience's clock — with the week at a glance on top.
+ */
+function ScheduleView({ items, posting }: { items: ContentItemWithTrail[]; posting: PostingContext }) {
+  const zone = posting.timeZone;
+  const zoneLabel = timeZoneLabel(zone);
+  const now = new Date();
+  const keyOf = (date: Date) => {
+    const parts = localParts(date, zone);
+    return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+  };
+  const timed = items
+    .filter((item) => item.scheduledFor)
+    .sort((a, b) => a.scheduledFor!.getTime() - b.scheduledFor!.getTime());
+  const untimed = items.filter((item) => !item.scheduledFor);
+
+  const days: { key: string; label: string; items: ContentItemWithTrail[] }[] = [];
+  const todayKey = keyOf(now);
+  const tomorrowKey = keyOf(new Date(now.getTime() + 86_400_000));
+  for (const item of timed) {
+    const key = keyOf(item.scheduledFor!);
+    let day = days.find((entry) => entry.key === key);
+    if (!day) {
+      const dateText = formatLocal(item.scheduledFor!, zone).split(',')[0]!;
+      day = { key, label: key === todayKey ? `Today · ${dateText}` : key === tomorrowKey ? `Tomorrow · ${dateText}` : dateText, items: [] };
+      days.push(day);
+    }
+    day.items.push(item);
+  }
+  const week = Array.from({ length: 7 }, (_, offset) => {
+    const date = new Date(now.getTime() + offset * 86_400_000);
+    const parts = localParts(date, zone);
+    const key = keyOf(date);
+    return { key, weekday: offset === 0 ? 'Today' : WEEKDAY_NAMES[parts.weekday]!, day: parts.day, count: days.find((entry) => entry.key === key)?.items.length ?? 0 };
+  });
+  const next = timed.find((item) => item.scheduledFor!.getTime() >= now.getTime()) ?? timed[0];
+  const timeOf = (date: Date) => formatLocal(date, zone).split(', ')[1] ?? '';
+
+  return (
+    <section className="schedule-view">
+      <div className="review-head">
+        <div>
+          <h2>
+            <Icon name="calendar" /> Schedule
+            <span className="review-count">{items.length}</span>
+          </h2>
+          <p className="section-hint">
+            {next ? (
+              <>
+                Next out: <strong>{next.topic}</strong>, {formatLocal(next.scheduledFor!, zone)} {zoneLabel} time. Times
+                are shown on your audience&apos;s clock.
+              </>
+            ) : (
+              <>Approved videos wait here until they go out. Times are shown on your audience&apos;s clock ({zoneLabel}).</>
+            )}
+          </p>
+        </div>
+      </div>
+
+      <div className="week-strip" aria-label="The next seven days">
+        {week.map((day) =>
+          day.count > 0 ? (
+            <a key={day.key} href={`#day-${day.key}`} className="week-day has-posts">
+              <span>{day.weekday}</span>
+              <strong>{day.day}</strong>
+              <em>
+                {day.count} {day.count === 1 ? 'post' : 'posts'}
+              </em>
+            </a>
+          ) : (
+            <div key={day.key} className="week-day">
+              <span>{day.weekday}</span>
+              <strong>{day.day}</strong>
+              <em>—</em>
+            </div>
+          ),
+        )}
+      </div>
+
+      {items.length === 0 && (
+        <div className="empty-state">
+          <Icon name="calendar" size={22} />
+          <div>
+            <strong>Nothing is scheduled.</strong>
+            <span>
+              Approve a video in <a href="#review">Review</a> and it appears here with its time.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {days.map((day) => (
+        <div className="day-group" id={`day-${day.key}`} key={day.key}>
+          <h3 className="day-title">
+            {day.label}
+            <span>
+              {day.items.length} {day.items.length === 1 ? 'post' : 'posts'}
+            </span>
+          </h3>
+          <div className="vlist">
+            {day.items.map((item) => (
+              <VideoRow key={item.id} item={item} posting={posting} group="schedule-open" lead={timeOf(item.scheduledFor!)} />
+            ))}
+          </div>
+        </div>
+      ))}
+
+      {untimed.length > 0 && (
+        <div className="day-group">
+          <h3 className="day-title">
+            Approved, no time set
+            <span>publish by hand</span>
+          </h3>
+          <div className="vlist">
+            {untimed.map((item) => (
+              <VideoRow key={item.id} item={item} posting={posting} group="schedule-open" />
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The History tab: what went out, what failed and what was turned down — with a filter. */
+function HistoryView({ items, posting }: { items: ContentItemWithTrail[]; posting: PostingContext }) {
+  const count = (status: string) => items.filter((item) => item.status === status).length;
+  const filters = [
+    { value: 'ALL', label: 'All', count: items.length },
+    { value: 'FAILED', label: 'Needs attention', count: count('FAILED') },
+    { value: 'PUBLISHED', label: 'Published', count: count('PUBLISHED') },
+    { value: 'REJECTED', label: 'Rejected', count: count('REJECTED') },
+  ].filter((filter) => filter.value === 'ALL' || filter.count > 0);
+
+  return (
+    <section className="history-view">
+      <div className="review-head">
+        <div>
+          <h2>
+            <Icon name="clock" /> History
+            <span className="review-count">{items.length}</span>
+          </h2>
+          <p className="section-hint">Everything that has gone out, failed or been turned down. Open one to see the details.</p>
+        </div>
+      </div>
+      {items.length === 0 ? (
+        <div className="empty-state">
+          <Icon name="clock" size={22} />
+          <div>
+            <strong>No history yet.</strong>
+            <span>Videos appear here once they are published or rejected.</span>
+          </div>
+        </div>
+      ) : (
+        <>
+          {filters.length > 2 && (
+            <div className="filter-chips" role="radiogroup" aria-label="Show">
+              {filters.map((filter, index) => (
+                <label key={filter.value} className="filter-chip">
+                  <input type="radio" name="history-filter" value={filter.value} defaultChecked={index === 0} />
+                  {filter.label} <b>{filter.count}</b>
+                </label>
+              ))}
+            </div>
+          )}
+          <div className="vlist">
+            {items.map((item) => (
+              <VideoRow key={item.id} item={item} posting={posting} group="history-open" />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function ContentItemCard({
   item,
   posting,
@@ -1011,11 +1307,11 @@ function ContentItemCard({
   const zoneLabel = timeZoneLabel(posting.timeZone);
 
   return (
-    <article id={`item-${item.id}`} className={`item${isPlayableVideo ? ' has-media' : ''}${isPending ? ' is-review' : ''}`}>
+    <article className={`item${isPlayableVideo ? ' has-media' : ''}${isPending ? ' is-review' : ''}`}>
       {isPlayableVideo && (
         <div className="item-media">
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-          <video className="reel-preview" src={item.assetPath!} controls preload="metadata" playsInline />
+          <video className="reel-preview" src={item.assetPath!} controls preload={isPending || item.status === 'APPROVED' ? 'metadata' : 'none'} playsInline />
           {isPending && <div className="item-media-note">The exact file that gets posted</div>}
           {canEditInPage && (
             <ClipEditor
@@ -1585,14 +1881,17 @@ function PostingPlan({
             </SubmitButton>
           </form>
         </div>
-        {bestTimes.map((view) => (
-          <div className="best-time" key={view.platform}>
-            <div className="best-time-top">
+        {bestTimes.map((view, index) => (
+          <details className="best-time" key={view.platform} open={index === 0} {...{ name: 'best-time-open' }}>
+            <summary className="best-time-top">
+              <PlatformMarks platforms={[view.platform]} size={15} />
               <strong>{PLATFORM_NAME[view.platform]}</strong>
+              <span className="best-time-peek">{hoursText((view.topHours.find((entry) => entry.weekday === localParts(new Date(), brand.audienceTimeZone).weekday) ?? view.topHours[0])?.hours ?? [])}</span>
               <span className={`pill ${view.source === 'ACCOUNT' ? 'conn-CONNECTED' : 'conn-NOT_CONNECTED'}`}>
                 {view.source === 'ACCOUNT' ? 'Uses this account’s own numbers' : 'General research so far'}
               </span>
-            </div>
+              <Icon name="chevron" size={18} className="vrow-chevron" />
+            </summary>
             <p className="best-time-summary">{view.summary}</p>
             <div className="heat" role="img" aria-label={`How strong each hour of the week is on ${PLATFORM_NAME[view.platform]}`}>
               <div className="heat-row heat-axis" aria-hidden="true">
@@ -1631,7 +1930,7 @@ function PostingPlan({
                 ? `Last researched ${formatLocal(view.researchedAt, brand.audienceTimeZone)}.`
                 : 'Not researched for this account yet — the agent does it once a day, or press Research now.'}
             </div>
-          </div>
+          </details>
         ))}
         {bestTimes.length === 0 && <div className="item-detail">Turn on at least one platform for this brand to see its best times.</div>}
       </div>

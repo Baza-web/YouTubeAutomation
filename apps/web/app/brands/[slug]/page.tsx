@@ -3,6 +3,9 @@ import { prisma, socialConnectionService, moodboardService, listDriveFolders, li
 import type { FacebookPageOption } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { BrandEngine } from '../../brand-engine';
+import { BrandTabLinks, type BrandTab } from '../../brand-tabs';
+import { StoriesRow } from '../../stories-row';
+import { buildStoryGroups } from '../../story-groups';
 import { SiteNav } from '../../site-nav';
 import { BrandAvatar, Icon, PlatformMarks } from '../../icons';
 import { resolveRequestAccountId } from '../../../lib/account-context';
@@ -87,7 +90,17 @@ export default async function BrandEnginePage({
     bestTimeService.viewsForBrand(brand),
     bestTimeService.suggestTimes(brand, [...new Set(brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').map((item) => item.platform as Platform))]),
   ]);
-  const waiting = brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').length;
+  const countOf = (...statuses: string[]) => brand.contentItems.filter((item) => statuses.includes(item.status)).length;
+  const tabs: BrandTab[] = [
+    { id: 'review', label: 'Review', icon: 'eye', count: countOf('PENDING_APPROVAL') },
+    { id: 'schedule', label: 'Schedule', icon: 'calendar', count: countOf('APPROVED') },
+    { id: 'studio', label: 'Studio', icon: 'sparkles', count: countOf('SCRIPT_READY') },
+    { id: 'history', label: 'History', icon: 'clock', alert: countOf('FAILED') > 0 },
+    { id: 'setup', label: 'Setup', icon: 'sliders' },
+  ];
+  // The home page's "Edit" link opens straight on the settings.
+  const initialTab = manage === '1' ? 'setup' : 'review';
+  const storyGroups = buildStoryGroups(brand.contentItems);
   const MODE: Record<string, { label: string; icon: 'film' | 'sparkles' | 'bolt' }> = {
     DRIVE_LIBRARY: { label: 'Human Studio', icon: 'film' },
     AUTOMATED: { label: 'Ai Studio', icon: 'sparkles' },
@@ -96,18 +109,8 @@ export default async function BrandEnginePage({
   const mode = MODE[brand.contentMode] ?? MODE.AUTOMATED!;
 
   return (
-    <div className="wrap">
-      <SiteNav
-        crumb={brand.name}
-        links={[
-          { label: 'Review', href: '#review', count: waiting },
-          { label: 'Studio', href: '#studio' },
-          { label: 'Accounts', href: '#accounts' },
-          { label: 'Timing', href: '#timing' },
-          { label: 'History', href: '#history' },
-          { label: 'Settings', href: '#manage' },
-        ]}
-      />
+    <div className="wrap has-tabbar">
+      <SiteNav crumb={brand.name} links={[]} tabs={<BrandTabLinks tabs={tabs} initial={initialTab} variant="top" />} />
 
       <header className="hero brand-hero">
         <BrandAvatar slug={brand.slug} name={brand.name} size={68} />
@@ -138,8 +141,11 @@ export default async function BrandEnginePage({
         </div>
       )}
 
+      <StoriesRow id={`stories-${brand.slug}`} groups={storyGroups} />
+
       <BrandEngine
         brand={brand}
+        initialTab={initialTab}
         connections={connections}
         connectLink={safeConnectLink(connectLink, connectPlatform)}
         facebookPages={facebookPages}
@@ -148,8 +154,11 @@ export default async function BrandEnginePage({
         moodboard={moodboard}
         driveFolders={driveFolders}
         offTopicClips={offTopicClips}
-        manageOpen={manage === '1'}
       />
+
+      <nav className="tabbar" aria-label="Sections of this brand">
+        <BrandTabLinks tabs={tabs} initial={initialTab} variant="bottom" />
+      </nav>
     </div>
   );
 }

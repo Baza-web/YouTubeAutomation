@@ -1286,3 +1286,27 @@ to a Page.
 **Tested locally (11 tests, stand-ins for the platforms):** ten videos scheduled at 3am end up at strong hours 3 hours apart over three days; a strong free time is kept; pinned times are respected; Reel / Post / Story are sent the right way; a failed Story is retried alone and the Reel is never sent twice; the brand default applies; YouTube publishing is unchanged.
 
 **Not proven yet:** no Instagram or Facebook account is connected on the site, so no real Story / Reel has been posted through this, and no account has given numbers of its own — every brand's times rest on published research until one does (Instagram also needs 100+ followers before it shares follower hours). The shape of Instagram's follower-hours answer and of YouTube's video list is written from their documentation, not from a real answer. The AI pass has not been seen running on the live site.
+
+## Brand page reorganised: five tabs, lists, a schedule, quick look (2026-12-08)
+
+**Asked for:** install three GitHub projects and use them to make the engine "very organized and very easy to use".
+
+**What each project turned out to be, and what was done with it**
+- `nextlevelbuilder/ui-ux-pro-max-skill` (MIT) — a real design skill. Installed at `.claude/skills/ui-ux-pro-max/` (its scripts are local-only: no network, no shell). Its recommendation for this kind of product — an *app shell*: navigation, a status strip, a filterable list, a detail panel — is the layout now used. Its colour suggestion (rose on pink) was **not** taken; the existing dark look stays.
+- `adrianhajdin/project_modern_ui_ux_gpt3` — not a skill: a tutorial landing page, with **no licence**. Nothing was copied from it. The site already shares its feel (dark navy, gradient accents).
+- `ramonszo/zuck.js` (MIT) — an Instagram-Stories-style viewer. Used for the new **Quick look** row. Its minified build is served from `apps/web/public/vendor/` (the copy on npm's main entry is a development build) and loaded only on brand pages; the npm package supplies the stylesheet.
+
+**The brand page** was one page 29,900px tall on a phone with nine videos waiting (51,000px on the live Maison Dor page). It is now five tabs — about 3,200px on the same data:
+- **Review** — the queue as a list of rows; one opens at a time with its full card.
+- **Schedule** — the next seven days at a glance, then every approved video day by day on the audience's clock (time, platform, Reel / Post / Story, "moved by the timing agent", "pinned"), then the posting plan and best times.
+- **Studio** — making videos; scripts waiting to render; add a topic by hand.
+- **History** — published / needs attention / rejected, with a filter.
+- **Setup** — connected accounts and brand settings.
+
+**How the tabs work** (`apps/web/app/brand-tabs.tsx`): the address-bar hash picks the tab, so every existing link still lands — `#timing`, `#accounts`, `#manage`, `#item-<id>` open the tab that holds them, open any fold around them and scroll to them. A small script picks the tab before first paint. On a phone the tabs are a thumb bar at the bottom. Found while testing: a save re-renders the page and Next.js drops the `#…` from the redirect, so the tab is also remembered in memory for the life of the page load — a save keeps you on the tab you were on.
+
+**Quick look** (`stories-row.tsx`, `story-groups.ts`): bubbles for Waiting / Scheduled / Published; tap to watch those videos full-screen one after another. View-only — the button in the viewer opens that video's card; approving stays on the card. Text handed to the viewer is escaped and only http(s) video addresses are passed.
+
+**Tested locally (production build, made-up data, stand-in publishers), phone and desktop:** every tab opens from its link; deep links to a video, `#timing`, `#manage`, `?manage=1`; one row open at a time; history filter; the viewer plays and its button lands on the right card; approve, reject, "Use my time instead", "Publish now" and "Save posting plan" all work and leave you on the same tab; no sideways scroll; no page errors.
+
+**Known, not changed:** after an action that has no message of its own (publish, reject), an older message can stay at the top of the page until the next one.

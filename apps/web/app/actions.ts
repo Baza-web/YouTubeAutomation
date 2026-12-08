@@ -244,7 +244,7 @@ export async function syncDriveNow(formData: FormData) {
   const brand = await brandService.getById(brandId);
   await assertOwnsBrand(brand);
   if (!brand.driveFolderId) {
-    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('Pick a Drive folder below first, then sync.')}`);
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('Pick a Drive folder in Setup first, then pull.')}`);
   }
 
   const connected = socialConnectionService.isConfigured
@@ -304,7 +304,7 @@ export async function syncDriveNow(formData: FormData) {
   if (brand.autoPostPaused) {
     redirect(
       `/brands/${brand.slug}?notice=${encodeURIComponent(
-        `Found ${added} new video${added === 1 ? '' : 's'} — Auto Post is paused for this brand, so nothing was ingested. Resume it below first.`,
+        `Found ${added} new video${added === 1 ? '' : 's'} — Auto Post is paused for this brand, so nothing was ingested. Resume it in Studio first.`,
       )}`,
     );
   }
@@ -326,7 +326,7 @@ export async function syncDriveNow(formData: FormData) {
   redirect(
     `/brands/${brand.slug}?notice=${encodeURIComponent(
       ingested > 0
-        ? `${ingested} new video${ingested === 1 ? '' : 's'} captioned and posted automatically — check below.`
+        ? `${ingested} new video${ingested === 1 ? '' : 's'} captioned and posted automatically — see History.`
         : added > 0
           ? `Found ${added} new video${added === 1 ? '' : 's'} — still processing, check back in a moment.`
           : 'No new videos found in that Drive folder (already processed, or none there yet).',
@@ -418,7 +418,7 @@ export async function regenerateDriveClip(formData: FormData) {
   }
 
   revalidatePath(`/brands/${brand.slug}`);
-  redirect(`/brands/${brand.slug}?notice=${encodeURIComponent('Regenerated with your wording — check the preview below before you approve.')}`);
+  redirect(`/brands/${brand.slug}?notice=${encodeURIComponent('Regenerated with your wording — check the preview before you approve.')}`);
 }
 
 /**
@@ -1163,11 +1163,11 @@ export async function useMyScheduledTime(formData: FormData) {
   const back = `/brands/${brand.slug}`;
 
   if (contentItem!.status !== 'APPROVED' || !contentItem!.scheduledFor) {
-    redirect(`${back}?error=${encodeURIComponent('That video is not waiting on a schedule any more.')}#review`);
+    redirect(`${back}?error=${encodeURIComponent('That video is not waiting on a schedule any more.')}#schedule`);
   }
   const mine = contentItem!.requestedFor ?? contentItem!.scheduledFor!;
   if (mine.getTime() <= Date.now()) {
-    redirect(`${back}?error=${encodeURIComponent('The time you picked has already passed. Use "Publish now instead", or cancel and schedule again.')}#review`);
+    redirect(`${back}?error=${encodeURIComponent('The time you picked has already passed. Use "Publish now instead", or cancel and schedule again.')}#schedule`);
   }
   await prisma.contentItem.updateMany({
     where: { id, status: 'APPROVED' },
@@ -1175,7 +1175,7 @@ export async function useMyScheduledTime(formData: FormData) {
   });
   await logActivity(id, 'CEO', 'Kept own time', `${formatLocal(mine, brand.audienceTimeZone)} (${timeZoneLabel(brand.audienceTimeZone)} time) — the timing agent will not move it`);
   revalidatePath(back);
-  redirect(`${back}?notice=${encodeURIComponent('Back at your own time. The timing agent will leave this video alone.')}#review`);
+  redirect(`${back}?notice=${encodeURIComponent('Back at your own time. The timing agent will leave this video alone.')}#schedule`);
 }
 
 /** The brand's posting plan: timing agent on/off, the audience's time zone, the gap between posts, and where Instagram / Facebook videos go by default. */

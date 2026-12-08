@@ -34,7 +34,9 @@ export type IconName =
   | 'play'
   | 'text'
   | 'users'
-  | 'undo';
+  | 'undo'
+  | 'chevron'
+  | 'calendar';
 
 const PATHS: Record<IconName, ReactNode> = {
   gem: (
@@ -145,6 +147,13 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   undo: <path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3" />,
+  chevron: <path d="m6 9 6 6 6-6" />,
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 18, className }: { name: IconName; size?: number; className?: string }) {
