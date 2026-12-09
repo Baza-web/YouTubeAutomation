@@ -1370,6 +1370,8 @@ to a Page.
 - `setAsideDuplicates()` keeps one of each set of identical files and marks the rest `DUPLICATE`: a copy already loaded, rejected by the owner or set aside stands for the whole set; otherwise a copy the agent already matched, else the first queued. A clip the owner asked for by hand is never marked. A new file that is a copy is recorded but never queued, so it takes no place in line. Per brand — the same file in another brand's folder is not a copy there. Nothing in Drive is touched.
 - The agent's round note says how many copies it skipped.
 
+**Third: matches are loaded before the search goes on.** With the full 8 looks a round, a round ran out of time before loading what it had found (Lifestyle: 10 matches in line, empty review list). The round now loads up to two waiting matches first, then looks further, and its note says how many matches are still in line.
+
 **Tested:** 15 checks on the duplicate rule (which copy is kept in each case, other brand untouched, nothing marked is ever handed out to be looked at or loaded, a late ruling does not revive a copy), 20 new checks on the wipe (nothing happens when the niche is unchanged; set-aside clips return; no verdict or owner example survives; waiting clips stay waiting; decided items untouched; a round on a stale brand wipes first) plus the existing 28 + 12.
 
 **What each brand's folder actually holds** (so an empty list is not mistaken for a fault): "Travels" (Baza Boutique) points at a folder with only gemstone clips — the list stays empty until travel videos are put there or the niche/folder is changed. "Super Cars" finds only the odd match in the shared Drive.

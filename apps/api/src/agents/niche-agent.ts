@@ -212,6 +212,23 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
     const folder = { id: brand.id, slug: brand.slug, driveFolderId: brand.driveFolderId };
     const copiesBefore = await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'DUPLICATE' } });
     pass.queued += await syncDriveQueue(folder, driveAccount);
+    // Matches already in line go onto the review list before any more
+    // looking. (Seen live: a round that used all its time looking at eight
+    // clips found eight matches and loaded none of them, leaving the owner
+    // with an empty list until the hourly Drive check.)
+    const loadMatches = async () => {
+      if (unreachable || pass.loaded >= LOADS_PER_PASS) return;
+      const [onList, inLine] = await Promise.all([
+        prisma.contentItem.count({ where: { brandId: brand.id, status: 'PENDING_APPROVAL' } }),
+        prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED', OR: [{ nicheVerdict: 'MATCH' }, { forceInclude: true }] } }),
+      ]);
+      const timeLeft = deadline - Date.now();
+      if (inLine === 0 || onList >= DRIVE_PULL_LIMIT || timeLeft < 50_000) return;
+      const result = await topUpDriveLibrary(brand, { maxClips: LOADS_PER_PASS - pass.loaded, budgetMs: Math.min(60_000, timeLeft - 40_000) });
+      pass.loaded += result.loaded;
+    };
+    await loadMatches();
+
     let downloadsFailed = 0;
     while (!unreachable && looksLeft > 0 && Date.now() < deadline && downloadsFailed < 2) {
       const clip = await claimClipForScreening(brand.id);
@@ -255,16 +272,13 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
       return await finish(`The niche was changed to "${current.niche}" while this round was running, so its rulings were dropped. Starting again with the new niche next round.`);
     }
 
-    // 3. Room on the review list and matching clips in line — load a couple now.
+    // 3. Nothing was loaded before the search (no match was in line yet) —
+    // load what this round found, if there is still time.
+    await loadMatches();
     const [waiting, ready] = await Promise.all([
       prisma.contentItem.count({ where: { brandId: brand.id, status: 'PENDING_APPROVAL' } }),
       prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED', OR: [{ nicheVerdict: 'MATCH' }, { forceInclude: true }] } }),
     ]);
-    const timeLeft = deadline - Date.now();
-    if (!unreachable && ready > 0 && waiting < DRIVE_PULL_LIMIT && timeLeft > 50_000) {
-      const result = await topUpDriveLibrary(brand, { maxClips: LOADS_PER_PASS, budgetMs: Math.min(60_000, timeLeft - 40_000) });
-      pass.loaded = result.loaded;
-    }
 
     const parts: string[] = [];
     if (auditNote) parts.push(auditNote.trim());
@@ -272,6 +286,13 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
     if (pass.copies > 0) parts.push(`Skipped ${plural(pass.copies, 'extra copy', 'extra copies')} of videos this brand already has.`);
     if (pass.screened > 0) parts.push(`Looked at ${plural(pass.screened, 'clip')}: ${pass.matched} matched, ${pass.setAside} set aside.`);
     if (pass.loaded > 0) parts.push(`Loaded ${plural(pass.loaded, 'matching clip')} for your review.`);
+    if (ready > 0 && (pass.loaded > 0 || pass.matched > 0)) {
+      parts.push(
+        waiting >= DRIVE_PULL_LIMIT
+          ? `${plural(ready, 'more match', 'more matches')} in line, waiting for room on your review list (${waiting} of ${DRIVE_PULL_LIMIT}).`
+          : `${plural(ready, 'more match', 'more matches')} in line — loading a couple each round.`,
+      );
+    }
     if (unreachable) parts.push('Could not get a ruling this round (the AI model or the video tool did not answer), so the rest waits for the next round — nothing was loaded unchecked.');
     if (looks === 0) parts.push('Reached today\'s limit of clips to look at — carrying on tomorrow.');
     if (slow) parts.push(`None of the last ${NO_MATCH_STREAK} clips from this folder were about ${context.niche}. If the folder is shared with other brands that is expected, and the search carries on; if not, check the folder picked in Setup.`);
