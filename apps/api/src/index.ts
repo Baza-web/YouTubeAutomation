@@ -46,6 +46,7 @@ export {
   listOffTopicDriveClips,
   requeueOffTopicDriveClip,
   markDriveClipOwnerRemoved,
+  setAsideDuplicates,
   driveFileForItem,
   DRIVE_PULL_LIMIT,
 } from './render/drive-source.js';

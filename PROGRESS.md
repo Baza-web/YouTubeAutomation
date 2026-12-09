@@ -1331,7 +1331,7 @@ to a Page.
 - **One strict judge** (`niche-screener.ts`): looks at four small stills, answers MATCH / NO_MATCH / UNSURE with what it saw and why. "A clip does not match because a caption could be written to connect it." Only a MATCH is loaded; UNSURE is set aside marked "Not sure". The caption writer no longer decides anything about niche. If the model cannot be reached the clip goes back in line — **nothing is ever loaded unchecked**.
 - **It learns from the owner:** "Bring it in anyway", "It belongs — keep it", the bulk remove button, and rejecting a flagged clip all become examples shown to the agent with every later clip.
 - **It never rejects, approves or publishes, and never touches Drive.** Taking flagged clips off the review list is the owner's press: "Remove all N from this list…" (two steps; rejects in the app through the normal approval record; each one can be brought back from "Not on topic").
-- Limits: 8 looks per brand per round, 120 a day; after 30 clips in a row with no match it drops to 2 per round / 40 a day and says the folder may be the wrong one.
+- Limits: 8 looks per brand per round, 120 a day. After 30 clips in a row with no match it says so on the page but keeps the same pace (changed 2026-12-09 — see below).
 - Model: `claude-opus-5-5`, falling back to `claude-sonnet-5-5` (env `NICHE_AGENT_MODEL`).
 
 ### On the page
@@ -1346,3 +1346,31 @@ to a Page.
 **Not provable locally:** there are no API keys in the build environment, so neither model call nor a real Drive folder was exercised before deploy — see the live check below.
 
 **Scope note:** Auto Post brands (which publish with no approval step) have no niche gate; this was asked for under Human Studio.
+
+## Agents live: first results, the waiting lists cleared, and niche changes (2026-12-09)
+
+**Both agents are running in production** (deploy `b589d91`, then `c1d6f92` and the duplicate guard after it).
+- Niche agent: a round every 15 minutes on `claude-opus-5-5`. Rulings read back from the database are sensible — gemstone clips flagged under "Travels"; a Ferrari clip matched for "Super Cars"; a sports car refused and loose sapphires matched for "High Sapphire Jewelry Only".
+- Timing agent: hourly, rulings by `claude-fable-5-2`. Only one account (Lifestyle's YouTube: 9 posts, 8 different hours tried) has enough history to get a share of the decision (26%, medium confidence). Every other account is decided by general research alone, and the page says so. That share grows by itself as posts are published and measured.
+
+**Owner's instruction: "delete all pendings and upload only related to niche."** Done in the app only — nothing in Drive was touched:
+- 43 waiting clips removed from the Human Studio review lists (Baza Boutique 20, Gem Boutique 17, Lifestyle 5, Maison d'Or 1), each with a normal approval record saying why. Clips the agent had already confirmed as matching were kept. Their source clips sit under "Not on topic" and can be brought back one by one.
+- Lifestyle's remaining 9 waiting clips were removed the same way after the niche-change problem below was found: they had been loaded for the brand's previous niche. Their source clips went back in line to be judged against the new one.
+- AI Studio waiting lists were not touched (they are written content, not Drive clips).
+
+**Problem found in the live data, fixed in `c1d6f92`: a changed niche left the old rulings in force.** The Lifestyle brand was switched from everyday vlogs to gemstones and jewellery. Its gemstone clips stayed on "Not on topic" (61 of them), stayed flagged on the review list, and the owner's earlier "remove these" presses were being shown to the agent as examples of what does *not* belong — all answers to a question about the old niche.
+- `Brand.nicheScreenedFor` records which niche the stored rulings were made for (`agents/niche-reset.ts`).
+- When it differs from the brand's niche, everything is wiped: set-aside clips go back in line, verdicts and the owner's examples are cleared, waiting clips are un-checked so the agent looks at them again (still flag-only — removing is the owner's press).
+- Checked in three places: when the niche is saved, at the start of every agent round, and before any pull loads a clip. A niche edited while a round is running drops that round's rulings.
+
+**Also changed: no more slowing down in a shared folder.** Three brands point at the same whole-Drive folder, so each one meets long runs of the others' clips. The agent used to drop to 2 looks a round after 30 misses, which left "Super Cars" with 20 clips unlooked-at for hours. It now says the run of misses on the page and carries on at 8 a round.
+
+**Second problem found in the live data: the Drive holds the same video two to four times.** A dozen clips are each stored three times under one name (different file ids). Every copy was being looked at, loaded and offered for approval — the owner had rejected one video three times over — and each copy used up one of the day's looks.
+- Each Drive file now carries a content fingerprint (`DriveSourceClip.contentHash`: Drive's own md5 checksum, or size + name when there is none). Files pulled before this get theirs the next time the folder is listed.
+- `setAsideDuplicates()` keeps one of each set of identical files and marks the rest `DUPLICATE`: a copy already loaded, rejected by the owner or set aside stands for the whole set; otherwise a copy the agent already matched, else the first queued. A clip the owner asked for by hand is never marked. A new file that is a copy is recorded but never queued, so it takes no place in line. Per brand — the same file in another brand's folder is not a copy there. Nothing in Drive is touched.
+- The agent's round note says how many copies it skipped.
+
+**Tested:** 15 checks on the duplicate rule (which copy is kept in each case, other brand untouched, nothing marked is ever handed out to be looked at or loaded, a late ruling does not revive a copy), 20 new checks on the wipe (nothing happens when the niche is unchanged; set-aside clips return; no verdict or owner example survives; waiting clips stay waiting; decided items untouched; a round on a stale brand wipes first) plus the existing 28 + 12.
+
+**What each brand's folder actually holds** (so an empty list is not mistaken for a fault): "Travels" (Baza Boutique) points at a folder with only gemstone clips — the list stays empty until travel videos are put there or the niche/folder is changed. "Super Cars" finds only the odd match in the shared Drive.
+

@@ -26,6 +26,61 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
   }
 }
 
+interface DriveListedFile {
+  id: string;
+  name: string;
+  md5Checksum?: string;
+  size?: string;
+}
+
+/**
+ * What a Drive file contains, as Drive itself reports it. The same video
+ * uploaded twice has the same checksum whatever it is called; name + size
+ * stands in for the rare file Drive gives no checksum for.
+ */
+function contentFingerprint(file: DriveListedFile): string {
+  if (file.md5Checksum) return `md5:${file.md5Checksum}`;
+  return file.size ? `size:${file.size}:${file.name}` : '';
+}
+
+const duplicateReason = (fileName: string) => `Another copy of a video this brand already has (${fileName}).`;
+
+/**
+ * A Drive often holds the same video two or three times (seen live,
+ * 2026-12-09: a dozen clips each stored three times under one name). Left
+ * alone, every copy is looked at, loaded and offered for approval — the
+ * owner rejected one video three times over. Of each set of identical
+ * files this keeps one and marks the rest DUPLICATE:
+ *  - a copy already loaded, rejected by the owner or set aside stands for
+ *    the whole set — the others are never queued behind it;
+ *  - otherwise one queued copy is kept — one the agent has already matched
+ *    if there is one, else the first.
+ * A clip the owner asked for by hand ("Bring it in anyway") is never
+ * marked. Nothing in Drive is touched; this is bookkeeping only.
+ */
+export async function setAsideDuplicates(brandId: string): Promise<number> {
+  try {
+    return await prisma.$executeRaw`
+      UPDATE "DriveSourceClip" d
+      SET status = 'DUPLICATE', "usedAt" = now(), "screeningSince" = NULL,
+          "skipReason" = 'Another copy of a video this brand already has (' || o."fileName" || ').'
+      FROM "DriveSourceClip" o
+      WHERE d."brandId" = ${brandId} AND d.status = 'QUEUED' AND d."forceInclude" = false
+        AND d."contentHash" IS NOT NULL AND d."contentHash" <> ''
+        AND o.id = (
+          SELECT k.id FROM "DriveSourceClip" k
+          WHERE k."brandId" = d."brandId" AND k."contentHash" = d."contentHash" AND k.status <> 'DUPLICATE'
+          ORDER BY CASE k.status WHEN 'USED' THEN 0 WHEN 'REJECTED' THEN 1 WHEN 'OFF_TOPIC' THEN 2 ELSE 3 END,
+                   k."forceInclude" DESC, CASE WHEN k."nicheVerdict" = 'MATCH' THEN 0 ELSE 1 END, k."createdAt", k.id
+          LIMIT 1
+        )
+        AND o.id <> d.id`;
+  } catch (err) {
+    console.error('[drive-source] setAsideDuplicates threw', brandId, err);
+    return 0;
+  }
+}
+
 /**
  * Brand-supplied video clips from Google Drive (Composio's `googledrive`
  * toolkit, same `@composio/core` client already used for YouTube/Gemini —
@@ -61,15 +116,19 @@ export async function syncDriveQueue(
     // videos can't flood a brand in one go.
     const alreadyQueued = await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED' } });
     const room = DRIVE_PULL_LIMIT - alreadyQueued;
-    if (room <= 0) return 0;
 
     // Every file this brand has ever pulled (queued, used, or rejected) —
     // the listing is walked past these to reach files not seen before.
-    const known = new Set(
-      (await prisma.driveSourceClip.findMany({ where: { brandId: brand.id }, select: { driveFileId: true } })).map(
-        (clip) => clip.driveFileId,
-      ),
-    );
+    const knownRows = await prisma.driveSourceClip.findMany({
+      where: { brandId: brand.id },
+      select: { driveFileId: true, contentHash: true, fileName: true },
+    });
+    const known = new Set(knownRows.map((clip) => clip.driveFileId));
+    // Files pulled before fingerprints existed — filled in as the listing passes them.
+    const needHash = new Set(knownRows.filter((clip) => clip.contentHash === null).map((clip) => clip.driveFileId));
+    const seenContent = new Map<string, string>();
+    for (const clip of knownRows) if (clip.contentHash) seenContent.set(clip.contentHash, clip.fileName);
+    if (room <= 0 && needHash.size === 0) return 0;
 
     const composio = new Composio({ apiKey });
     // Composio's session auto-discovery by userId doesn't reliably find an
@@ -83,12 +142,13 @@ export async function syncDriveQueue(
 
     let added = 0;
     let pageToken: string | undefined;
-    for (let page = 0; page < MAX_LIST_PAGES && added < room; page++) {
+    let reachedEnd = false;
+    for (let page = 0; page < MAX_LIST_PAGES && (added < room || needHash.size > 0); page++) {
       const result = await withTimeout(
         session.execute('GOOGLEDRIVE_FIND_FILE', {
           folder_id: brand.driveFolderId,
           q: "mimeType contains 'video/' and trashed = false",
-          fields: 'nextPageToken,files(id,name)',
+          fields: 'nextPageToken,files(id,name,md5Checksum,size)',
           pageSize: LIST_PAGE_SIZE,
           orderBy: 'createdTime',
           ...(pageToken ? { pageToken } : {}),
@@ -100,19 +160,47 @@ export async function syncDriveQueue(
         console.error('[drive-source] syncDriveQueue: tool call did not complete', brand.slug, result);
         break;
       }
-      const data = result.data as { files?: { id: string; name: string }[]; nextPageToken?: string } | undefined;
+      const data = result.data as { files?: DriveListedFile[]; nextPageToken?: string } | undefined;
       for (const file of data?.files ?? []) {
-        if (added >= room) break;
-        if (known.has(file.id)) continue;
+        const content = contentFingerprint(file);
+        if (known.has(file.id)) {
+          if (needHash.delete(file.id)) {
+            await prisma.driveSourceClip
+              .updateMany({ where: { brandId: brand.id, driveFileId: file.id, contentHash: null }, data: { contentHash: content } })
+              .catch(() => undefined);
+            if (content && !seenContent.has(content)) seenContent.set(content, file.name);
+          }
+          continue;
+        }
+        if (added >= room) continue;
+        // The same video uploaded to Drive a second time: remembered (so
+        // the listing walks past it) but never queued, looked at or loaded.
+        const copyOf = content ? seenContent.get(content) : undefined;
         const inserted = await prisma.driveSourceClip
-          .create({ data: { brandId: brand.id, driveFileId: file.id, fileName: file.name, status: 'QUEUED' } })
+          .create({
+            data: copyOf
+              ? { brandId: brand.id, driveFileId: file.id, fileName: file.name, contentHash: content, status: 'DUPLICATE', usedAt: new Date(), skipReason: duplicateReason(copyOf) }
+              : { brandId: brand.id, driveFileId: file.id, fileName: file.name, contentHash: content, status: 'QUEUED' },
+          })
           .catch(() => null); // unique(brandId, driveFileId) — a concurrent pull got there first
-        if (inserted) added++;
+        if (inserted && !copyOf) added++;
+        if (content && !copyOf) seenContent.set(content, file.name);
         known.add(file.id);
       }
       pageToken = data?.nextPageToken || undefined;
-      if (!pageToken) break;
+      if (!pageToken) {
+        reachedEnd = true;
+        break;
+      }
     }
+    // The whole folder was listed and these were not in it (moved, or no
+    // longer a video): stop asking, so the listing is not walked every time.
+    if (reachedEnd && needHash.size > 0) {
+      await prisma.driveSourceClip
+        .updateMany({ where: { brandId: brand.id, driveFileId: { in: [...needHash] }, contentHash: null }, data: { contentHash: '' } })
+        .catch(() => undefined);
+    }
+    await setAsideDuplicates(brand.id);
     return added;
   } catch (err) {
     console.error('[drive-source] syncDriveQueue threw', brand.slug, err);
@@ -297,7 +385,8 @@ export async function recordNicheRuling(
   };
   await prisma.driveSourceClip
     .updateMany({
-      where: { brandId, driveFileId },
+      // A clip marked as an extra copy while it was being looked at stays one.
+      where: { brandId, driveFileId, status: { not: 'DUPLICATE' } },
       data:
         ruling.verdict === 'MATCH'
           ? judged

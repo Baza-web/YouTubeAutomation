@@ -300,9 +300,16 @@ model DriveSourceClip {
   driveFileId String
   fileName    String
   // QUEUED | USED | REJECTED (rejected by the owner in the app) | OFF_TOPIC
-  // (set aside by the niche check — see drive-library-ingest.service.ts).
+  // (set aside by the niche check — see drive-library-ingest.service.ts) |
+  // DUPLICATE (another copy of a video this brand already has — see
+  // setAsideDuplicates in drive-source.ts).
   // The Drive file itself is never touched in any of these states.
   status      String    @default("QUEUED")
+  // What the file contains, as Drive reports it ("md5:<checksum>", or
+  // "size:<bytes>:<name>" when Drive gives no checksum). Two files with the
+  // same value are the same video uploaded twice. Null = not asked yet;
+  // empty = asked, and the file is no longer in the folder.
+  contentHash String?
   // Why the niche check set this clip aside — one plain sentence, shown to
   // the owner in the "Not on topic" list.
   skipReason  String?
@@ -328,6 +335,7 @@ model DriveSourceClip {
 
   @@unique([brandId, driveFileId])
   @@index([brandId, status])
+  @@index([brandId, contentHash])
 }
 
 model ContentItem {

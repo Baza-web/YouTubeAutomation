@@ -63,6 +63,8 @@ export interface NichePass {
   setAside: number;
   /** New files found in the folder. */
   queued: number;
+  /** Extra copies of videos the brand already has, skipped this pass. */
+  copies: number;
   /** Matching clips loaded for review. */
   loaded: number;
   slow: boolean;
@@ -169,7 +171,7 @@ async function auditWaiting(
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new Date()): Promise<NichePass> {
-  const pass: NichePass = { brand: brand.slug, ok: true, audited: 0, flagged: 0, screened: 0, matched: 0, setAside: 0, queued: 0, loaded: 0, slow: false, summary: '' };
+  const pass: NichePass = { brand: brand.slug, ok: true, audited: 0, flagged: 0, screened: 0, matched: 0, setAside: 0, queued: 0, copies: 0, loaded: 0, slow: false, summary: '' };
   const finish = async (summary: string) => {
     pass.summary = summary;
     await noteAgentRun(brand.id, 'NICHE', summary, now);
@@ -208,6 +210,7 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
     // 2. New files in the folder, and every queued clip not looked at yet.
     const driveAccount = connected.composioConnectedAccountId;
     const folder = { id: brand.id, slug: brand.slug, driveFolderId: brand.driveFolderId };
+    const copiesBefore = await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'DUPLICATE' } });
     pass.queued += await syncDriveQueue(folder, driveAccount);
     let downloadsFailed = 0;
     while (!unreachable && looksLeft > 0 && Date.now() < deadline && downloadsFailed < 2) {
@@ -240,6 +243,8 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
       else pass.setAside += 1;
     }
 
+    pass.copies = (await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'DUPLICATE' } })) - copiesBefore;
+
     // The niche can be edited while a round is running. Everything ruled in
     // this round was then ruled for the old one: drop it all and start again
     // next round rather than load a single clip on it.
@@ -264,6 +269,7 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
     const parts: string[] = [];
     if (auditNote) parts.push(auditNote.trim());
     if (pass.queued > 0) parts.push(`Found ${plural(pass.queued, 'new file')} in the folder.`);
+    if (pass.copies > 0) parts.push(`Skipped ${plural(pass.copies, 'extra copy', 'extra copies')} of videos this brand already has.`);
     if (pass.screened > 0) parts.push(`Looked at ${plural(pass.screened, 'clip')}: ${pass.matched} matched, ${pass.setAside} set aside.`);
     if (pass.loaded > 0) parts.push(`Loaded ${plural(pass.loaded, 'matching clip')} for your review.`);
     if (unreachable) parts.push('Could not get a ruling this round (the AI model or the video tool did not answer), so the rest waits for the next round — nothing was loaded unchecked.');
