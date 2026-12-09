@@ -14,6 +14,7 @@ import { topUpDriveLibrary } from '../pipeline/drive-top-up.js';
 import { logActivity } from '../activity/activity-log.service.js';
 import { judgeClip, loadNicheContext, type NicheContext } from './niche-judge.js';
 import { noteAgentRun } from './agent-run.js';
+import { ensureRulingsMatchNiche } from './niche-reset.js';
 
 /**
  * The niche agent — Human Studio only. Every 15 minutes, for every brand
@@ -37,10 +38,13 @@ import { noteAgentRun } from './agent-run.js';
 const LOOKS_PER_PASS = 8;
 /** Most clips looked at per brand in any 24 hours. */
 const LOOKS_PER_DAY = 120;
-/** After this many clips in a row with no match the folder is probably the wrong one — the agent slows right down and says so. */
+/**
+ * After this many clips in a row with no match the agent says so on the
+ * page. It does not slow down: several brands often share one Drive
+ * folder, where long runs of another brand's clips are normal, and the
+ * matching ones can only be found by looking.
+ */
 const NO_MATCH_STREAK = 30;
-const SLOW_LOOKS_PER_PASS = 2;
-const SLOW_LOOKS_PER_DAY = 40;
 /** Matching clips loaded into the review list per pass (the hourly Drive check loads the rest). */
 const LOADS_PER_PASS = 2;
 /** One brand's share of a pass. */
@@ -96,9 +100,7 @@ async function allowance(brandId: string, now: Date): Promise<{ looks: number; s
     }),
   ]);
   const slow = lastLooks.length >= NO_MATCH_STREAK && lastLooks.every((clip) => clip.nicheVerdict !== 'MATCH');
-  const perDay = slow ? SLOW_LOOKS_PER_DAY : LOOKS_PER_DAY;
-  const perPass = slow ? SLOW_LOOKS_PER_PASS : LOOKS_PER_PASS;
-  return { looks: Math.max(0, Math.min(perPass, perDay - lookedToday)), slow };
+  return { looks: Math.max(0, Math.min(LOOKS_PER_PASS, LOOKS_PER_DAY - lookedToday)), slow };
 }
 
 /**
@@ -155,10 +157,10 @@ async function auditWaiting(
         item.id,
         'Niche Agent',
         ruling.verdict === 'NO_MATCH' ? 'Flagged — does not match the niche' : 'Flagged — not sure it matches the niche',
-        [ruling.sees, ruling.reason].filter(Boolean).join(' — ') || `Does not look like ${brand.niche} content.`,
+        [ruling.sees, ruling.reason].filter(Boolean).join(' — ') || `Does not look like ${context.niche} content.`,
       );
     } else {
-      await logActivity(item.id, 'Niche Agent', 'Checked it matches the niche', ruling.reason || `Fits ${brand.niche}.`);
+      await logActivity(item.id, 'Niche Agent', 'Checked it matches the niche', ruling.reason || `Fits ${context.niche}.`);
     }
   }
   return { audited, flagged, unreachable: false };
@@ -174,6 +176,8 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
     return pass;
   };
   try {
+    // Rulings made for a niche the brand no longer has are wiped first.
+    await ensureRulingsMatchNiche(brand.id);
     const context = await loadNicheContext(brand.id);
     if (!context) return await finish('Brand not found.');
 
@@ -192,8 +196,8 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
       pass.audited === 0
         ? ''
         : pass.flagged > 0
-          ? `Checked ${plural(pass.audited, 'waiting clip')}: ${pass.flagged} flagged as not matching ${brand.niche}. `
-          : `Checked ${plural(pass.audited, 'waiting clip')}: all match ${brand.niche}. `;
+          ? `Checked ${plural(pass.audited, 'waiting clip')}: ${pass.flagged} flagged as not matching ${context.niche}. `
+          : `Checked ${plural(pass.audited, 'waiting clip')}: all match ${context.niche}. `;
 
     if (!brand.driveFolderId) return await finish(`${auditNote}No Drive folder is set for this brand yet.`);
     const connected = socialConnectionService.isConfigured
@@ -236,6 +240,16 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
       else pass.setAside += 1;
     }
 
+    // The niche can be edited while a round is running. Everything ruled in
+    // this round was then ruled for the old one: drop it all and start again
+    // next round rather than load a single clip on it.
+    const current = await prisma.brand.findUnique({ where: { id: brand.id }, select: { niche: true } });
+    if (current && current.niche !== context.niche) {
+      await prisma.brand.update({ where: { id: brand.id }, data: { nicheScreenedFor: null } });
+      await ensureRulingsMatchNiche(brand.id);
+      return await finish(`The niche was changed to "${current.niche}" while this round was running, so its rulings were dropped. Starting again with the new niche next round.`);
+    }
+
     // 3. Room on the review list and matching clips in line — load a couple now.
     const [waiting, ready] = await Promise.all([
       prisma.contentItem.count({ where: { brandId: brand.id, status: 'PENDING_APPROVAL' } }),
@@ -253,10 +267,10 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
     if (pass.screened > 0) parts.push(`Looked at ${plural(pass.screened, 'clip')}: ${pass.matched} matched, ${pass.setAside} set aside.`);
     if (pass.loaded > 0) parts.push(`Loaded ${plural(pass.loaded, 'matching clip')} for your review.`);
     if (unreachable) parts.push('Could not get a ruling this round (the AI model or the video tool did not answer), so the rest waits for the next round — nothing was loaded unchecked.');
-    if (slow) parts.push(`The last ${NO_MATCH_STREAK} clips from this folder were not about ${brand.niche} — is it the right folder for this brand? Checking slowly until a match turns up.`);
-    else if (looks === 0) parts.push('Reached today\'s limit of clips to look at — carrying on tomorrow.');
-    if (parts.length === 0) {
-      parts.push(
+    if (looks === 0) parts.push('Reached today\'s limit of clips to look at — carrying on tomorrow.');
+    if (slow) parts.push(`None of the last ${NO_MATCH_STREAK} clips from this folder were about ${context.niche}. If the folder is shared with other brands that is expected, and the search carries on; if not, check the folder picked in Setup.`);
+    if (parts.length === 0 || (parts.length === 1 && slow)) {
+      parts.unshift(
         ready > 0
           ? `Nothing new in the folder. ${plural(ready, 'matching clip')} in line${waiting >= DRIVE_PULL_LIMIT ? ` — waiting for room on your review list (${waiting} of ${DRIVE_PULL_LIMIT})` : ''}.`
           : 'Nothing new in the folder.',

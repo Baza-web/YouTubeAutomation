@@ -21,6 +21,7 @@ import {
   requeueOffTopicDriveClip,
   markDriveClipOwnerRemoved,
   driveFileForItem,
+  ensureRulingsMatchNiche,
   rewriteCaption,
   extractPreviewFrames,
   MAX_CAPTION_CHARS,
@@ -125,6 +126,9 @@ export async function updateBrand(formData: FormData) {
 
   await assertOwnsBrand(await brandService.getById(brandId));
   await brandService.update(brandId, { name, niche, audience, renderStyle, useAiBackground, driveFolderId, enabledPlatforms });
+  // A new niche makes every earlier niche ruling wrong for this brand —
+  // clear them now, so the page never shows a flag from the old niche.
+  await ensureRulingsMatchNiche(brandId).catch((err) => console.error('[updateBrand] could not clear old niche rulings', brandId, err));
   revalidatePath('/');
 }
 

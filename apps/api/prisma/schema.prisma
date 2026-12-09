@@ -126,6 +126,10 @@ model Brand {
   moodboard         Moodboard?
   driveSourceClips  DriveSourceClip[]
   bestTimeProfiles  BestTimeProfile[]
+  // The niche text the niche agent's stored rulings were made for. When it
+  // differs from `niche` the rulings are stale and are wiped — see
+  // agents/niche-reset.ts.
+  nicheScreenedFor  String?
   postMeasurements  PostMeasurement[]
   agentRuns         AgentRun[]
 }

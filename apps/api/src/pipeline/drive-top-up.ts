@@ -8,6 +8,7 @@ import {
   markDriveClipRejected,
 } from '../render/drive-source.js';
 import { logActivity } from '../activity/activity-log.service.js';
+import { ensureRulingsMatchNiche } from '../agents/niche-reset.js';
 
 /** Most clips one pull will set aside as off-topic before stopping; the next pull carries on. */
 const MAX_SET_ASIDE_PER_PULL = 8;
@@ -62,6 +63,8 @@ export async function topUpDriveLibrary(
   let waiting = await countWaiting();
   if (brand.contentMode !== 'DRIVE_LIBRARY') return { queued: 0, loaded: 0, setAside: 0, waiting, full: false, skipped: 'not-human-studio' };
   if (!brand.driveFolderId) return { queued: 0, loaded: 0, setAside: 0, waiting, full: false, skipped: 'no-folder' };
+  // Never load on the strength of a verdict given for a niche the brand no longer has.
+  await ensureRulingsMatchNiche(brand.id);
   if (waiting >= DRIVE_PULL_LIMIT) return { queued: 0, loaded: 0, setAside: 0, waiting, full: true };
 
   const connected = socialConnectionService.isConfigured

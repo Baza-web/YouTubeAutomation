@@ -50,6 +50,7 @@ export {
   DRIVE_PULL_LIMIT,
 } from './render/drive-source.js';
 export { runNichePass, scoutBrand } from './agents/niche-agent.js';
+export { ensureRulingsMatchNiche } from './agents/niche-reset.js';
 export type { NichePass } from './agents/niche-agent.js';
 export { parseNicheAnswer, MockNicheScreener } from './agents/niche-screener.js';
 export type { NicheVerdict } from './agents/niche-screener.js';
