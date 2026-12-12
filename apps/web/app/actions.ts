@@ -446,6 +446,16 @@ export async function attachEditedDriveClip(id: string, assetPath: string): Prom
   const requestAccountId = await resolveRequestAccountId();
   if (brand.accountId !== requestAccountId) return { error: 'Brand not found' };
 
+  // Same rule as saveClipEdit: once a clip is approved or scheduled, what
+  // goes out must be what was approved — its video can no longer be swapped.
+  if (contentItem.status !== 'PENDING_APPROVAL') {
+    return { error: 'Only clips that are still waiting for approval can be replaced.' };
+  }
+  // The publishers later fetch this address from the server, so it may only
+  // ever be a file in this app's own storage — never an arbitrary address
+  // or a path on the server.
+  if (!isOwnBlobUrl(assetPath)) return { error: 'That upload could not be verified — please try uploading again.' };
+
   const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
   await contentRepo.setStatus(id, contentItem.status as ContentStatus, { assetPath });
   await logActivity(id, 'Video Editor', 'Replaced with a manually edited export', 'Uploaded from FreeCut (Human Studio editor)');
@@ -456,6 +466,16 @@ export async function attachEditedDriveClip(id: string, assetPath: string): Prom
 
 /** Where this app's own Blob store serves public files from — the only host a music track may live on (see registerMusicTrack). */
 const BLOB_HOST_SUFFIX = '.public.blob.vercel-storage.com';
+
+/** True only for an https file in this app's own Blob store. */
+function isOwnBlobUrl(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    return url.protocol === 'https:' && url.hostname.endsWith(BLOB_HOST_SUFFIX);
+  } catch {
+    return false;
+  }
+}
 
 /** True only for a file inside the given account's own music/<accountId>/ folder in this app's Blob store. */
 function isOwnMusicUrl(rawUrl: string, accountId: string): boolean {

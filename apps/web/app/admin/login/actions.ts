@@ -21,7 +21,7 @@ export async function adminLogin(formData: FormData) {
   const passwordMatches = await bcrypt.compare(password, adminPasswordHash);
   const emailMatches = email.toLowerCase() === adminEmail.toLowerCase();
   if (!emailMatches || !passwordMatches) {
-    redirect(`/admin/login?error=${encodeURIComponent('Incorrect email or password.')}`);
+    redirect(`/admin/login?error=${encodeURIComponent('Incorrect email or password.')}${formData.get('next') === 'home' ? '&next=home' : ''}`);
   }
 
   const cookieStore = await cookies();
@@ -32,7 +32,8 @@ export async function adminLogin(formData: FormData) {
     maxAge: ADMIN_SESSION_MAX_AGE_SECONDS,
     path: '/',
   });
-  redirect('/admin');
+  // The owner signing in to reach their own brands goes back to them; the admin panel is one link away.
+  redirect(formData.get('next') === 'home' ? '/' : '/admin');
 }
 
 export async function adminLogout() {

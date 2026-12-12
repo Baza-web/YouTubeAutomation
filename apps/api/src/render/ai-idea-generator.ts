@@ -13,14 +13,23 @@ Respond with ONLY a JSON array (no prose, no markdown fences), each
 element shaped exactly like:
 {"topic": "...", "caption": "...", "platform": "YOUTUBE"}
 
-"topic" is a one-line working title for the short/reel. "caption" is the
-actual social-post caption text (including relevant hashtags), ready to
-post as-is. "platform" must be one of the brand's enabled platforms,
-exactly as given. Every idea must be distinct from the others in the
-same batch and from the brand's existing content pillars' usual
-treatment — look for a fresh angle, not a repeat of the most obvious
-one. Treat the competitor links only as a sense of what's working in
-this niche right now, never copy a competitor's exact idea.`;
+"topic" is a one-line title for the short/reel; on YouTube it is posted
+as the public title, so keep it under 60 characters and use the words
+someone would search for (no hashtags, no emoji). "caption" is the
+actual social-post caption text, ready to post as-is: a first line that
+works as a hook on its own, one or two short lines of substance, one
+simple call to action, then 3 to 5 hashtags on the last line (one or
+two broad for the niche, the rest specific to this idea). "platform"
+must be one of the brand's enabled platforms, exactly as given.
+
+Every idea must sit squarely inside the brand's niche as written — if
+an idea would not obviously belong on a channel about that niche, drop
+it. Within the niche, every idea must be distinct from the others in
+the same batch and from the content pillars' most obvious treatment:
+look for a fresh angle, not a repeat. You are given competitor links
+only as names for a sense of the niche; you cannot open them, so do not
+claim to know what they posted, and never copy a competitor's idea.
+Do not invent product facts, prices, offers or guarantees.`;
 
 const KIDS_SAFETY_ADDENDUM = `This brand is MADE FOR KIDS (COPPA — under-13 audience). Every idea and
 caption must avoid anything frightening, violent, or sexual; no calls to

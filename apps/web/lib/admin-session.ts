@@ -10,7 +10,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * is safe to use directly — no Edge-runtime polyfill concerns.
  */
 export const ADMIN_SESSION_COOKIE = 'baza_admin_session';
-const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+// The admin sign-in is also how the owner reaches their own brands, so it lasts as long as a business sign-in.
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 export const ADMIN_SESSION_MAX_AGE_SECONDS = SESSION_TTL_MS / 1000;
 
 function sessionSecret(): string {
@@ -44,11 +45,24 @@ export function verifyAdminSessionCookieValue(value: string | undefined): boolea
     return false;
   }
 
-  const expected = sign(payload);
+  let expected: string;
+  try {
+    expected = sign(payload);
+  } catch {
+    // No signing secret on this deployment: nobody is an admin.
+    return false;
+  }
   const sigBuf = Buffer.from(signature);
   const expectedBuf = Buffer.from(expected);
   if (sigBuf.length !== expectedBuf.length || !timingSafeEqual(sigBuf, expectedBuf)) return false;
 
-  const expiry = Number(payload.slice(payload.lastIndexOf(':') + 1));
+  // The cookie must name the admin. A business cookie has the same shape
+  // (id:expiry), so without this a business cookie would pass here if the
+  // two signing secrets were ever set to the same value.
+  const lastColon = payload.lastIndexOf(':');
+  const adminEmail = process.env.ADMIN_EMAIL;
+  if (!adminEmail || payload.slice(0, lastColon).toLowerCase() !== adminEmail.toLowerCase()) return false;
+
+  const expiry = Number(payload.slice(lastColon + 1));
   return Number.isFinite(expiry) && Date.now() < expiry;
 }

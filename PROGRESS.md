@@ -1376,3 +1376,19 @@ to a Page.
 
 **What each brand's folder actually holds** (so an empty list is not mistaken for a fault): "Travels" (Baza Boutique) points at a folder with only gemstone clips — the list stays empty until travel videos are put there or the niche/folder is changed. "Super Cars" finds only the odd match in the shared Drive.
 
+
+## agency-agents installed, and what its reviewers found (2026-12-11/12)
+
+**Installed:** 27 role files from `msitarzewski/agency-agents` (MIT, commit `dca2ec4`) in `.claude/agents/`: marketing (content, Instagram, TikTok, short-video editing, YouTube optimisation, growth), design (UI, UX, brand, finish-gate review), engineering (frontend, backend, code review, AI, prompts, payments, database, minimal change), security (app security, secrets, AI-written-code audit), testing (reality check, accessibility, API, evidence) and product. Each copy uses the session's own model (`model: inherit`) and ends with this project's house rules (look-only on live content, Drive never touched, approval step kept, no secrets, Stripe test mode, no git). Left out: the other ~300 roles (unrelated fields), and the Chinese multi-platform publisher (posts to sites this app does not use). The library's install script was not run.
+
+**Used on the project** — four read-only reviews (security, billing, the writing instructions, accessibility). Every finding below was re-checked in the code before anything was changed.
+
+Fixed:
+- **Anyone could use the owner's dashboard without signing in.** With no sign-in cookie the site acted as the owner's own ("house") business, so a stranger with the address could approve, publish, connect accounts or browse the Drive. Now nobody signed in is sent to `/login`; the owner reaches their brands with the owner (admin) sign-in — "Owner of this site? Sign in here" on `/login`, which returns to the brand list. The owner sign-in now lasts 7 days like a business sign-in. Routes answer 401 before reading anything.
+- Admin actions (create a business, change a plan) now check the admin sign-in themselves; a page layout does not guard server actions.
+- The admin check now also requires the cookie to name the admin email, so a business cookie can never pass as an admin one.
+- "Upload edited clip" now only replaces clips still waiting for approval (what posts must be what was approved), and only accepts a file in this app's own storage.
+- Stripe: buying a new plan ends the earlier subscription (unused part credited) instead of charging for both; news about a replaced subscription no longer changes the plan; a checkout whose payment has not arrived does not hand out the plan; "incomplete"/"paused" are no longer shown as active; the payment provider's raw error text is no longer shown to customers.
+- Writing instructions: the Drive writer was told the title is never posted, but it is the YouTube title — now written as one (under 60 characters, searchable words). Captions get a shape (hook line, detail, one call to action, 3–5 hashtags that describe the clip); no invented gem/metal facts, prices or offers; the on-screen line is no longer always "POV: …" and is capped in code; brainstorm ideas must sit inside the niche and may not claim to know what competitors posted; script HOOK/CTA have word limits. Unverified numbers in the role files (engagement rates, "algorithm facts") were not used.
+
+Not changed yet (owner's call or larger work): subscription status does not limit anything (a cancelled business keeps access); the monthly item limit is shown but not counted; no "manage subscription" page; no limit on sign-in attempts; captions are written once and sent unchanged to every platform; YouTube category is Education (27) rather than Howto & Style (26). The accessibility review stopped at a usage limit before reporting.

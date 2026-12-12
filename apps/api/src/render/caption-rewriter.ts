@@ -39,6 +39,8 @@ caption. Your job is the wording:
 - Write it in the brand's voice (niche and tone notes are given), ready
   to post as-is on the stated platform: a strong first line, short
   lines, natural language.
+- If their notes contain no call to action, do not invent an offer; a
+  simple question to the viewer is fine.
 - End with 3 to 6 relevant hashtags, unless their notes say otherwise.
   If they gave hashtags, use theirs.
 - If their notes include an instruction about style or length ("make it

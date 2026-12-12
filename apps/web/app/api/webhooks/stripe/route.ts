@@ -28,7 +28,13 @@ export async function POST(request: NextRequest) {
       const session = event.data.object as Stripe.Checkout.Session;
       const accountId = session.metadata?.accountId;
       const plan = session.metadata?.plan;
-      if (accountId && plan && typeof session.customer === 'string' && typeof session.subscription === 'string') {
+      // "unpaid" means the checkout finished but the money has not arrived
+      // (a delayed payment method) — the subscription's own events report it
+      // once it has, so the plan is not handed out yet.
+      const paid = session.payment_status !== 'unpaid';
+      if (paid && accountId && plan && typeof session.customer === 'string' && typeof session.subscription === 'string') {
+        const before = await prisma.account.findUnique({ where: { id: accountId }, select: { stripeSubscriptionId: true } });
+        if (!before) break;
         await prisma.account.update({
           where: { id: accountId },
           data: {
@@ -38,6 +44,21 @@ export async function POST(request: NextRequest) {
             subscriptionStatus: 'ACTIVE',
           },
         });
+        // One business, one subscription: a plan bought to replace an
+        // earlier one ends the earlier one, with the unused part credited —
+        // otherwise the customer would keep paying for both. A failure here
+        // must not undo the new plan, so it is logged for the admin instead.
+        const superseded = before.stripeSubscriptionId;
+        if (superseded && superseded !== session.subscription) {
+          try {
+            await stripeClient().subscriptions.cancel(superseded, { prorate: true });
+          } catch (err) {
+            console.error(
+              `[stripe webhook] account ${accountId}: could not end the earlier subscription after a plan change — end it by hand in Stripe:`,
+              err instanceof Error ? err.message : String(err),
+            );
+          }
+        }
       }
       break;
     }
@@ -50,7 +71,9 @@ export async function POST(request: NextRequest) {
       const account = accountId
         ? await prisma.account.findUnique({ where: { id: accountId } })
         : await prisma.account.findFirst({ where: { stripeSubscriptionId: subscription.id } });
-      if (account) {
+      // News about a subscription that is not this business's current one
+      // (an earlier plan it has since replaced) must not change its plan.
+      if (account && (!account.stripeSubscriptionId || account.stripeSubscriptionId === subscription.id)) {
         await prisma.account.update({
           where: { id: account.id },
           data: {
@@ -94,6 +117,11 @@ function mapStripeStatus(status: Stripe.Subscription.Status): string {
       return 'CANCELED';
     case 'trialing':
       return 'TRIALING';
+    case 'incomplete':
+      // First payment not finished yet.
+      return 'INCOMPLETE';
+    case 'paused':
+      return 'PAUSED';
     default:
       return 'ACTIVE';
   }

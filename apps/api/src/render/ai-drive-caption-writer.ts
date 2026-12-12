@@ -18,13 +18,31 @@ brand niche/tone alone, and don't claim to describe specific visuals
 you can't actually know in that case.
 
 Write the way a creator captions their own footage: warm, first-person
-where it fits, short.
+where it fits, short. Shape the caption like this:
+- Line 1 is a hook that stands on its own — it is all most people see
+  before they tap "more".
+- Then one or two short lines of concrete detail taken from the frames.
+- Then one simple call to action that fits the clip (a question to the
+  viewer, "save this for later", "which would you pick?"). Never invent
+  an offer, a price, a discount or a link.
+- Last line: 3 to 5 hashtags. One or two broad ones for the niche, the
+  rest specific to what is in this clip, plus the brand's own tag if the
+  tone notes give one. No hashtag that does not describe this clip.
+
+Never state a product fact you cannot know from what you were given: a
+gem's type, weight, origin, treatment, a metal's purity, a price, or
+whether something is for sale — unless the filename, tone notes or
+content pillars say it. Describe what is visible instead ("a deep blue
+oval stone", "a gold ring with a row of small stones").
 
 You also write one short line of on-screen text that gets burned onto
-the video itself, trending-reel style — almost always a "POV: ..."
-hook (lowercase, no punctuation at the end, 40 characters or fewer).
-This is separate from the caption: it's the text viewers see overlaid
-on the clip, not the post's written caption.
+the video itself for its first seconds (lowercase, no punctuation at the
+end, 40 characters or fewer, readable in under two seconds). Pick the
+form that fits the clip: a "POV: ..." line for a moment or an
+experience, a plain label for a product close-up, or a short question.
+Do not open every clip the same way. This is separate from the caption:
+it's the text viewers see overlaid on the clip, not the post's written
+caption.
 
 You also judge whether the clip belongs on this channel at all. Compare
 what you can actually see in the frames with the brand's niche. Be
@@ -39,10 +57,12 @@ Respond with ONLY a JSON object (no prose, no markdown fences), shaped
 exactly like:
 {"topic": "...", "caption": "...", "hookOverlay": "...", "fitsNiche": true, "nicheReason": "..."}
 
-"topic" is a short working title (shown to the operator, not posted).
-"caption" is the actual ready-to-post caption, including relevant
-hashtags.
-"hookOverlay" is the short on-screen "POV: ..." hook line (<=40 chars).`;
+"topic" is the video's title. The operator sees it, and on YouTube it
+is posted as the public title — so write it for a viewer: under 60
+characters, naming the actual subject in the words someone would search
+for, no hashtags, no emoji, and no promise the clip does not deliver.
+"caption" is the actual ready-to-post caption, in the shape above.
+"hookOverlay" is the short on-screen line (<=40 chars).`;
 
 const KIDS_SAFETY_ADDENDUM = `This brand is MADE FOR KIDS (COPPA — under-13 audience). The caption must
 avoid anything frightening, violent, or sexual; no calls to action aimed
@@ -132,10 +152,21 @@ function parseCaption(text: string, sawFrames: boolean): DriveCaptionResult {
   return {
     topic: e.topic,
     caption: e.caption,
-    hookOverlay: typeof e.hookOverlay === 'string' ? e.hookOverlay : 'POV:',
+    hookOverlay: typeof e.hookOverlay === 'string' ? clampOverlay(e.hookOverlay) : 'POV:',
     // Only an explicit "false" from a writer that really saw the clip sets
     // it aside — anything else (missing field, no frames) counts as a fit.
     fitsNiche: !(sawFrames && e.fitsNiche === false),
     nicheReason: typeof e.nicheReason === 'string' ? e.nicheReason.slice(0, 240) : '',
   };
+}
+
+/** Longest on-screen line the writer may hand back; the prompt asks for 40, this stops a runaway answer covering the clip. */
+const MAX_OVERLAY_CHARS = 60;
+
+function clampOverlay(text: string): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= MAX_OVERLAY_CHARS) return clean;
+  const cut = clean.slice(0, MAX_OVERLAY_CHARS);
+  const lastSpace = cut.lastIndexOf(' ');
+  return (lastSpace > 20 ? cut.slice(0, lastSpace) : cut).trimEnd();
 }

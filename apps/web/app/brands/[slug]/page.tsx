@@ -28,6 +28,8 @@ export default async function BrandEnginePage({
 }) {
   const { slug } = await params;
   const { error, notice, manage, connectLink, connectPlatform } = await searchParams;
+  // Signed-out visitors go to /login before anything is read.
+  const requestAccountId = await resolveRequestAccountId();
 
   const brand = await prisma.brand.findUnique({
     where: { slug },
@@ -43,9 +45,9 @@ export default async function BrandEnginePage({
   // slugs are derived from a brand's own name — guessable, not secret — so
   // without this check any tenant could open another business's brand page
   // by URL alone. Matches it against whichever Account the current request
-  // resolves to (the logged-in tenant, or the house account when there's no
-  // tenant session) and 404s rather than leaking that the brand exists.
-  const requestAccountId = await resolveRequestAccountId();
+  // resolves to (the signed-in business, or the owner's house account under
+  // the admin sign-in; nobody signed in goes to /login) and 404s rather than
+  // leaking that the brand exists.
   if (brand.accountId !== requestAccountId) notFound();
 
   // A sign-in finished in another browser or on another device never comes

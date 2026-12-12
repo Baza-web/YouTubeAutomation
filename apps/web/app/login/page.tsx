@@ -9,7 +9,7 @@ export default async function TenantLoginPage({ searchParams }: { searchParams: 
       <header>
         <div className="eyebrow">Baza Content Engine</div>
         <h1>Log in</h1>
-        <p>Your business account — not the platform admin login.</p>
+        <p>Sign in to open your brands.</p>
       </header>
 
       {error && <div className="error-banner">{error}</div>}
@@ -25,6 +25,10 @@ export default async function TenantLoginPage({ searchParams }: { searchParams: 
         </div>
         <button type="submit">Log in</button>
       </form>
+
+      <p style={{ marginTop: '1rem' }}>
+        Owner of this site? <a href="/admin/login?next=home">Sign in here</a>.
+      </p>
     </div>
   );
 }

@@ -45,7 +45,9 @@ export async function startCheckout(formData: FormData) {
     });
     checkoutUrl = session.url;
   } catch (err) {
-    redirect(`/billing?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+    // The payment provider's own error text can name internal ids — keep it in the log, not on the page.
+    console.error('[billing] could not start checkout:', err instanceof Error ? err.message : String(err));
+    redirect(`/billing?error=${encodeURIComponent('Could not open the payment page just now. Please try again in a minute.')}`);
   }
 
   if (!checkoutUrl) redirect(`/billing?error=${encodeURIComponent('Stripe did not return a checkout URL')}`);

@@ -19,7 +19,11 @@ Write the actual content for each beat (not the instructions above) in
 one or two concrete sentences per beat — specific images and lines, not
 generic descriptions. One subject, one goal, one turn. No stock-footage
 or generic-template filler: a reader should be able to tell this script
-apart from every other script for this brand.`;
+apart from every other script for this brand.
+
+HOOK and CTA are also shown as large on-screen text, so keep them
+readable at a glance: HOOK is one sentence of 12 words or fewer, CTA is
+8 words or fewer.`;
 
 const KIDS_SAFETY_ADDENDUM = `This content is MADE FOR KIDS (COPPA — under-13 audience). Hard
 constraints, not suggestions: nothing frightening, violent, or sexual;

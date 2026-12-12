@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { prisma } from '@baza/api';
-import { resolveRequestAccountId } from '../../../../lib/account-context';
+import { tryResolveRequestAccountId } from '../../../../lib/account-context';
 
 /**
  * Client-side upload target for "Upload edited clip" (Human Studio → Edit in
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
           where: { id: contentItemId },
           include: { brand: true },
         });
-        if (!contentItem || contentItem.brand.accountId !== (await resolveRequestAccountId())) {
+        if (!contentItem || contentItem.brand.accountId !== (await tryResolveRequestAccountId())) {
           throw new Error('Content item not found');
         }
 
