@@ -31,10 +31,17 @@ const HF_PREFIX = 'hf:';
 
 /**
  * Higgsfield models this app may call (each takes "/text-to-video" after
- * it). A fixed list for the same reason as MuAPI's below; Seedance 2.0
- * Fast is the cheapest of them and the default.
+ * it). A fixed list for the same reason as MuAPI's below. Higgsfield's
+ * own price check (2026-12-12) for one silent 8 s, 720p, 9:16 clip:
+ * Seedance 2.0 Mini 8 credits, 2.0 Fast 20, 2.5 56 — so Mini,
+ * the cheapest, is the default; HIGGSFIELD_VIDEO_MODEL picks another.
  */
-const HF_ALLOWED_MODELS = ['bytedance/seedance-2.0/fast', 'bytedance/seedance-2.0', 'bytedance/seedance-2.5'] as const;
+const HF_ALLOWED_MODELS = [
+  'bytedance/seedance-2.0/mini',
+  'bytedance/seedance-2.0/fast',
+  'bytedance/seedance-2.0',
+  'bytedance/seedance-2.5',
+] as const;
 const HF_DEFAULT_MODEL = HF_ALLOWED_MODELS[0];
 /** Statuses Higgsfield never moves off again. */
 const HF_FAILURE = new Set(['failed', 'nsfw', 'canceled', 'cancelled']);
