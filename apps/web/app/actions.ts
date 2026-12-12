@@ -687,7 +687,7 @@ export async function setAiVideo(formData: FormData) {
   const brand = await brandService.getById(brandId);
   await assertOwnsBrand(brand);
   if (enable && !isAiVideoConfigured()) {
-    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('AI video is not set up yet — the MuAPI key has not been added to this site.')}#studio`);
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('AI video is not set up yet — no video service key (Higgsfield or MuAPI) has been added to this site.')}#studio`);
   }
   await prisma.brand.update({ where: { id: brand.id }, data: { useAiVideo: enable } });
   revalidatePath('/');

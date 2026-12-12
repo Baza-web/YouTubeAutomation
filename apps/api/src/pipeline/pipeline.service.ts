@@ -168,14 +168,17 @@ export class ContentPipelineService {
       const brand = await prisma.brand.findUnique({ where: { id: this.brandId }, select: { useAiVideo: true } });
       if (brand?.useAiVideo) {
         const clip = await generateAiVideoClip({
-          prompt: buildAiVideoPrompt({ topic: item.topic, niche: this.brandNiche, audience: this.brandAudience }),
+          // Drawn from the caption Claude wrote for this post, so the
+          // picture shows what the post says.
+          prompt: buildAiVideoPrompt({ topic: item.topic, caption: item.caption, niche: this.brandNiche, audience: this.brandAudience }),
           existingRequestId: item.aiVideoRequestId,
+          idempotencyKey: `baza-${contentItemId}`,
         });
         if (clip.status === 'ready') {
           driveClipBuffer = clip.buffer;
           usedAiClip = true;
           aiVideoRequestId = null;
-          aiClipNote = `AI-generated video clip (MuAPI, ${clip.model})`;
+          aiClipNote = `AI-generated video clip (${clip.requestId.startsWith('hf:') ? 'Higgsfield' : 'MuAPI'}, ${clip.model})`;
         } else if (clip.status === 'pending') {
           aiVideoRequestId = clip.requestId;
           aiClipNote = 'The AI clip was still being generated, so this version uses a stock background. It is already paid for — press "Use the AI clip" on this video in a few minutes to swap it in.';

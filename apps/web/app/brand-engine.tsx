@@ -6,6 +6,7 @@ import {
   toDatetimeLocalUtc,
   DRIVE_PULL_LIMIT,
   isAiVideoConfigured,
+  aiVideoProviderName,
   MAX_CAPTION_CHARS,
   MAX_CAPTION_NOTES_CHARS,
   TIME_ZONE_CHOICES,
@@ -2153,6 +2154,7 @@ function PostingPlan({
  */
 function AiVideoSkill({ brandId, enabled, kids }: { brandId: string; enabled: boolean; kids: boolean }) {
   const ready = isAiVideoConfigured();
+  const service = aiVideoProviderName();
   const on = ready && enabled;
   return (
     <div className={`ai-video-skill${on ? ' is-on' : ''}`}>
@@ -2167,13 +2169,15 @@ function AiVideoSkill({ brandId, enabled, kids }: { brandId: string; enabled: bo
         <p className="section-hint" style={{ margin: 0 }}>
           {!ready ? (
             <>
-              Makes each video&apos;s picture with an AI video model instead of stock footage. It needs a MuAPI account
-              and key added to this site before it can be switched on.
+              Makes each video&apos;s picture with an AI video model, drawn from the caption written for the post,
+              instead of stock footage. It needs a Higgsfield (or MuAPI) account and key added to this site before it
+              can be switched on.
             </>
           ) : (
             <>
-              Each new video gets one AI-made clip as its picture; the voice, captions and music are added as usual and
-              nothing posts without your approval. <strong>Every clip is a paid generation.</strong>
+              Each new video gets one AI-made clip{service ? ` from ${service}` : ''}, drawn from the caption written for
+              the post; the voice, captions and music are added as usual and nothing posts without your approval.{' '}
+              <strong>Every clip is a paid generation.</strong>
               {kids && ' Clips for this made-for-kids brand are requested as gentle, child-safe animation.'}
             </>
           )}

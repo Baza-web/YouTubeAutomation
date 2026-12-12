@@ -60,7 +60,7 @@ export { extractPreviewFrames } from './render/drive-frame-extractor.js';
 export { topUpDriveLibrary, noteRejectedDriveClip } from './pipeline/drive-top-up.js';
 export type { DriveTopUpResult } from './pipeline/drive-top-up.js';
 export { suggestPublishTime, toDatetimeLocalUtc } from './render/schedule-suggestion.js';
-export { isAiVideoConfigured, aiVideoModel } from './render/ai-video-clip.js';
+export { isAiVideoConfigured, aiVideoModel, aiVideoProviderName } from './render/ai-video-clip.js';
 export { bestTimeService, buildScores, applyBoosts } from './schedule/best-time.service.js';
 export type { BestTimeView, ScheduleMove, TimingPass } from './schedule/best-time.service.js';
 export { buildEvidence, postFactors, relativeResults, evidenceKey } from './schedule/evidence.js';
