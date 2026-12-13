@@ -1552,6 +1552,9 @@ Three repos were reviewed for making AI Studio videos from its generated prompts
 - **Size and speed.**
   - The new function traces to 220 MB (ffmpeg 80 MB, ffprobe 79 MB, the rest small); Vercel's limit is 250 MB. ffprobe is needed because HyperFrames checks every finished file with it, and Vercel has none; `@ffprobe-installer/linux-x64` is run as its own program, like ffmpeg-static.
   - The brand page's function is unchanged at 115 MB and contains no HyperFrames files.
-  - On one CPU, a 19 s jewellery script took 48 s end to end here, including the Chrome download. A full 48 s script should take about 2 minutes.
+  - On one CPU, a 19 s jewellery script took 48 s end to end here, including the Chrome download.
+  - Live on Vercel (owner-only check, Node 26.15): a 6 s sample rendered in 17.6–19.8 s, or 26 s on a cold start including the Chrome download. That is about 3 s per second of video, so a full 48 s script takes about 2.5–3 minutes, inside the 300 s limit. The button says "one to three minutes".
+  - The box shows on review cards on desktop and phone, with no page errors and no sideways scrolling. It was not pressed on any real video.
+- Screenshots: `backups/screenshots/2026-12-13/motion-video-*.png`.
 - **Needs** Node 22.19 or newer on the server. The route says so plainly if the server's Node is older.
 - **Downloaded for review (outside the repo, untrusted):** `/home/user/ext/heygen/hyperframes` at 1c0d80d. Nothing was copied from it. The npm packages are used unmodified, and HyperFrames' usage telemetry was never run.

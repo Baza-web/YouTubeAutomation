@@ -61,7 +61,7 @@ export function MotionVideoButton({
           <Icon name="sparkles" size={15} /> {isMotion ? 'This is the motion version' : 'Try a motion version'}
         </strong>
         <span className="section-hint">
-          Same script, voice and music, with animated captions in your brand&apos;s colours. Free — takes up to two
+          Same script, voice and music, with animated captions in your brand&apos;s colours. Free — takes one to three
           minutes.
         </span>
       </div>
@@ -80,7 +80,7 @@ export function MotionVideoButton({
         </select>
         <button type="button" className="secondary" onClick={() => send('make')} disabled={busy !== null}>
           <Icon name="film" size={16} />{' '}
-          {busy === 'make' ? 'Making it… up to 2 minutes' : isMotion ? 'Make it again' : 'Make motion version'}
+          {busy === 'make' ? 'Making it… 1–3 minutes' : isMotion ? 'Make it again' : 'Make motion version'}
         </button>
         {isMotion && (
           <button type="button" className="ghost" onClick={() => send('standard')} disabled={busy !== null}>
