@@ -342,6 +342,12 @@ input[type="text"] {
   flex: 1;
 }
 
+/* Sign-in fields fill their card, matching the full-width Log in button. */
+input[type="email"],
+input[type="password"] {
+  width: 100%;
+}
+
 textarea {
   width: 100%;
   resize: vertical;
