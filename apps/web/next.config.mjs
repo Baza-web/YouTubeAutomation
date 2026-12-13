@@ -69,7 +69,9 @@ const nextConfig = {
     return [
       { source: '/photocraft/:file*.wasm', headers: [{ key: 'Content-Type', value: 'application/wasm' }, forever] },
       { source: '/photocraft/:file*.js', headers: [forever] },
-      { source: '/photocraft/app/:file*', headers: [{ key: 'Content-Type', value: 'application/octet-stream' }, forever] },
+      // No Content-Type here: app/ also holds JS snippets, and the .part files
+      // already get application/octet-stream (no compression) by default.
+      { source: '/photocraft/app/:file*', headers: [forever] },
       { source: '/photocraft/app/photocraft-web.js', headers: [{ key: 'Content-Type', value: 'text/javascript' }, revalidate] },
       { source: '/photocraft/app/parts.txt', headers: [{ key: 'Content-Type', value: 'text/plain; charset=utf-8' }, revalidate] },
       { source: '/photocraft/index.html', headers: [revalidate] },
