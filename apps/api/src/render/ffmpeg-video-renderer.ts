@@ -42,7 +42,7 @@ const FPS = 30;
 // not an estimate; cards get dropped (see synthesizeWithinBudget) if the
 // real voiceover runs long.
 const MAX_TOTAL_SECONDS = 48;
-const OUTRO_PAD_SECONDS = 1.2;
+export const OUTRO_PAD_SECONDS = 1.2;
 const WRAP_COLUMNS = 22;
 
 // A small fixed palette, picked per brand from a hash of its slug so the
@@ -53,7 +53,7 @@ const PALETTE = ['0x2B6CB0', '0xB83280', '0x2F855A', '0xC05621', '0x6B46C1', '0x
 // A skill pack's renderStyle (see skills/skill-packs.ts) picks a fixed,
 // on-brand color instead of the slug-hash fallback — so choosing a skill
 // pack visibly changes the rendered reel, not just the written tone.
-const STYLE_COLORS: Record<string, string> = {
+export const STYLE_COLORS: Record<string, string> = {
   'kids-bright': '0xC05621',
   'elegant-jewel': '0x6B46C1',
   'comedy-pop': '0xB83280',
@@ -78,21 +78,21 @@ export const STYLE_CHORDS: Record<string, [number, number, number]> = {
 };
 export const DEFAULT_CHORD: [number, number, number] = [220.0, 277.18, 329.63];
 
-function darken(colorHex: string, factor: number): string {
+export function darken(colorHex: string, factor: number): string {
   const hex = colorHex.replace(/^0x/, '');
   const channel = (start: number) => Math.round(parseInt(hex.slice(start, start + 2), 16) * factor);
   const toHex = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
   return `0x${toHex(channel(0))}${toHex(channel(2))}${toHex(channel(4))}`;
 }
 
-interface Card {
+export interface Card {
   text: string;
   kind: 'hook' | 'caption' | 'cta';
 }
 
 const BEAT_PATTERN = /^(HOOK|SETUP|TURN|ENDING|CTA)\s*(?:\([^)]*\))?\s*:\s*(.+)$/i;
 
-function parseBeats(scriptText: string): Card[] {
+export function parseBeats(scriptText: string): Card[] {
   const cards: Card[] = [];
   for (const rawLine of scriptText.split('\n')) {
     const match = BEAT_PATTERN.exec(rawLine.trim());
@@ -135,7 +135,7 @@ function escapeAss(text: string): string {
   return text.replace(/\\/g, '/').replace(/[{}]/g, '');
 }
 
-function brandColor(brandSlug: string): string {
+export function brandColor(brandSlug: string): string {
   let hash = 0;
   for (let i = 0; i < brandSlug.length; i++) hash = (hash * 31 + brandSlug.charCodeAt(i)) >>> 0;
   return PALETTE[hash % PALETTE.length];
@@ -186,7 +186,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
  * speech runs longer than the short-form budget — drops caption cards
  * (never the hook or the CTA) and re-synthesizes, until it fits.
  */
-async function synthesizeWithinBudget(cards: Card[]): Promise<{ cards: Card[]; track: Awaited<ReturnType<typeof synthesizeVoiceTrack>> }> {
+export async function synthesizeWithinBudget(cards: Card[]): Promise<{ cards: Card[]; track: Awaited<ReturnType<typeof synthesizeVoiceTrack>> }> {
   let working = cards;
   let track = await synthesizeVoiceTrack(working.map((c) => c.text));
   while (track.totalSeconds > MAX_TOTAL_SECONDS && working.length > 2) {

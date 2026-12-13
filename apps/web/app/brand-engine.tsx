@@ -29,6 +29,8 @@ interface PostingContext {
   defaultPlacements: string | null;
   /** The timing agent's next strong free time per platform. */
   suggested: Partial<Record<Platform, Date>>;
+  /** Default look for "Make motion version": cream and gold for the jewellery skill pack. */
+  motionTheme: 'bold' | 'elegant';
 }
 
 const PLATFORM_NAME: Record<string, string> = { YOUTUBE: 'YouTube', INSTAGRAM: 'Instagram', FACEBOOK: 'Facebook', TIKTOK: 'TikTok' };
@@ -81,6 +83,7 @@ import {
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 import { DriveFolderBrowser } from './drive-folder-browser';
 import { EditInStudio } from './edit-in-studio';
+import { MotionVideoButton } from './motion-video-button';
 import { ClipEditor } from './clip-editor';
 import { parseClipEdit } from './clip-edit-types';
 import { Icon, PlatformMarks, type IconName } from './icons';
@@ -133,6 +136,7 @@ export function BrandEngine({
     gapHours: brand.minPostGapHours,
     agentOn: brand.timingAgent,
     defaultPlacements: brand.defaultPlacements,
+    motionTheme: brand.renderStyle === 'elegant-jewel' ? 'elegant' : 'bold',
     suggested: suggestedTimes,
   };
   const pillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
@@ -1702,6 +1706,14 @@ function ContentItemCard({
               <Icon name="film" size={16} /> Use the AI clip
             </SubmitButton>
           </form>
+        )}
+
+        {isPending && item.scriptText && !item.rawAssetPath && item.assetPath && (
+          <MotionVideoButton
+            contentItemId={item.id}
+            defaultTheme={posting.motionTheme}
+            isMotion={/-motion-\d+\.mp4$/.test(item.assetPath)}
+          />
         )}
 
         {isPending && (

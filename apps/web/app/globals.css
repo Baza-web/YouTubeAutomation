@@ -3460,6 +3460,27 @@ button.is-pending:disabled {
 }
 .ai-clip-waiting .section-hint { flex: 1; min-width: 200px; margin: 0; }
 
+/* "Motion version" on an AI Studio video waiting for review (motion-video-button.tsx). */
+.motion-video {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  margin: 0.75rem 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.motion-video-text { flex: 1 1 240px; min-width: 0; display: grid; gap: 0.15rem; }
+.motion-video-text strong { display: inline-flex; align-items: center; gap: 0.35rem; }
+.motion-video-text .section-hint { margin: 0; }
+.motion-video-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.motion-video-controls select { width: auto; min-width: 0; }
+.motion-video-controls button { white-space: nowrap; }
+.motion-video-controls button.ghost { background: transparent; border: 1px solid var(--line); color: var(--fg); }
+.motion-video-message { flex-basis: 100%; margin: 0; }
+
 /* Caption on a card, with the "Edit caption" / AI caption box (brand-engine.tsx). */
 .item { scroll-margin-top: 7rem; }
 .caption-block { margin-top: 0.8rem; }

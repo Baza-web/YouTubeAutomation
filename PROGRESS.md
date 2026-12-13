@@ -1531,3 +1531,27 @@ Three repos were reviewed for making AI Studio videos from its generated prompts
 - **D3voz/openjutsu** (MIT): a Next.js front end over ComfyUI that edits an existing video. It swaps a person or an object, removes something, changes the background or adds an object. It does not make a video from a prompt. It needs an NVIDIA GPU (tested on 16 GB with 64 GB of RAM), ComfyUI with about a dozen custom node packs, and large model files. A 6 s 480p clip takes 6–13 minutes. It cannot run on Vercel.
 - **wide-trace/open-higgsfield** (no licence, so nothing may be copied): a Next.js studio over Higgsfield's paid platform API. AI Studio already talks to that API in `apps/api/src/render/ai-video-clip.ts`; it is waiting for `HIGGSFIELD_API_KEY`.
 - **Anil-matcha/Open-Generative-AI** (MIT), checked again at 03160dc: still a studio over MuAPI's paid API. AI Studio already has MuAPI as its second AI-video provider, waiting for `MUAPI_API_KEY`. Its free route is the desktop app driving the user's own Wan2GP install, which needs an NVIDIA or AMD GPU; image-only models run on a Mac. Nothing new to install into the site.
+
+### AI Studio: free motion videos with HyperFrames (2026-12-13)
+
+**heygen-com/hyperframes** (Apache-2.0, npm `@hyperframes/producer` 0.10.40) was installed. It is not AI generation. It turns an HTML page with animations into an MP4 by capturing it frame by frame in headless Chrome, and it is the first of the reviewed repos that runs free on our own servers.
+
+- **What it does in the site.** Each AI Studio video waiting for review now has a **"Make motion version"** box.
+  - The new version keeps the same script, voice-over (Edge TTS, espeak fallback) and music bed as the normal render.
+  - The picture changes to animated captions in the brand's colours: each word pops in roughly as it is spoken, with a progress bar, a highlighted word in the hook, and a pulsing call-to-action.
+  - There are two looks: **Bold colour** (the brand's colour, the default) and **Cream & gold** (with gold sparkles, the default for the jewellery skill pack).
+  - **"Use the standard version"** switches back. The video stays in the review queue either way, so a person still approves exactly what gets posted.
+- **How it works.**
+  - `apps/api/src/render/motion-composition.ts` is our own template. It escapes all script text and uses only CSS animations (HyperFrames' CSS adapter), so there is no GSAP, no scripts and no network inside the page.
+  - `motion-video-renderer.ts` renders it with `@hyperframes/producer` (page network blocked, telemetry off), mixes in the voice and music with the bundled ffmpeg, and uploads `renders/<brand>/<id>-motion-<time>.mp4` to Blob, next to the normal render. It never touches the database itself.
+  - `app/api/motion-video/route.ts` is its own function (300 s) rather than a server action, so Chrome stays out of the brand page's function.
+    - POST checks that the video belongs to the signed-in business, and only works on an AI Studio video waiting for review.
+    - `GET ?check=1` is owner-only. It renders a 6 s sample and changes nothing.
+  - Chrome comes from `@sparticuz/chromium-min` (MIT): a serverless Chromium build (~66 MB) downloaded into `/tmp` on a cold start, from the Sparticuz GitHub release (`MOTION_CHROMIUM_PACK_URL` can point elsewhere). Locally, `HYPERFRAMES_BROWSER_PATH` uses a local Chrome. `.puppeteerrc.cjs` skips Puppeteer's own Chrome download on install.
+  - Fonts: Poppins and Playfair Display (SIL OFL 1.1) in `apps/api/assets/motion-fonts/`, with their licences.
+- **Size and speed.**
+  - The new function traces to 141 MB; Vercel's limit is 250 MB.
+  - The brand page's function is unchanged at 115 MB and contains no HyperFrames files.
+  - On one CPU, a 19 s jewellery script took 48 s end to end here, including the Chrome download. A full 48 s script should take about 2 minutes.
+- **Needs** Node 22.19 or newer on the server. The route says so plainly if the server's Node is older.
+- **Downloaded for review (outside the repo, untrusted):** `/home/user/ext/heygen/hyperframes` at 1c0d80d. Nothing was copied from it. The npm packages are used unmodified, and HyperFrames' usage telemetry was never run.
