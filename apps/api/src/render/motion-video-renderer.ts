@@ -101,6 +101,10 @@ export async function renderMotionComposition(
     process.env.DO_NOT_TRACK = '1';
 
     const chromePath = await resolveMotionChromePath();
+    // HyperFrames' browser launcher reads the Chrome to use from this
+    // variable (as its own AWS Lambda handler sets it); a chromePath in the
+    // render job's config does not reach the launcher.
+    process.env.PRODUCER_HEADLESS_SHELL_PATH = chromePath;
     const { createRenderJob, executeRenderJob } = await import('@hyperframes/producer');
     const silentPath = join(workDir, 'silent.mp4');
     const started = Date.now();
