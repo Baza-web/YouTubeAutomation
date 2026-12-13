@@ -75,6 +75,13 @@ const nextConfig = {
       { source: '/photocraft/app/photocraft-web.js', headers: [{ key: 'Content-Type', value: 'text/javascript' }, revalidate] },
       { source: '/photocraft/app/parts.txt', headers: [{ key: 'Content-Type', value: 'text/plain; charset=utf-8' }, revalidate] },
       { source: '/photocraft/index.html', headers: [revalidate] },
+      // AI tools (app/photo-editor/ai-tools.tsx): engines in public/ai, models in
+      // public/ai-models. Names never change for a given file, so cache for a year;
+      // a new model version gets a new file name.
+      { source: '/ai/:path*', headers: [forever] },
+      { source: '/ai/:file*.wasm', headers: [{ key: 'Content-Type', value: 'application/wasm' }] },
+      { source: '/ai/:file*.mjs', headers: [{ key: 'Content-Type', value: 'text/javascript' }] },
+      { source: '/ai-models/:path*', headers: [forever] },
     ];
   },
   webpack(config) {

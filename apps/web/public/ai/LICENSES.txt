@@ -1,0 +1,4 @@
+ai/ort/*  onnxruntime-web 1.31.1 - MIT License, Copyright (c) Microsoft Corporation.
+          https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+ai/tf/*   @tensorflow/tfjs 4.22.0 - Apache License 2.0, Copyright 2018 Google LLC.
+          https://github.com/tensorflow/tfjs/blob/master/LICENSE

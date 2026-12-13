@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import { PhotoEditor } from './photo-editor';
+import { AiTools } from './ai-tools';
 
 // The studio touches window/document as soon as it loads, so it only ever
 // loads in the browser, and only when someone opens it.
@@ -11,10 +12,15 @@ const ShadowStudio = dynamic(() => import('./product-studio/ShadowStudio'), {
   loading: () => <p className="pe-mode-note">Loading Product studio…</p>,
 });
 
-type Mode = 'quick' | 'product' | 'pro';
+type Mode = 'quick' | 'ai' | 'product' | 'pro';
 
 const MODES: { id: Mode; label: string; blurb: string }[] = [
   { id: 'quick', label: 'Quick edit', blurb: 'Crop, frame, rotate and brighten one photo. Works well on a phone.' },
+  {
+    id: 'ai',
+    label: 'AI tools',
+    blurb: 'Remove a background, erase objects, or upscale a photo 2x or 4x with AI that runs on this device.',
+  },
   {
     id: 'product',
     label: 'Product studio',
@@ -53,6 +59,8 @@ export function EditorModes() {
       <p className="pe-mode-note">{current.blurb} Free, and your photos stay on this device.</p>
 
       {mode === 'quick' && <PhotoEditor />}
+
+      {mode === 'ai' && <AiTools />}
 
       {mode === 'product' && (
         <div className="pe-wide">
