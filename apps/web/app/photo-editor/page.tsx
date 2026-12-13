@@ -4,7 +4,7 @@ import { SiteNav } from '../site-nav';
 import { tenantLogout } from '../login/actions';
 import { ownerLogout } from '../admin/login/actions';
 import { tryResolveRequestAccountId, resolveTenantAccountId } from '../../lib/account-context';
-import { PhotoEditor } from './photo-editor';
+import { EditorModes } from './editor-modes';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Photo editor · Baza' };
@@ -12,7 +12,7 @@ export const metadata = { title: 'Photo editor · Baza' };
 /**
  * A free photo editor for anyone signed in to the site — an extra, separate
  * from the video engine. All editing happens in the visitor's browser
- * (photo-editor.tsx); this page only checks the sign-in and draws the bar.
+ * (editor-modes.tsx and the three editors it opens); this page only checks the sign-in and draws the bar.
  */
 export default async function PhotoEditorPage() {
   const accountId = await tryResolveRequestAccountId();
@@ -45,11 +45,11 @@ export default async function PhotoEditorPage() {
           <h1>
             Photo editor<span className="hero-dot">.</span>
           </h1>
-          <p>Crop, frame, straighten and brighten a photo, then download it. Your photo never leaves this device.</p>
+          <p>Quick edits, product pictures with labels and size lines, or a full layered editor. Free, and your photos never leave this device.</p>
         </div>
       </header>
 
-      <PhotoEditor />
+      <EditorModes />
     </div>
   );
 }

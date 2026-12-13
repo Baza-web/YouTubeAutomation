@@ -59,6 +59,22 @@ const nextConfig = {
       '../api/assets/fonts/**',
     ],
   },
+  // Pro editor (PhotoCraft's official static web build in public/photocraft).
+  // Its HOSTING.md asks for: wasm served as application/wasm, the gzipped
+  // .part files served byte for byte, hashed files cached forever, and the
+  // three files that keep their names revalidated.
+  async headers() {
+    const forever = { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' };
+    const revalidate = { key: 'Cache-Control', value: 'no-cache' };
+    return [
+      { source: '/photocraft/:file*.wasm', headers: [{ key: 'Content-Type', value: 'application/wasm' }, forever] },
+      { source: '/photocraft/:file*.js', headers: [forever] },
+      { source: '/photocraft/app/:file*', headers: [{ key: 'Content-Type', value: 'application/octet-stream' }, forever] },
+      { source: '/photocraft/app/photocraft-web.js', headers: [{ key: 'Content-Type', value: 'text/javascript' }, revalidate] },
+      { source: '/photocraft/app/parts.txt', headers: [{ key: 'Content-Type', value: 'text/plain; charset=utf-8' }, revalidate] },
+      { source: '/photocraft/index.html', headers: [revalidate] },
+    ];
+  },
   webpack(config) {
     // @baza/api's source uses NodeNext-style ".js" import specifiers that
     // resolve to sibling ".ts" files (tsx/node handle this natively);

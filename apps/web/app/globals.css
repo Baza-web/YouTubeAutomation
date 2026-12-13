@@ -4771,3 +4771,54 @@ label.pe-chip {
     max-height: 55vh;
   }
 }
+
+/* --- photo editor modes (Quick edit / Product studio / Pro editor) ------- */
+.pe-modes { margin-top: 1rem; }
+.pe-mode-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(8, 10, 30, 0.6);
+}
+.pe-mode-tabs .pe-mode-tab {
+  background: transparent;
+  color: var(--ink-soft, #c8cdf5);
+  border-radius: 999px;
+  padding: 0.5rem 1rem;
+}
+.pe-mode-tabs .pe-mode-tab.is-on {
+  color: #04121a;
+  background: linear-gradient(120deg, #5ef2c8, #8be9ff);
+}
+.pe-mode-note { color: var(--muted); font-size: 0.9rem; margin: 0.7rem 0 1rem; }
+/* Product studio and Pro editor need more room than the 980px page column:
+   widen to the screen (up to 1400px) without a transform, so fixed-position
+   panels inside the studio still sit where they should. */
+.pe-wide {
+  width: min(1400px, calc(100vw - 32px));
+  margin-left: calc(50% - min(700px, calc(50vw - 16px)));
+}
+.pe-studio-host { display: block; border-radius: 22px; overflow: hidden; }
+.pe-credit { color: var(--muted); font-size: 0.8rem; margin-top: 0.7rem; }
+.pe-pro-start {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 1.5rem;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: rgba(148, 160, 255, 0.07);
+}
+.pe-pro-start h2 { margin-top: 0; }
+.pe-pro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.pe-pro-frame {
+  display: block;
+  width: 100%;
+  height: min(88vh, 960px);
+  min-height: 560px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #262626;
+}
