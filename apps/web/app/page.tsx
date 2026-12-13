@@ -7,6 +7,7 @@ import { SiteNav } from './site-nav';
 import { Icon, PlatformMarks, BrandAvatar, type IconName } from './icons';
 import { SubmitButton } from './ui';
 import { tenantLogout } from './login/actions';
+import { ownerLogout } from './admin/login/actions';
 import { resolveRequestAccountId, resolveTenantAccountId } from '../lib/account-context';
 
 export const dynamic = 'force-dynamic';
@@ -63,6 +64,9 @@ export default async function BrandListPage({
           { label: 'Dashboard', href: '#dashboard' },
           { label: 'Brands', href: '#brands', count: brands.length },
           ...(account ? [{ label: 'Billing', href: '/billing' }] : []),
+          // No business account signed in means the owner is (everyone else
+          // was sent to /login by resolveRequestAccountId): their admin panel.
+          ...(!account ? [{ label: 'Admin', href: '/admin' }] : []),
         ]}
         right={
           account ? (
@@ -72,7 +76,14 @@ export default async function BrandListPage({
                 Log out
               </button>
             </form>
-          ) : undefined
+          ) : (
+            <form action={ownerLogout} className="site-account">
+              <span className="site-account-name">Owner</span>
+              <button type="submit" className="secondary">
+                Log out
+              </button>
+            </form>
+          )
         }
       />
 

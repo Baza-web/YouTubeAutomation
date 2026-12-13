@@ -43,3 +43,10 @@ export async function adminLogout() {
   cookieStore.delete(ADMIN_SESSION_COOKIE);
   redirect('/admin/login');
 }
+
+/** Log out from the owner's own pages (the home page bar): back to the main Log in page, not the admin one. */
+export async function ownerLogout() {
+  const cookieStore = await cookies();
+  cookieStore.delete(ADMIN_SESSION_COOKIE);
+  redirect('/login');
+}
