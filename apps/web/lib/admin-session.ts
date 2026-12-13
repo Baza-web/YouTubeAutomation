@@ -3,9 +3,10 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 /**
  * Admin auth is deliberately not the Account/tenant login system
  * (apps/api/src/brand/brand.service.ts's Account model) — there is
- * exactly one admin (Basith), identified by ADMIN_EMAIL/ADMIN_PASSWORD_HASH
- * env vars (bcrypt hash, never a plaintext password in code, git, or this
- * app's database), not a row in any table. This only runs in Server
+ * exactly one admin (Basith), identified by the ADMIN_EMAIL env var and a
+ * bcrypt password hash — ADMIN_PASSWORD_HASH, or the OwnerLogin row once the
+ * owner has reset it (lib/owner-login.ts). Never a plaintext password in
+ * code, git, or this app's database. This only runs in Server
  * Components/Actions (Node.js runtime), never in middleware, so node:crypto
  * is safe to use directly — no Edge-runtime polyfill concerns.
  */

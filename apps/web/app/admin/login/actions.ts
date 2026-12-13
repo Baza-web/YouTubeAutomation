@@ -4,13 +4,15 @@ import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { ADMIN_SESSION_COOKIE, ADMIN_SESSION_MAX_AGE_SECONDS, createAdminSessionCookieValue } from '../../../lib/admin-session';
+import { ownerPasswordHash } from '../../../lib/owner-login';
 
 export async function adminLogin(formData: FormData) {
   const email = String(formData.get('email') ?? '').trim();
   const password = String(formData.get('password') ?? '');
 
   const adminEmail = process.env.ADMIN_EMAIL;
-  const adminPasswordHash = process.env.ADMIN_PASSWORD_HASH;
+  // A password reset from /admin/reset is stored in the database and wins over the env hash.
+  const adminPasswordHash = await ownerPasswordHash();
   if (!adminEmail || !adminPasswordHash) {
     redirect(`/admin/login?error=${encodeURIComponent('Admin login is not configured on this deployment yet.')}`);
   }

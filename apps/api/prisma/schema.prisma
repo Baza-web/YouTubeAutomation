@@ -462,3 +462,17 @@ model PublishLog {
   madeForKids   Boolean     @default(false)
   publishedAt   DateTime    @default(now())
 }
+
+// The site owner's sign-in (one row, id "owner"). passwordHash is a bcrypt
+// hash, never the password itself; when it is null the ADMIN_PASSWORD_HASH
+// env var is used, as before. A reset link stores only the SHA-256 of its
+// one-time token plus an expiry; using it sets passwordHash and clears both.
+// Row-level security is on with no policies, so Supabase's public API keys
+// cannot read it — only the app's own database connection can.
+model OwnerLogin {
+  id             String    @id
+  passwordHash   String?
+  resetTokenHash String?
+  resetExpiresAt DateTime?
+  updatedAt      DateTime  @updatedAt
+}
