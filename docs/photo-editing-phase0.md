@@ -92,3 +92,18 @@ All three modes are free: no paid service, no API key, nothing uploaded.
 | Upscale 2x / 4x | ESRGAN-medium (UpscalerJS) | MIT | 3 MB each |
 
 Runtimes: onnxruntime-web 1.31.1 (MIT) and TensorFlow.js 4.22.0 (Apache-2.0), self-hosted. Nothing is sent to a server, and the tools keep working on later visits because the models stay in the browser's cache.
+
+## Update (2026-12-13): PhotoLab and open-photo-ai
+
+Both were reviewed and neither was copied. PhotoLab is a GPL-3 Python desktop app and open-photo-ai is an AGPL-3 Rust desktop app, so their code cannot go into this closed, paid site. Their features were rebuilt with permissively licensed models:
+
+| Tool | Model | Licence | First download |
+| --- | --- | --- | --- |
+| Fix lighting | IAT exposure + low-light | Apache-2.0 | under 1 MB |
+| Auto colour | none (percentile stretch) | own code | none |
+| Colorize | Zhang et al. SIGGRAPH17, fp16 weights | BSD-2 | 68 MB |
+| Blur / B&W background | reuses IS-Net mask | Apache-2.0 | already cached |
+| Upscale 2x / 4x | Real-ESRGAN general x4v3 (replaces ESRGAN-medium) | BSD-3 | 2.5 MB |
+| Looks (Quick edit) | CSSgram recipes, computed per pixel | MIT | none |
+
+TensorFlow.js was removed. Only onnxruntime-web remains as the AI runtime.

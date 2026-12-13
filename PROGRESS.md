@@ -1479,3 +1479,22 @@ Asked to check codegramdev/awesome-ai-image-tools. It is only a README list of l
   - Real computers with a graphics card are much faster; phones are slower.
 - Repo and backups are about 150 MB bigger because the models live in `public/`.
 - Screenshots: `backups/screenshots/2026-12-13/photo-editor-ai-*.png`.
+
+### Photo editor: more AI tools and looks (2026-12-13)
+
+Asked to install p-ranav/PhotoLab and vegidio/open-photo-ai into the Photo editor. Neither can be installed into a web page: PhotoLab is a Python/PyQt desktop app under GPL-3, and open-photo-ai is a Rust desktop app under AGPL-3 whose models are on Hugging Face (blocked here). Copying their code would force this paid site to be published as open source, so none of it was copied. Their main features were rebuilt with free models under permissive licences, all running on the person's own device:
+
+- **Fix lighting**: IAT (Apache-2.0, two models under 1 MB in total) with "Too dark or too bright" and "Very dark photo" choices and a strength slider. Only the brightness change is carried to full size, so colours stay natural. **Auto colour** removes colour casts and grey haze with no model.
+- **Colorize**: Zhang et al. SIGGRAPH 2017 (BSD-2), 68 MB with fp16 weights, in two parts.
+- **Blur background / Black & white background**: reuses the background-removal mask, with a strength slider.
+- **Upscale** now uses Real-ESRGAN general x4v3 (BSD-3, 2.5 MB) instead of TensorFlow.js ESRGAN-medium. On the test browser 4x took 2.6 s; the old 2x took 51.6 s. TensorFlow.js and the ESRGAN-medium files were removed.
+- **Looks in Quick edit**: 12 one-tap colour styles with a strength slider, worked out from CSSgram recipes (MIT, Una Kravets) with our own names. They are done pixel by pixel so they work on iPhone.
+- Not possible for free: face restore (CodeFormer is non-commercial, GFPGAN too heavy), separate denoise and sharpen models (heavy, or on blocked hosts), click-to-select (SlimSAM is on Hugging Face), and anime style (licence).
+- Live check on youtube.baza-boutique.com, look-only, with sample pictures, on the slow software-graphics test browser. Desktop timings below; iPhone 13 was about the same.
+  - Fix lighting: 12.6 s.
+  - Colorize: 9.3 s.
+  - Blur background: 17 s.
+  - Upscale 4x: 166×149 became 664×596 in 2.6 s.
+  - No page errors and no sideways scrolling on either.
+- The repo grows by about 71 MB net.
+- Screenshots: `backups/screenshots/2026-12-13/photo-editor-looks-*.png` and `photo-editor-ai2-*.png`.
