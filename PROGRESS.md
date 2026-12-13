@@ -1498,3 +1498,27 @@ Asked to install p-ranav/PhotoLab and vegidio/open-photo-ai into the Photo edito
   - No page errors and no sideways scrolling on either.
 - The repo grows by about 71 MB net.
 - Screenshots: `backups/screenshots/2026-12-13/photo-editor-looks-*.png` and `photo-editor-ai2-*.png`.
+
+### Photo editor: jewellery tools (2026-12-13)
+
+The Photo editor is mainly for jewellery photos, so it now has tools for that. They are our own code (no model) apart from the cut-out, and they run on the person's own device.
+
+- **Quick edit → Jewellery** (first section of the panel):
+  - **Metal**: Auto, Silver & platinum, Gold or Rose gold. White balance is taken from the brightest near-white pixels (usually the backdrop), so colour casts go. Silver also loses coloured reflections; gold and rose gold get a little richer. Coloured stones are left alone.
+  - **Sparkle**: clarity, fine sharpening and a lift on the brightest highlights, on brightness only.
+  - **White background**: the smooth, light backdrop is grown from the picture's edge across soft gradients (darker corners included), plus enclosed patches that match it, such as the hole of a ring. It then becomes white, with a soft edge. Sharp edges stop it, so the piece is not touched.
+  - **One-tap jewellery fix** sets Auto, sparkle 45% and white background 75%.
+- **AI tools → Jewellery shot** (now the first tool), in one press:
+  - cuts the piece out (IS-Net);
+  - applies metal colour and sparkle, with white balance taken from the backdrop only;
+  - centres the piece in a Square 1:1 (shops) or Portrait 4:5 (Instagram) frame, with an adjustable piece size;
+  - background: white, soft grey, cream, blush, black or any colour;
+  - under the piece: a soft shadow, a reflection, or nothing.
+- The AI tools are reordered for jewellery work (Erase is now "Erase dust & marks"), and the page and mode descriptions now say the editor is made for jewellery.
+- Tested with made-up ray-traced rings: a dull gold ring on a bluish backdrop, and a silver ring with a blue stone on a beige backdrop.
+  - Locally: the backdrop, corners and ring hole all came out pure white (255), and the casts were removed.
+  - Live on youtube.baza-boutique.com, look-only, on desktop and iPhone 13:
+    - The quick fix gave a white corner (255) and takes about 0.4 s per change on the preview.
+    - The Jewellery shot took about 20 s on the slow software-graphics test browser; changing it afterwards takes 0.3 s.
+    - No page errors and no sideways scrolling.
+- Screenshots: `backups/screenshots/2026-12-13/photo-editor-jewel-*.png`.

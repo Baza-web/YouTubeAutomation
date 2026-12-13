@@ -107,3 +107,16 @@ Both were reviewed and neither was copied. PhotoLab is a GPL-3 Python desktop ap
 | Looks (Quick edit) | CSSgram recipes, computed per pixel | MIT | none |
 
 TensorFlow.js was removed. Only onnxruntime-web remains as the AI runtime.
+
+## Update (2026-12-13): jewellery focus
+
+The editor is mainly used for jewellery, so it now leads with jewellery tools (`app/photo-editor/jewellery.ts`, own code):
+
+- Quick edit has a Jewellery section with three controls:
+  - Metal (auto, silver & platinum, gold, rose gold), using white balance from the backdrop;
+  - Sparkle;
+  - White background, which grows over the smooth backdrop from the edge and includes ring holes.
+- AI tools opens on **Jewellery shot**:
+  - cut-out, metal colour and sparkle;
+  - centred square or 4:5 on a plain colour;
+  - a soft shadow or a reflection.
