@@ -58,3 +58,25 @@ always show the price and ask before spending.
 
 "My website" — is that **this site** (edit photos for the brands' posts here), or the **Baza Boutique
 shop website** (product listing photos)? Phases 1–2 are the same either way; Phase 3 changes.
+
+## Update (2026-12-13): two more repositories reviewed and installed
+
+**PhotoCraft** (github.com/storytold/photocraft): a free, open-source (MIT or Apache-2.0) Photoshop-style
+editor written in Rust, which also runs in a browser via WebAssembly. Early alpha, but layers, masks,
+adjustment layers, brushes, text and real PSD files work. We did not build it from source (a very large
+Rust workspace); we host the project's official web build, `photocraft-web-0.24.6.zip`, checked against
+the release's SHA256SUMS, unchanged except for one file the zip was missing (see
+`apps/web/public/photocraft/LOCAL-CHANGES.txt`). It is the **Pro editor** mode, loaded only when the
+visitor presses Start (about 35 MB the first time). Its only outside addresses are help-menu links; it
+sends nothing anywhere. Licence and notices are kept beside it (LICENSE-MIT, LICENSE-APACHE, NOTICE,
+ATTRIBUTION.md). The ArtCraft name and logo inside it are the authors' trademark and appear only as part
+of their unmodified app.
+
+**Product Image Studio** (github.com/rodneyzhang4marine-oss/product-image-studio, MIT): a browser
+product-photo editor (React). Its editor was adapted into the **Product studio** mode: cutout for plain
+backgrounds, shadow clean-up, crop, rotate, image tuning, text boxes, callouts, size lines, alignment
+and spacing guides, undo/redo, PNG/JPG export. Its optional server (batch folder processing with `sharp`)
+was not copied. It runs inside a shadow root so its styles and ours stay separate. Licence in
+`apps/web/app/photo-editor/product-studio/LICENSE-product-image-studio`.
+
+All three modes are free: no paid service, no API key, nothing uploaded.
