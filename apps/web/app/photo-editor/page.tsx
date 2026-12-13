@@ -45,7 +45,7 @@ export default async function PhotoEditorPage() {
           <h1>
             Photo editor<span className="hero-dot">.</span>
           </h1>
-          <p>Quick edits, product pictures with labels and size lines, or a full layered editor. Free, and your photos never leave this device.</p>
+          <p>Made for jewellery photos: true metal colour, sparkle and clean white backgrounds, one-press shop-ready shots, plus product pictures with labels and a full layered editor. Free, and your photos never leave this device.</p>
         </div>
       </header>
 

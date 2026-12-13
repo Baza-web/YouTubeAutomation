@@ -23,6 +23,8 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 
 /* ------------------------------------------------------------------ loading */
 
+import { METALS, enhanceImageData, neutralGains, type Metal } from './jewellery';
+
 type Ort = any; // onnxruntime-web, loaded as a plain script (window.ort)
 
 const scriptPromises = new Map<string, Promise<void>>();
@@ -708,16 +710,143 @@ async function upscale(src: HTMLCanvasElement, scale: 2 | 4, onProgress: (msg: s
   return out;
 }
 
+
+/* ------------------------------------------------------------ jewellery shot */
+
+type ShotOpts = { metal: Metal; sparkle: number; bg: string; shadow: 'none' | 'soft' | 'reflection'; frame: 'square' | 'portrait'; fill: number };
+
+/**
+ * One press for a shop-ready jewellery picture: finds the piece, corrects the metal colour and adds sparkle
+ * (white balance taken from the backdrop only), then centres it on a plain colour with a soft shadow or a reflection.
+ */
+async function jewelleryShot(src: HTMLCanvasElement, o: ShotOpts, onProgress: (msg: string) => void): Promise<HTMLCanvasElement> {
+  const mask = await subjectMask(src, onProgress);
+  onProgress('Polishing the piece…');
+  await new Promise((rs) => setTimeout(rs, 20));
+  const W0 = src.width;
+  const H0 = src.height;
+  const mFull = makeCanvas(W0, H0);
+  const mctx = ctx2d(mFull);
+  mctx.imageSmoothingQuality = 'high';
+  mctx.drawImage(mask, 0, 0, W0, H0);
+  const alpha = mctx.getImageData(0, 0, W0, H0).data;
+  const n = W0 * H0;
+  const isSubject = (p: number) => alpha[p * 4 + 3] >= 128;
+
+  // Where the piece is.
+  let x0 = W0, y0 = H0, x1 = -1, y1 = -1;
+  for (let y = 0; y < H0; y++) {
+    for (let x = 0; x < W0; x++) {
+      if (alpha[(y * W0 + x) * 4 + 3] >= 40) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < 0) throw new Error('Could not find the jewellery in this photo. Try a photo with the piece on a plain background.');
+
+  // Metal colour and sparkle on the whole photo, then cut out.
+  const polished = cloneCanvas(src);
+  const pctx = ctx2d(polished);
+  const img = pctx.getImageData(0, 0, W0, H0);
+  const gains = neutralGains(img.data, n, (p) => alpha[p * 4 + 3] < 40) ?? neutralGains(img.data, n);
+  enhanceImageData(img, { metal: o.metal, sparkle: o.sparkle, whiteBg: 0 }, gains, isSubject);
+  pctx.putImageData(img, 0, 0);
+  const cut = subjectOnly(polished, mask);
+
+  // Frame: the piece fills `fill` of the frame, centred.
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  const ratio = o.frame === 'square' ? 1 : 4 / 5;
+  const room = o.shadow === 'reflection' ? 1.3 : 1.08; // space under the piece for a reflection or shadow
+  let H = Math.max(bh * room, bw / ratio) / o.fill;
+  let W = H * ratio;
+  const k = Math.min(1, MAX_SIDE / Math.max(W, H), Math.sqrt(MAX_AREA / (W * H)));
+  W = Math.round(W * k);
+  H = Math.round(H * k);
+  const dw = bw * k;
+  const dh = bh * k;
+  const dx = (W - dw) / 2;
+  const dy = (H - dh * room) / 2;
+  const bottom = dy + dh;
+
+  const out = makeCanvas(W, H);
+  const octx = ctx2d(out);
+  octx.imageSmoothingQuality = 'high';
+  octx.fillStyle = o.bg;
+  octx.fillRect(0, 0, W, H);
+  const dark = (() => {
+    const v = parseInt(o.bg.slice(1), 16);
+    return lumOfHex(v) < 90;
+  })();
+
+  if (o.shadow === 'soft') {
+    // A blurred copy of the outline, a little lower, plus a soft contact shadow under the piece.
+    const sil = makeCanvas(W, H);
+    const sctx = ctx2d(sil);
+    sctx.drawImage(cut, x0, y0, bw, bh, dx, dy + dh * 0.025, dw, dh);
+    sctx.globalCompositeOperation = 'source-in';
+    sctx.fillStyle = dark ? '#000' : '#3a3026';
+    sctx.fillRect(0, 0, W, H);
+    octx.globalAlpha = dark ? 0.5 : 0.22;
+    octx.drawImage(blurred(sil, Math.max(3, Math.max(dw, dh) / 45)), 0, 0);
+    const g = octx.createRadialGradient(W / 2, bottom, 0, W / 2, bottom, dw * 0.45);
+    g.addColorStop(0, 'rgba(0,0,0,0.28)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    octx.globalAlpha = 1;
+    octx.save();
+    octx.translate(W / 2, bottom);
+    octx.scale(1, Math.max(0.04, Math.min(0.12, (dh * 0.06) / Math.max(1, dw * 0.45))));
+    octx.translate(-W / 2, -bottom);
+    octx.fillStyle = g;
+    octx.fillRect(0, bottom - dw * 0.45, W, dw * 0.9);
+    octx.restore();
+  } else if (o.shadow === 'reflection') {
+    const rh = Math.round(dh * 0.4);
+    const refl = makeCanvas(W, rh);
+    const rctx = ctx2d(refl);
+    rctx.imageSmoothingQuality = 'high';
+    rctx.save();
+    rctx.translate(0, dh);
+    rctx.scale(1, -1);
+    rctx.drawImage(cut, x0, y0, bw, bh, dx, 0, dw, dh);
+    rctx.restore();
+    rctx.globalCompositeOperation = 'destination-in';
+    const g = rctx.createLinearGradient(0, 0, 0, rh);
+    g.addColorStop(0, 'rgba(0,0,0,0.32)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    rctx.fillStyle = g;
+    rctx.fillRect(0, 0, W, rh);
+    octx.drawImage(refl, 0, bottom + Math.max(1, dh * 0.01));
+  }
+  octx.drawImage(cut, x0, y0, bw, bh, dx, dy, dw, dh);
+  return out;
+}
+
+function lumOfHex(v: number): number {
+  return 0.2126 * ((v >> 16) & 255) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255);
+}
+
 /* ---------------------------------------------------------------------- UI */
 
-type Tool = 'cutout' | 'bgfx' | 'erase' | 'light' | 'colorize' | 'upscale';
+type Tool = 'jewel' | 'cutout' | 'bgfx' | 'erase' | 'light' | 'colorize' | 'upscale';
 const TOOLS: [Tool, string][] = [
+  ['jewel', 'Jewellery shot'],
   ['cutout', 'Remove background'],
-  ['bgfx', 'Blur background'],
-  ['erase', 'Erase objects'],
+  ['erase', 'Erase dust & marks'],
   ['light', 'Fix lighting'],
-  ['colorize', 'Colorize'],
   ['upscale', 'Upscale'],
+  ['bgfx', 'Blur background'],
+  ['colorize', 'Colorize'],
+];
+const SHOT_BACKGROUNDS = [
+  { label: 'White', color: '#ffffff' },
+  { label: 'Soft grey', color: '#f1f1f2' },
+  { label: 'Cream', color: '#f6efe4' },
+  { label: 'Blush', color: '#f7e8e6' },
+  { label: 'Black', color: '#0c0c0e' },
 ];
 const BACKGROUNDS = [
   { id: 'transparent', label: 'Transparent', color: null as string | null },
@@ -740,7 +869,7 @@ export function AiTools() {
   const [work, setWork] = useState<HTMLCanvasElement | null>(null);
   const [history, setHistory] = useState<HTMLCanvasElement[]>([]);
   const [fileName, setFileName] = useState('photo');
-  const [tool, setTool] = useState<Tool>('cutout');
+  const [tool, setTool] = useState<Tool>('jewel');
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [bg, setBg] = useState<string | null>(null);
@@ -754,6 +883,12 @@ export function AiTools() {
   const [lightKind, setLightKind] = useState<'exposure' | 'dark'>('exposure');
   const [lightStrength, setLightStrength] = useState(80);
   const [colourStrength, setColourStrength] = useState(100);
+  const [shotMetal, setShotMetal] = useState<Metal>('auto');
+  const [shotSparkle, setShotSparkle] = useState(45);
+  const [shotBg, setShotBg] = useState('#ffffff');
+  const [shotShadow, setShotShadow] = useState<ShotOpts['shadow']>('soft');
+  const [shotFrame, setShotFrame] = useState<ShotOpts['frame']>('square');
+  const [shotFill, setShotFill] = useState(78);
   const viewRef = useRef<HTMLCanvasElement>(null);
   const maskRef = useRef<HTMLCanvasElement | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -920,7 +1055,7 @@ export function AiTools() {
         }}
       >
         <p className="ai-drop-title">AI tools</p>
-        <p>Remove or blur a background, erase things, fix dark or washed-out light, colour an old black-and-white photo, or make a small photo bigger and sharper.</p>
+        <p>Made for jewellery: a one-press shop-ready shot on white, background removal, dust erasing, light fixing and sharper upscaling. Also blur backgrounds and colour old black-and-white photos.</p>
         <button type="button" onClick={() => fileRef.current?.click()}>
           Choose photo
         </button>
@@ -963,6 +1098,70 @@ export function AiTools() {
             </button>
           ))}
         </div>
+
+        {tool === 'jewel' && (
+          <section className="ai-card">
+            <p>One press for a shop-ready picture: finds the piece, gives the metal its true colour, adds sparkle, and centres it on a clean background with a soft shadow or a reflection.</p>
+            <h3>Metal</h3>
+            <div className="pe-chips">
+              {METALS.map((m) => (
+                <button key={m.id} type="button" className={`pe-chip${shotMetal === m.id ? ' is-on' : ' secondary'}`} onClick={() => setShotMetal(m.id)}>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <Strength label="Sparkle" value={shotSparkle} onChange={setShotSparkle} />
+            <h3>Background</h3>
+            <div className="pe-chips">
+              {SHOT_BACKGROUNDS.map((b) => (
+                <button key={b.color} type="button" className={`pe-chip${shotBg === b.color ? ' is-on' : ' secondary'}`} onClick={() => setShotBg(b.color)}>
+                  <span className="pe-swatch" style={{ background: b.color }} /> {b.label}
+                </button>
+              ))}
+              <label className={`pe-chip pe-color${SHOT_BACKGROUNDS.some((b) => b.color === shotBg) ? ' secondary' : ' is-on'}`}>
+                <input type="color" value={shotBg} onChange={(e) => setShotBg(e.target.value)} />
+                Colour
+              </label>
+            </div>
+            <h3>Under the piece</h3>
+            <div className="pe-chips">
+              {(
+                [
+                  ['soft', 'Soft shadow'],
+                  ['reflection', 'Reflection'],
+                  ['none', 'Nothing'],
+                ] as const
+              ).map(([id, label]) => (
+                <button key={id} type="button" className={`pe-chip${shotShadow === id ? ' is-on' : ' secondary'}`} onClick={() => setShotShadow(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <h3>Frame</h3>
+            <div className="pe-chips">
+              <button type="button" className={`pe-chip${shotFrame === 'square' ? ' is-on' : ' secondary'}`} onClick={() => setShotFrame('square')}>
+                Square 1:1 (shops)
+              </button>
+              <button type="button" className={`pe-chip${shotFrame === 'portrait' ? ' is-on' : ' secondary'}`} onClick={() => setShotFrame('portrait')}>
+                Portrait 4:5 (Instagram)
+              </button>
+            </div>
+            <Strength label="Piece size in frame" value={shotFill} min={50} max={92} onChange={setShotFill} />
+            <button
+              type="button"
+              onClick={() =>
+                run(
+                  (src, p) => jewelleryShot(src, { metal: shotMetal, sparkle: shotSparkle, bg: shotBg, shadow: shotShadow, frame: shotFrame, fill: shotFill / 100 }, p),
+                  () => setBg(null),
+                )
+              }
+              disabled={!!busy}
+            >
+              Make jewellery shot
+            </button>
+            <p className="pe-mode-note">Best with the piece on a plain backdrop. Very thin chains may need a closer photo. For a small photo, use Upscale first. First use downloads the cut-out model (91 MB) once.</p>
+          </section>
+        )}
 
         {tool === 'cutout' && (
           <section className="ai-card">

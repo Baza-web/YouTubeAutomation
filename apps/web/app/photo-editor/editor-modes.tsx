@@ -15,11 +15,11 @@ const ShadowStudio = dynamic(() => import('./product-studio/ShadowStudio'), {
 type Mode = 'quick' | 'ai' | 'product' | 'pro';
 
 const MODES: { id: Mode; label: string; blurb: string }[] = [
-  { id: 'quick', label: 'Quick edit', blurb: 'Crop, frame, rotate, brighten and add a look to one photo. Works well on a phone.' },
+  { id: 'quick', label: 'Quick edit', blurb: 'Jewellery fix (metal colour, sparkle, white background), crop, frame, rotate, brighten and looks. Works well on a phone.' },
   {
     id: 'ai',
     label: 'AI tools',
-    blurb: 'Remove or blur a background, erase objects, fix dark photos, colorize black & white, or upscale 2x or 4x, with AI that runs on this device.',
+    blurb: 'One-press jewellery shot on white with a shadow or reflection, remove backgrounds, erase dust, fix light and upscale, with AI that runs on this device.',
   },
   {
     id: 'product',

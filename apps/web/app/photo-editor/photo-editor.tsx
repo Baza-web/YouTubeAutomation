@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { LOOKS, applyLook } from './looks';
+import { METALS, NO_JEWELLERY, applyJewellery, type JewelleryOpts } from './jewellery';
 
 /**
  * Free photo editor — a stand-alone extra, separate from the video engine.
@@ -43,11 +44,12 @@ type Edit = {
   panX: number; // fraction of the output width
   panY: number; // fraction of the output height
   adjust: Adjust;
+  jewellery: JewelleryOpts;
   look: string; // '' = none
   lookAmount: number; // 0..100
 };
 
-const START: Edit = { frame: 'original', fit: 'fill', background: '#ffffff', rotation: 0, flip: false, zoom: 1, panX: 0, panY: 0, adjust: NO_ADJUST, look: '', lookAmount: 100 };
+const START: Edit = { frame: 'original', fit: 'fill', background: '#ffffff', rotation: 0, flip: false, zoom: 1, panX: 0, panY: 0, adjust: NO_ADJUST, jewellery: NO_JEWELLERY, look: '', lookAmount: 100 };
 
 const PREVIEW_MAX = 1000;
 const EXPORT_MAX = 4096;
@@ -134,6 +136,7 @@ function render(canvas: HTMLCanvasElement, img: HTMLImageElement, edit: Edit, ma
   ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
   ctx.restore();
   if (original) return;
+  applyJewellery(ctx, w, h, edit.jewellery);
   if (edit.look) applyLook(ctx, w, h, edit.look, edit.lookAmount);
   applyAdjust(ctx, w, h, edit.adjust);
 }
@@ -205,6 +208,7 @@ export function PhotoEditor() {
   }, []);
 
   const update = (patch: Partial<Edit>) => setEdit((prev) => (img ? clampPan(img, { ...prev, ...patch }) : { ...prev, ...patch }));
+  const jewel = (patch: Partial<JewelleryOpts>) => setEdit((prev) => ({ ...prev, jewellery: { ...prev.jewellery, ...patch } }));
   const adjust = (patch: Partial<Adjust>) => setEdit((prev) => ({ ...prev, adjust: { ...prev.adjust, ...patch } }));
 
   const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -321,6 +325,25 @@ export function PhotoEditor() {
       </div>
 
       <div className="pe-panel">
+        <section className="pe-group card">
+          <h3>Jewellery</h3>
+          <p className="pe-hint">True metal colour, extra sparkle and a clean white backdrop.</p>
+          <div className="pe-chips" role="group" aria-label="Metal">
+            {METALS.map((m) => (
+              <button key={m.id} type="button" className={edit.jewellery.metal === m.id ? 'pe-chip is-on' : 'pe-chip secondary'} onClick={() => jewel({ metal: m.id })}>
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <Slider label="Sparkle" value={edit.jewellery.sparkle} min={0} max={100} unit="%" onChange={(v) => jewel({ sparkle: v })} />
+          <Slider label="White background" value={edit.jewellery.whiteBg} min={0} max={100} unit="%" onChange={(v) => jewel({ whiteBg: v })} />
+          <div className="pe-chips">
+            <button type="button" className="pe-chip secondary" onClick={() => jewel({ metal: 'auto', sparkle: 45, whiteBg: 75 })}>
+              ✨ One-tap jewellery fix
+            </button>
+          </div>
+        </section>
+
         <section className="pe-group card">
           <h3>Frame</h3>
           <div className="pe-chips">
