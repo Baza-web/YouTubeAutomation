@@ -2273,6 +2273,18 @@ body::before {
   }
 }
 
+/* Small phones: four links (Dashboard, Brands, Photo editor, Admin/Billing)
+   must fit on one row without the last one being cut off. */
+@media (max-width: 480px) {
+  .site-links {
+    justify-content: space-between;
+  }
+  .site-links a {
+    padding: 0.42rem 0.5rem;
+    font-size: 0.8rem;
+  }
+}
+
 /* --- page header ---------------------------------------------------------- */
 .hero {
   display: grid;
