@@ -1452,3 +1452,9 @@ titles mistaken for notes, 6/6 made-up cases; `tsc --noEmit` clean.
 **Owner's call (not changed by us):** the live gem-boutique video titled "OFF-NICHE FLAG: footage
 shows a man spraying a black supercar…" can be renamed or taken down in YouTube Studio; the waiting
 "Red Ferrari at golden hour (off-niche…)" can be retitled or rejected on its card.
+
+## Photo editor tab (2026-12-13)
+
+A stand-alone "Photo editor" tab in the top bar (`/photo-editor`), separate from the content engine. It runs entirely in the browser: open a photo, pick a frame (original, 1:1, 4:5, 9:16, 16:9), fill or fit with a background colour, rotate, mirror, zoom and drag, adjust brightness, contrast, saturation and warmth, then download JPG or PNG (or Save to Photos / Share on phones that support it). Nothing is uploaded or saved on the server. Signed-out visitors are sent to /login.
+
+Live check (phone and desktop, generated test picture only): tab shows in the bar, editing works, Download JPG gave a real 1600×1600 JPEG, no page errors, no sideways scroll. The phone top bar was tightened so all four links fit. Screenshots: `backups/screenshots/2026-12-13/photo-editor-*.png`. Background removal (Phase 2 in `docs/photo-editing-phase0.md`) is not built yet.
