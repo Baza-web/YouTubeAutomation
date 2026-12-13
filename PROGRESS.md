@@ -1404,3 +1404,51 @@ The owner asked for `wide-trace/open-higgsfield` "for AI Studio to generate vide
 - Tests: 20 checks against a local stand-in service (key format, provider choice, model list, caption cleaning, request shape, polling, resume, still-cooking, refused prompt, out of credits) — all pass. **Not tested against the real Higgsfield service**: no key is on the site yet, and a real clip costs credits.
 
 To switch it on: add `HIGGSFIELD_API_KEY` (from Higgsfield's API keys page, `id:secret`) in Vercel → Settings → Environment Variables, redeploy, then press "Turn on" under AI Studio → AI generated video on a brand.
+
+## YouTube agent skill installed, and what it found in the real titles (2026-12-13)
+
+**Installed:** `Jakeschincariol/youtube-agent-skill` (MIT, commit `a2feb21`) — eleven skills in
+`.claude/skills/yt-*` (`/yt-script`, `/yt-package`, `/yt-seo`, `/yt-shorts`, `/yt-plan`,
+`/yt-viral`, `/yt-retention`, `/yt-edit`, `/yt-chapters`, `/yt-comment`, `/yt-audit`) with their six
+Python tools, plus `LICENSE-youtube-agent-skill`. Every file was read first: the tools use only the
+Python standard library, only read the files they are given, and make no network or shell calls.
+Each skill got a "House rules for this project" block: the brand is the voice (no
+`~/.claude/youtube/voice.md` here), never invent a fact, kids brands follow docs/compliance.md,
+nothing is approved/published/changed by the skill, database reads only, never touch Drive.
+
+**First use — look-only check of all 331 YouTube items** (title checker `yt-package/title.py`, hook
+scorer `yt-script/hookscore.py`; read-only query, nothing changed):
+
+| Finding | Numbers |
+| --- | --- |
+| Titles that were notes to the owner, not titles ("OFF-NICHE FLAG: … recommend the approver reject") | 14 — **1 is live on gem-boutique's YouTube**, 1 is waiting on gem-boutique, 12 rejected |
+| Titles over YouTube's 100-character limit (the publisher cuts them) | 11 (2 waiting in tiny-tunes AI Studio) |
+| On-screen line repeats the title's words (the skill: "same promise, different words") | 34 of 58 waiting |
+| On-screen lines that open with "pov" | 251 of 251 — all written 5–9 Dec, before the 12 Dec "vary the opening" change; no clip written since to judge it |
+| Waiting titles that describe the camera shot ("Showing off…", "Opening…") | 9 of 58 |
+| Title score vs the owner's own choices | published avg 59, rejected avg 65 — the score does **not** predict what the owner keeps, so it is not used to block anything |
+
+The hook scorer is built for 9–24-word spoken openings, so its numbers on our short on-screen lines
+(avg ~37) are not meaningful; it is kept for AI Studio scripts.
+
+**Fixed (from the findings):**
+- `apps/api/src/render/public-title.ts` (new): `publicTitle()` removes a bracketed note to the owner
+  ("(off-niche…, needs human decision)") and cuts at a word to YouTube's 100 characters;
+  `looksLikeOwnerNote()` spots a title that is a note as a whole. Both AI title writers
+  (`ai-drive-caption-writer.ts`, `ai-idea-generator.ts`) pass their title through `publicTitle()`.
+- Human Studio and Auto Post (`drive-library-ingest.service.ts`, `drive-auto-post-ingest.service.ts`):
+  a note-title goes back to the writer for a rewrite, the same way a Manager flag does (logged as
+  "The title read like a note to you…").
+- Auto Post only: if the rewrite is still a note, the clip is **held on the Review tab for the owner**
+  instead of being posted automatically. This adds a human look; it never skips one.
+- Writer instructions: subject in the first 40 characters (phones cut there), say what the viewer
+  gets rather than describing the shot, the on-screen line says something the title does not, and
+  never a note to the owner in the title.
+
+**Tests:** 9/9 title clean-up cases + all 331 real titles (none empty, none over 100, only the 16
+expected changed); note check on real titles: 14/14 notes handled (8 sent back, 6 cleaned), 0 ordinary
+titles mistaken for notes, 6/6 made-up cases; `tsc --noEmit` clean.
+
+**Owner's call (not changed by us):** the live gem-boutique video titled "OFF-NICHE FLAG: footage
+shows a man spraying a black supercar…" can be renamed or taken down in YouTube Studio; the waiting
+"Red Ferrari at golden hour (off-niche…)" can be retitled or rejected on its card.

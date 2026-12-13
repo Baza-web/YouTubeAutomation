@@ -6,6 +6,7 @@ import { extractPreviewFrames } from '../render/drive-frame-extractor.js';
 import type { DriveCaptionWriter } from '../render/drive-caption-writer.interface.js';
 import { logActivity } from '../activity/activity-log.service.js';
 import type { ManagerReviewer } from '../review/manager-reviewer.interface.js';
+import { looksLikeOwnerNote, TITLE_IS_A_NOTE_FEEDBACK } from '../render/public-title.js';
 import { uploadClip } from './drive-library-ingest.service.js';
 
 /**
@@ -88,16 +89,27 @@ export class DriveAutoPostIngestService {
     // approved-by-default review (safeManagerReview's failure fallback)
     // is the worst case, same as everywhere else, not a new risk specific
     // to Auto Post.
-    const review = await this.safeManagerReview({
-      niche: this.brandNiche,
-      audience: this.brandAudience,
-      toneNotes,
-      topic,
-      contentText: `Caption: ${caption}`,
-    });
+    // A title that is really a note to the owner ("OFF-NICHE FLAG: …")
+    // goes back to the writer the same way a Manager flag does
+    // (public-title.ts) — it must never reach YouTube as the public title.
+    const titleIsNote = looksLikeOwnerNote(topic);
+    const review = titleIsNote
+      ? { approved: false, feedback: TITLE_IS_A_NOTE_FEEDBACK }
+      : await this.safeManagerReview({
+          niche: this.brandNiche,
+          audience: this.brandAudience,
+          toneNotes,
+          topic,
+          contentText: `Caption: ${caption}`,
+        });
 
     if (!review.approved) {
-      await logActivity(item.id, 'Manager', 'Flagged the caption for a revision', review.feedback);
+      await logActivity(
+        item.id,
+        'Manager',
+        titleIsNote ? 'The title read like a note to you, not a public title — asked for a new one' : 'Flagged the caption for a revision',
+        review.feedback,
+      );
       const revised = await this.captionWriter.write({
         fileName: claimed.fileName,
         niche: this.brandNiche,
@@ -129,6 +141,20 @@ export class DriveAutoPostIngestService {
       rawAssetPath: assetPath,
       hookOverlay,
     });
+
+    // Still a note after the rewrite: no one would see it before it posts,
+    // so it waits for the owner on the brand page like any Human Studio
+    // clip instead of going out under that title. This only ever adds a
+    // human look; it never skips one.
+    if (looksLikeOwnerNote(topic)) {
+      await logActivity(
+        item.id,
+        'Publishing',
+        'Held for you — not posted automatically',
+        'The title still read like a note to you rather than a public title after a rewrite. Give it a real title, then approve or reject it.',
+      );
+      return this.contentRepo.findById(item.id);
+    }
 
     // Auto-approve: the one intentional bypass of ApprovalService.decide()
     // in this app. Still writes an ApprovalDecision row (so approval

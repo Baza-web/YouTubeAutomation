@@ -1,5 +1,6 @@
 import { PLATFORMS } from '@baza/shared';
 import type { Idea, IdeaGenerator, MoodboardContext } from './idea-generator.interface.js';
+import { publicTitle } from './public-title.js';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
@@ -14,8 +15,10 @@ element shaped exactly like:
 {"topic": "...", "caption": "...", "platform": "YOUTUBE"}
 
 "topic" is a one-line title for the short/reel; on YouTube it is posted
-as the public title, so keep it under 60 characters and use the words
-someone would search for (no hashtags, no emoji). "caption" is the
+as the public title, so keep it under 60 characters (YouTube refuses
+over 100), put the subject in the first 40 characters, and use the
+words someone would search for (no hashtags, no emoji, no notes to the
+studio). "caption" is the
 actual social-post caption text, ready to post as-is: a first line that
 works as a hook on its own, one or two short lines of substance, one
 simple call to action, then 3 to 5 hashtags on the last line (one or
@@ -121,6 +124,6 @@ function parseIdeas(text: string, enabledPlatforms: MoodboardContext['enabledPla
       typeof e.platform === 'string' && PLATFORMS.includes(e.platform as (typeof PLATFORMS)[number]) && enabledPlatforms.includes(e.platform as (typeof PLATFORMS)[number])
         ? (e.platform as (typeof PLATFORMS)[number])
         : enabledPlatforms[i % enabledPlatforms.length];
-    return { topic: e.topic, caption: e.caption, platform };
+    return { topic: publicTitle(e.topic), caption: e.caption, platform };
   });
 }

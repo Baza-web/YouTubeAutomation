@@ -1,4 +1,5 @@
 import type { DriveCaptionInput, DriveCaptionResult, DriveCaptionWriter } from './drive-caption-writer.interface.js';
+import { publicTitle } from './public-title.js';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
@@ -61,6 +62,13 @@ exactly like:
 is posted as the public title — so write it for a viewer: under 60
 characters, naming the actual subject in the words someone would search
 for, no hashtags, no emoji, and no promise the clip does not deliver.
+Put the subject in the first 40 characters (phones cut the rest). Say
+what the viewer gets to see, not a description of the camera shot ("a
+tour of my gem shelf" rather than "Showing off the gem shelf"). The
+on-screen line and the title work as a pair: the on-screen line says
+something the title does not, in different words, for the same clip.
+Never put a note to the owner or the studio in the title (nothing like
+"off-niche" or "needs review") — that goes in "nicheReason" only.
 "caption" is the actual ready-to-post caption, in the shape above.
 "hookOverlay" is the short on-screen line (<=40 chars).`;
 
@@ -150,7 +158,7 @@ function parseCaption(text: string, sawFrames: boolean): DriveCaptionResult {
     throw new Error(`Drive caption writer response missing topic/caption: ${JSON.stringify(raw)}`);
   }
   return {
-    topic: e.topic,
+    topic: publicTitle(e.topic),
     caption: e.caption,
     hookOverlay: typeof e.hookOverlay === 'string' ? clampOverlay(e.hookOverlay) : 'POV:',
     // Only an explicit "false" from a writer that really saw the clip sets

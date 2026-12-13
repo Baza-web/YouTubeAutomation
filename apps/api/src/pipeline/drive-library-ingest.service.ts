@@ -8,6 +8,7 @@ import { extractPreviewFrames } from '../render/drive-frame-extractor.js';
 import type { DriveCaptionWriter } from '../render/drive-caption-writer.interface.js';
 import { logActivity } from '../activity/activity-log.service.js';
 import type { ManagerReviewer } from '../review/manager-reviewer.interface.js';
+import { looksLikeOwnerNote, TITLE_IS_A_NOTE_FEEDBACK } from '../render/public-title.js';
 
 /** What one ingest attempt did: drafted a clip, or set one aside because it does not fit the brand's niche. */
 export type DriveIngestOutcome =
@@ -134,16 +135,27 @@ export class DriveLibraryIngestService {
       nicheNote,
     );
 
-    const review = await this.safeManagerReview({
-      niche: this.brandNiche,
-      audience: this.brandAudience,
-      toneNotes,
-      topic,
-      contentText: `Caption: ${caption}\nOn-screen hook: ${hookOverlay}`,
-    });
+    // A title that is really a note to the owner ("OFF-NICHE FLAG: …")
+    // goes back to the writer the same way a Manager flag does
+    // (public-title.ts) — it must never reach YouTube as the public title.
+    const titleIsNote = looksLikeOwnerNote(topic);
+    const review = titleIsNote
+      ? { approved: false, feedback: TITLE_IS_A_NOTE_FEEDBACK }
+      : await this.safeManagerReview({
+          niche: this.brandNiche,
+          audience: this.brandAudience,
+          toneNotes,
+          topic,
+          contentText: `Caption: ${caption}\nOn-screen hook: ${hookOverlay}`,
+        });
 
     if (!review.approved) {
-      await logActivity(item.id, 'Manager', 'Flagged the caption/hook for a revision', review.feedback);
+      await logActivity(
+        item.id,
+        'Manager',
+        titleIsNote ? 'The title read like a note to you, not a public title — asked for a new one' : 'Flagged the caption/hook for a revision',
+        review.feedback,
+      );
       const revised = await this.captionWriter.write({
         fileName: claimed.fileName,
         niche: this.brandNiche,

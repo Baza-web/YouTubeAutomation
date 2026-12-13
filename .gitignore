@@ -17,3 +17,4 @@ next-env.d.ts
 
 # generated output from the demo pipeline
 apps/api/output/
+__pycache__/
