@@ -80,3 +80,15 @@ was not copied. It runs inside a shadow root so its styles and ours stay separat
 `apps/web/app/photo-editor/product-studio/LICENSE-product-image-studio`.
 
 All three modes are free: no paid service, no API key, nothing uploaded.
+
+## Update (2026-12-13): AI tools
+
+`codegramdev/awesome-ai-image-tools` was reviewed. It is a list of links to commercial websites, with no code or models, so it cannot be installed, and most of the sites it lists charge per image. The categories it lists (background removal, object erase, upscaling) were built instead as the **AI tools** mode, using free open models that run in the browser:
+
+| Tool | Model | Licence | First download |
+| --- | --- | --- | --- |
+| Remove background | IS-Net general-use (rembg release), fp16 weights | Apache-2.0 | 91 MB |
+| Erase objects | MI-GAN 512 (IOPaint), exported to ONNX | MIT | 27 MB |
+| Upscale 2x / 4x | ESRGAN-medium (UpscalerJS) | MIT | 3 MB each |
+
+Runtimes: onnxruntime-web 1.31.1 (MIT) and TensorFlow.js 4.22.0 (Apache-2.0), self-hosted. Nothing is sent to a server, and the tools keep working on later visits because the models stay in the browser's cache.

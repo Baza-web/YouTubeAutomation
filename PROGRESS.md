@@ -1462,3 +1462,20 @@ Live check (phone and desktop, generated test picture only): tab shows in the ba
 ### Photo editor: Product studio and Pro editor (2026-12-13)
 
 The tab now has three modes: Quick edit (ours), Product studio (adapted from Product Image Studio, MIT) and Pro editor (PhotoCraft 0.24.6, MIT/Apache-2.0, official web build hosted in `apps/web/public/photocraft`). Details and licences: `docs/photo-editing-phase0.md`. Live check on desktop and phone with made-up test pictures: Product studio loaded a picture, Cutout ran, PNG export downloaded a real file; Pro editor started in about 4 seconds on desktop (after adding the one file missing from the release zip); no page errors, no sideways scroll. Screenshots: `backups/screenshots/2026-12-13/photo-editor-*-modes-*.png`.
+
+### Photo editor: AI tools (2026-12-13)
+
+Asked to check codegramdev/awesome-ai-image-tools. It is only a README list of links to paid or freemium websites (remove.bg, Slazzer, Cleanup.pictures, Let's Enhance, VanceAI, Pixlr, Fotor and others). It has no code, so there is nothing to install. Instead, the same three jobs were built as a new **AI tools** mode in the Photo editor. They run free on the person's own device and nothing is uploaded.
+
+- **Remove background**: IS-Net general-use (from rembg's release, Apache-2.0), stored with fp16 weights (91 MB, downloaded once on first use). Results can show transparent, white, soft grey, black or a custom colour.
+- **Erase objects**: you paint over the thing, then press Erase. Uses MI-GAN 512 (from IOPaint/Sanster, MIT), exported to ONNX (27 MB). The painted area is grown slightly and pasted back with a soft edge so no seam shows.
+- **Upscale 2x / 4x**: ESRGAN-medium from UpscalerJS (MIT, 3 MB per size), run in tiles, keeps transparency, longest side at most 4096 px.
+- The models run in onnxruntime-web 1.31.1 (WebGPU when the browser has it, otherwise WebAssembly) and TensorFlow.js 4.22.0, all served from our own site (`/ai`, `/ai-models`). Each model is kept in the browser cache after its first download. Sources, checksums and licences are in `apps/web/public/ai-models/README.txt` and `apps/web/public/ai/LICENSES.txt`.
+- Live check on youtube.baza-boutique.com, look-only, with made-up test pictures, on a slow software-graphics test browser:
+  - Erase: 6–8 s. The spot became plain background, at most 3 colour levels off.
+  - Remove background: 16.8 s. Corners came out fully transparent, the subject fully solid, and the PNG download kept transparency (900×700 RGBA).
+  - Upscale 2x: 300×233 became 600×466 in 51.6 s.
+  - Desktop and iPhone 13: no page errors, no sideways scrolling.
+  - Real computers with a graphics card are much faster; phones are slower.
+- Repo and backups are about 150 MB bigger because the models live in `public/`.
+- Screenshots: `backups/screenshots/2026-12-13/photo-editor-ai-*.png`.

@@ -595,7 +595,7 @@ export function AiTools() {
               type="button"
               role="tab"
               aria-selected={tool === id}
-              className={`pe-chip${tool === id ? ' is-on' : ''}`}
+              className={`pe-chip${tool === id ? ' is-on' : ' secondary'}`}
               onClick={() => setTool(id)}
               disabled={!!busy}
             >
@@ -614,11 +614,11 @@ export function AiTools() {
             <h3>Background</h3>
             <div className="pe-chips">
               {BACKGROUNDS.map((b) => (
-                <button key={b.id} type="button" className={`pe-chip${(bg ?? 'transparent') === b.id ? ' is-on' : ''}`} onClick={() => setBg(b.id)}>
+                <button key={b.id} type="button" className={`pe-chip${(bg ?? 'transparent') === b.id ? ' is-on' : ' secondary'}`} onClick={() => setBg(b.id)}>
                   {b.label}
                 </button>
               ))}
-              <label className={`pe-chip pe-color${bg === 'custom' ? ' is-on' : ''}`}>
+              <label className={`pe-chip pe-color${bg === 'custom' ? ' is-on' : ' secondary'}`}>
                 <input
                   type="color"
                   value={customBg}
@@ -658,7 +658,7 @@ export function AiTools() {
             <p>Makes the photo bigger and sharper: good for small product photos or old pictures.</p>
             <div className="pe-chips">
               {([2, 4] as const).map((s) => (
-                <button key={s} type="button" className={`pe-chip${scale === s ? ' is-on' : ''}`} onClick={() => setScale(s)}>
+                <button key={s} type="button" className={`pe-chip${scale === s ? ' is-on' : ' secondary'}`} onClick={() => setScale(s)}>
                   {s}x → {work.width * s} × {work.height * s}
                 </button>
               ))}
