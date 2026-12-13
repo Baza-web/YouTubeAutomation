@@ -260,14 +260,18 @@ async function eraseObjects(src: HTMLCanvasElement, mask: HTMLCanvasElement, onP
   ictx.fillStyle = '#ffffff';
   ictx.fillRect(0, 0, S, S);
   ictx.drawImage(src, x, y, cw, ch, 0, 0, S, S);
+  // Grow the painted area a little so soft object edges are filled too.
   const m = makeCanvas(S, S);
-  ctx2d(m).drawImage(mask, x, y, cw, ch, 0, 0, S, S);
+  const mctx2 = ctx2d(m);
+  mctx2.filter = 'blur(4px)';
+  mctx2.drawImage(mask, x, y, cw, ch, 0, 0, S, S);
+  mctx2.filter = 'none';
   const ip = ictx.getImageData(0, 0, S, S).data;
   const mp = ctx2d(m).getImageData(0, 0, S, S).data;
   const N = S * S;
   const input = new Float32Array(4 * N);
   for (let p = 0, i = 0; p < N; p++, i += 4) {
-    const k = mp[i + 3] > 120 ? 1 : 0;
+    const k = mp[i + 3] > 8 ? 1 : 0;
     input[p] = 0.5 - k;
     input[N + p] = (ip[i] / 127.5 - 1) * (1 - k);
     input[2 * N + p] = (ip[i + 1] / 127.5 - 1) * (1 - k);
@@ -290,8 +294,17 @@ async function eraseObjects(src: HTMLCanvasElement, mask: HTMLCanvasElement, onP
   const pctx = ctx2d(patch);
   pctx.imageSmoothingQuality = 'high';
   pctx.drawImage(filled, 0, 0, cw, ch);
+  // Keep the (slightly grown) painted area with a soft edge, so no seam shows.
+  const feather = Math.max(2, Math.round(Math.min(cw, ch) / 120));
+  const soft = makeCanvas(cw, ch);
+  const sctx = ctx2d(soft);
+  sctx.filter = `blur(${feather}px)`;
+  sctx.drawImage(mask, x, y, cw, ch, 0, 0, cw, ch);
+  sctx.drawImage(mask, x, y, cw, ch, 0, 0, cw, ch);
+  sctx.filter = 'none';
+  sctx.drawImage(mask, x, y, cw, ch, 0, 0, cw, ch);
   pctx.globalCompositeOperation = 'destination-in';
-  pctx.drawImage(mask, x, y, cw, ch, 0, 0, cw, ch);
+  pctx.drawImage(soft, 0, 0);
   const result = cloneCanvas(src);
   ctx2d(result).drawImage(patch, x, y);
   return result;
