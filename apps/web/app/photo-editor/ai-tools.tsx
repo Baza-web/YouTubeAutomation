@@ -1,17 +1,22 @@
 'use client';
 
 /**
- * AI tools for the photo editor: remove background, erase objects, upscale.
+ * AI tools for the photo editor.
  *
- * Everything runs in the visitor's browser. The models and the engines that
- * run them are files on this site (public/ai and public/ai-models), so no
+ * Everything runs in the visitor's browser. The models and the engine that
+ * runs them are files on this site (public/ai and public/ai-models), so no
  * photo — and no request about a photo — goes to anyone else.
  *
- *  - Remove background: IS-Net "general use" (Apache-2.0), run by ONNX Runtime Web (MIT).
- *  - Erase objects:     MI-GAN (MIT), run by ONNX Runtime Web.
- *  - Upscale 2x / 4x:   ESRGAN "medium" models from UpscalerJS (MIT), run by TensorFlow.js (Apache-2.0).
+ *  - Remove background / blur background / black-and-white background:
+ *                        IS-Net "general use" (Apache-2.0)
+ *  - Erase objects:      MI-GAN (MIT)
+ *  - Fix lighting:       Illumination-Adaptive-Transformer, IAT (Apache-2.0), two sets of weights
+ *  - Colorize:           Zhang et al. "Real-Time User-Guided Image Colorization" (BSD-2-Clause)
+ *  - Upscale 2x / 4x:    Real-ESRGAN realesr-general-x4v3 (BSD-3-Clause)
+ *  - Auto colour:        plain maths, no model
  *
- * Sources, checksums and licences: public/ai-models/README.txt.
+ * All models run in ONNX Runtime Web (MIT). Sources, checksums and licences:
+ * public/ai-models/README.txt.
  */
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
@@ -19,7 +24,6 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 /* ------------------------------------------------------------------ loading */
 
 type Ort = any; // onnxruntime-web, loaded as a plain script (window.ort)
-type Tf = any; // TensorFlow.js, loaded as a plain script (window.tf)
 
 const scriptPromises = new Map<string, Promise<void>>();
 function loadScript(src: string): Promise<void> {
@@ -46,13 +50,6 @@ async function getOrt(): Promise<Ort> {
   const ort = (window as any).ort;
   ort.env.wasm.wasmPaths = '/ai/ort/';
   return ort;
-}
-
-async function getTf(): Promise<Tf> {
-  await loadScript('/ai/tf/tf.min.js');
-  const tf = (window as any).tf;
-  await tf.ready();
-  return tf;
 }
 
 const MODEL_CACHE = 'baza-ai-models-v1';
@@ -106,13 +103,18 @@ async function fetchModel(urls: string[], totalBytes: number, onProgress: (done:
   return out;
 }
 
+type ModelInfo = { key: string; urls: string[]; bytes: number };
+
 const sessions = new Map<string, Promise<any>>();
-function getSession(key: string, urls: string[], bytes: number, onProgress: (d: number, t: number) => void): Promise<any> {
-  let p = sessions.get(key);
+function getSession(m: ModelInfo, onProgress: (msg: string) => void): Promise<any> {
+  let p = sessions.get(m.key);
   if (!p) {
     p = (async () => {
       const ort = await getOrt();
-      const model = await fetchModel(urls, bytes, onProgress);
+      const model = await fetchModel(m.urls, m.bytes, (d, t) =>
+        onProgress(`Downloading the AI model (first time only): ${Math.max(1, Math.round(d / 1e6))} of ${Math.max(1, Math.round(t / 1e6))} MB`),
+      );
+      onProgress('Starting the AI model…');
       const providers = (navigator as any).gpu ? ['webgpu', 'wasm'] : ['wasm'];
       try {
         return await ort.InferenceSession.create(model, { executionProviders: providers, graphOptimizationLevel: 'all' });
@@ -120,18 +122,22 @@ function getSession(key: string, urls: string[], bytes: number, onProgress: (d: 
         return await ort.InferenceSession.create(model, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
       }
     })();
-    p.catch(() => sessions.delete(key));
-    sessions.set(key, p);
+    p.catch(() => sessions.delete(m.key));
+    sessions.set(m.key, p);
   }
   return p;
 }
 
-const ISNET = {
+const ISNET: ModelInfo = {
   key: 'isnet',
   urls: ['/ai-models/isnet/isnet-general-use-fp16w.onnx.part0', '/ai-models/isnet/isnet-general-use-fp16w.onnx.part1'],
   bytes: 90653491,
 };
-const MIGAN = { key: 'migan', urls: ['/ai-models/migan/migan-512.onnx'], bytes: 26639447 };
+const MIGAN: ModelInfo = { key: 'migan', urls: ['/ai-models/migan/migan-512.onnx'], bytes: 26639447 };
+const IAT_EXPOSURE: ModelInfo = { key: 'iat-exposure', urls: ['/ai-models/iat/iat-exposure.onnx'], bytes: 530010 };
+const IAT_DARK: ModelInfo = { key: 'iat-lol', urls: ['/ai-models/iat/iat-lol.onnx'], bytes: 530010 };
+const COLORIZE: ModelInfo = { key: 'colorize', urls: ['/ai-models/colorize/colorize-siggraph17.onnx.part0', '/ai-models/colorize/colorize-siggraph17.onnx.part1'], bytes: 68163453 };
+const REALESRGAN: ModelInfo = { key: 'realesrgan', urls: ['/ai-models/realesrgan/realesr-general-x4v3.onnx'], bytes: 2451221 };
 
 /* ------------------------------------------------------------- canvas utils */
 
@@ -152,28 +158,76 @@ function cloneCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
   return c;
 }
 
+function resized(src: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement {
+  const c = makeCanvas(w, h);
+  const cx = ctx2d(c);
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+
 function hasTransparency(c: HTMLCanvasElement): boolean {
   const d = ctx2d(c).getImageData(0, 0, c.width, c.height).data;
   for (let i = 3; i < d.length; i += 16) if (d[i] < 250) return true;
   return false;
 }
 
+/** RGB pixels of a canvas as a [1,3,h,w] float tensor in 0..1. */
+function toPlanes(c: HTMLCanvasElement): Float32Array {
+  const d = ctx2d(c).getImageData(0, 0, c.width, c.height).data;
+  const n = c.width * c.height;
+  const t = new Float32Array(3 * n);
+  for (let p = 0, i = 0; p < n; p++, i += 4) {
+    t[p] = d[i] / 255;
+    t[n + p] = d[i + 1] / 255;
+    t[2 * n + p] = d[i + 2] / 255;
+  }
+  return t;
+}
+
+/** Bilinear lookup tables for stretching a small map (sw×sh) over a big picture (dw×dh). */
+function stretchTable(src: number, dst: number) {
+  const i0 = new Int32Array(dst);
+  const i1 = new Int32Array(dst);
+  const f = new Float32Array(dst);
+  const k = src / dst;
+  for (let x = 0; x < dst; x++) {
+    const s = Math.min(src - 1, Math.max(0, (x + 0.5) * k - 0.5));
+    i0[x] = Math.floor(s);
+    i1[x] = Math.min(src - 1, i0[x] + 1);
+    f[x] = s - i0[x];
+  }
+  return { i0, i1, f };
+}
+
+const canFilter = (() => {
+  if (typeof document === 'undefined') return false;
+  try {
+    const c = document.createElement('canvas').getContext('2d') as any;
+    return !!c && typeof c.filter === 'string';
+  } catch {
+    return false;
+  }
+})();
+
 const MAX_SIDE = 4096;
+const MAX_AREA = 16_000_000; // stays inside every browser's canvas limit (Safari: about 16.7 million pixels)
+
+const progressDl = (onProgress: (m: string) => void) => (m: string) => onProgress(m);
 
 /* ---------------------------------------------------------------- the tools */
 
-async function removeBackground(src: HTMLCanvasElement, onProgress: (msg: string) => void): Promise<HTMLCanvasElement> {
-  const session = await getSession(ISNET.key, ISNET.urls, ISNET.bytes, (d, t) =>
-    onProgress(`Downloading the AI model (first time only): ${Math.round(d / 1e6)} of ${Math.round(t / 1e6)} MB`),
-  );
+/** The subject mask from IS-Net at 1024×1024 (alpha = subject), kept per picture so effects can reuse it. */
+const maskCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+async function subjectMask(src: HTMLCanvasElement, onProgress: (msg: string) => void): Promise<HTMLCanvasElement> {
+  const cached = maskCache.get(src);
+  if (cached) return cached;
+  const session = await getSession(ISNET, progressDl(onProgress));
   onProgress('Finding the subject…');
   const ort = (window as any).ort;
   const S = 1024;
-  const small = makeCanvas(S, S);
-  const sctx = ctx2d(small);
-  sctx.imageSmoothingQuality = 'high';
-  sctx.drawImage(src, 0, 0, S, S);
-  const px = sctx.getImageData(0, 0, S, S).data;
+  const small = resized(src, S, S);
+  const px = ctx2d(small).getImageData(0, 0, S, S).data;
   let max = 1;
   for (let i = 0; i < px.length; i += 4) max = Math.max(max, px[i], px[i + 1], px[i + 2]);
   const input = new Float32Array(3 * S * S);
@@ -182,8 +236,7 @@ async function removeBackground(src: HTMLCanvasElement, onProgress: (msg: string
     input[S * S + p] = px[i + 1] / max - 0.5;
     input[2 * S * S + p] = px[i + 2] / max - 0.5;
   }
-  const feeds: Record<string, any> = { [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, S, S]) };
-  const out = await session.run(feeds);
+  const out = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, S, S]) });
   const pred: Float32Array = out[session.outputNames[0]].data;
   let lo = Infinity;
   let hi = -Infinity;
@@ -192,25 +245,104 @@ async function removeBackground(src: HTMLCanvasElement, onProgress: (msg: string
     if (pred[i] > hi) hi = pred[i];
   }
   const range = hi - lo || 1;
-  const maskSmall = makeCanvas(S, S);
-  const mctx = ctx2d(maskSmall);
+  const mask = makeCanvas(S, S);
+  const mctx = ctx2d(mask);
   const mImg = mctx.createImageData(S, S);
-  for (let p = 0; p < S * S; p++) {
-    const a = Math.round(((pred[p] - lo) / range) * 255);
-    mImg.data[p * 4] = 0;
-    mImg.data[p * 4 + 1] = 0;
-    mImg.data[p * 4 + 2] = 0;
-    mImg.data[p * 4 + 3] = a;
-  }
+  for (let p = 0; p < S * S; p++) mImg.data[p * 4 + 3] = Math.round(((pred[p] - lo) / range) * 255);
   mctx.putImageData(mImg, 0, 0);
-  onProgress('Cutting out…');
+  maskCache.set(src, mask);
+  return mask;
+}
+
+/** The subject alone (everything else transparent), at full size. */
+function subjectOnly(src: HTMLCanvasElement, mask: HTMLCanvasElement): HTMLCanvasElement {
   const result = cloneCanvas(src);
   const rctx = ctx2d(result);
   rctx.globalCompositeOperation = 'destination-in';
   rctx.imageSmoothingQuality = 'high';
-  rctx.drawImage(maskSmall, 0, 0, result.width, result.height);
+  rctx.drawImage(mask, 0, 0, result.width, result.height);
   rctx.globalCompositeOperation = 'source-over';
   return result;
+}
+
+async function removeBackground(src: HTMLCanvasElement, onProgress: (msg: string) => void): Promise<HTMLCanvasElement> {
+  const mask = await subjectMask(src, onProgress);
+  onProgress('Cutting out…');
+  return subjectOnly(src, mask);
+}
+
+/** Blurs a canvas by `radius` px. Uses the browser's blur where it has one, otherwise a shrink-and-stretch blur. */
+function blurred(src: HTMLCanvasElement, radius: number): HTMLCanvasElement {
+  const out = makeCanvas(src.width, src.height);
+  const octx = ctx2d(out);
+  if (canFilter) {
+    octx.filter = `blur(${radius}px)`;
+    octx.drawImage(src, 0, 0);
+    octx.filter = 'none';
+    return out;
+  }
+  const k = Math.max(1, radius / 2);
+  let cur = src;
+  // Shrink in halves for a smooth result, then stretch back.
+  let w = src.width;
+  let h = src.height;
+  while (w / 2 >= src.width / k && h / 2 >= 1) {
+    w = Math.max(1, Math.round(w / 2));
+    h = Math.max(1, Math.round(h / 2));
+    cur = resized(cur, w, h);
+  }
+  octx.imageSmoothingQuality = 'high';
+  octx.drawImage(cur, 0, 0, out.width, out.height);
+  return out;
+}
+
+/** Keeps the subject sharp and changes only the background: blur it, or turn it black and white. */
+async function backgroundEffect(
+  src: HTMLCanvasElement,
+  effect: 'blur' | 'mono',
+  strength: number,
+  onProgress: (msg: string) => void,
+): Promise<HTMLCanvasElement> {
+  const mask = await subjectMask(src, onProgress);
+  onProgress(effect === 'blur' ? 'Blurring the background…' : 'Taking the colour out of the background…');
+  const subject = subjectOnly(src, mask);
+  const out = makeCanvas(src.width, src.height);
+  const octx = ctx2d(out);
+  if (effect === 'blur') {
+    // Blur only the background, so the subject's colours do not smear into it (a halo).
+    const bgOnly = cloneCanvas(src);
+    const bctx = ctx2d(bgOnly);
+    bctx.globalCompositeOperation = 'destination-out';
+    bctx.imageSmoothingQuality = 'high';
+    bctx.drawImage(mask, 0, 0, bgOnly.width, bgOnly.height);
+    bctx.globalCompositeOperation = 'source-over';
+    const radius = Math.max(2, Math.round((Math.max(src.width, src.height) * strength) / 3000));
+    const b = blurred(bgOnly, radius);
+    const bd = ctx2d(b).getImageData(0, 0, b.width, b.height);
+    // Read-back colours are already averaged over the background only; make them solid.
+    const sd = ctx2d(src).getImageData(0, 0, src.width, src.height).data;
+    for (let i = 0; i < bd.data.length; i += 4) {
+      if (bd.data[i + 3] === 0) {
+        bd.data[i] = sd[i];
+        bd.data[i + 1] = sd[i + 1];
+        bd.data[i + 2] = sd[i + 2];
+      }
+      bd.data[i + 3] = sd[i + 3];
+    }
+    octx.putImageData(bd, 0, 0);
+  } else {
+    const d = ctx2d(src).getImageData(0, 0, src.width, src.height);
+    const keep = 1 - strength / 100;
+    for (let i = 0; i < d.data.length; i += 4) {
+      const y = 0.2126 * d.data[i] + 0.7152 * d.data[i + 1] + 0.0722 * d.data[i + 2];
+      d.data[i] = y + (d.data[i] - y) * keep;
+      d.data[i + 1] = y + (d.data[i + 1] - y) * keep;
+      d.data[i + 2] = y + (d.data[i + 2] - y) * keep;
+    }
+    octx.putImageData(d, 0, 0);
+  }
+  octx.drawImage(subject, 0, 0);
+  return out;
 }
 
 /** Bounding box of painted pixels in a mask canvas, or null if nothing is painted. */
@@ -236,9 +368,7 @@ function maskBounds(mask: HTMLCanvasElement): { x0: number; y0: number; x1: numb
 async function eraseObjects(src: HTMLCanvasElement, mask: HTMLCanvasElement, onProgress: (msg: string) => void): Promise<HTMLCanvasElement> {
   const b = maskBounds(mask);
   if (!b) throw new Error('Paint over what you want to erase first.');
-  const session = await getSession(MIGAN.key, MIGAN.urls, MIGAN.bytes, (d, t) =>
-    onProgress(`Downloading the AI model (first time only): ${Math.round(d / 1e6)} of ${Math.round(t / 1e6)} MB`),
-  );
+  const session = await getSession(MIGAN, progressDl(onProgress));
   onProgress('Filling in…');
   const ort = (window as any).ort;
   // Work on a square around the painted area with room for context (as IOPaint does).
@@ -310,73 +440,301 @@ async function eraseObjects(src: HTMLCanvasElement, mask: HTMLCanvasElement, onP
   return result;
 }
 
-async function upscale(src: HTMLCanvasElement, scale: 2 | 4, onProgress: (msg: string) => void): Promise<HTMLCanvasElement> {
-  if (src.width * scale > MAX_SIDE || src.height * scale > MAX_SIDE) {
-    throw new Error(`This photo is ${src.width} × ${src.height}. ${scale}x would be over ${MAX_SIDE} px; try ${scale === 4 ? '2x, or ' : ''}a smaller photo.`);
+/**
+ * Fix lighting with IAT. The model runs on a copy about 768 px wide (close to
+ * the size it learned on); the change in brightness it makes is then carried
+ * over to the full-size photo as a per-pixel gain, so no detail is lost and the
+ * photo keeps its own colours.
+ */
+async function fixLighting(
+  src: HTMLCanvasElement,
+  kind: 'exposure' | 'dark',
+  strength: number,
+  onProgress: (msg: string) => void,
+): Promise<HTMLCanvasElement> {
+  const session = await getSession(kind === 'dark' ? IAT_DARK : IAT_EXPOSURE, progressDl(onProgress));
+  onProgress('Fixing the light…');
+  const ort = (window as any).ort;
+  const WORK = 768;
+  const k = Math.min(1, WORK / Math.max(src.width, src.height));
+  const lw = Math.max(16, Math.round(src.width * k));
+  const lh = Math.max(16, Math.round(src.height * k));
+  const small = resized(src, lw, lh);
+  const x = toPlanes(small);
+  const out = await session.run({ img: new ort.Tensor('float32', x, [1, 3, lh, lw]) });
+  const mul: Float32Array = out.mul.data;
+  const add: Float32Array = out.add.data;
+  const gamma: number = out.gamma.data[0];
+  const ccm: Float32Array = out.color.data; // row-major 3×3; out_c = Σ_k in_k · ccm[c][k]
+  const n = lw * lh;
+  // Only the change in brightness is kept: the model's own colour shift tends to look garish,
+  // so the photo keeps its colours (Auto colour is there for colour casts).
+  const EPS = 0.02;
+  const gain = new Float32Array(n);
+  for (let p = 0; p < n; p++) {
+    const r = x[p] * mul[p] + add[p];
+    const g = x[n + p] * mul[n + p] + add[n + p];
+    const b = x[2 * n + p] * mul[2 * n + p] + add[2 * n + p];
+    const fixed = (v: number) => Math.pow(Math.min(1, Math.max(1e-8, v)), gamma);
+    const ro = fixed(ccm[0] * r + ccm[1] * g + ccm[2] * b);
+    const go = fixed(ccm[3] * r + ccm[4] * g + ccm[5] * b);
+    const bo = fixed(ccm[6] * r + ccm[7] * g + ccm[8] * b);
+    const yIn = 0.2126 * x[p] + 0.7152 * x[n + p] + 0.0722 * x[2 * n + p];
+    const yOut = 0.2126 * ro + 0.7152 * go + 0.0722 * bo;
+    gain[p] = (yOut + EPS) / (yIn + EPS);
   }
-  onProgress('Loading the upscaler…');
-  const tf = await getTf();
-  const model = await (upscalerModels[scale] ??= tf.loadLayersModel(`/ai-models/esrgan-medium/x${scale}/model.json`));
-  const out = makeCanvas(src.width * scale, src.height * scale);
+  onProgress('Applying to the full photo…');
+  const W = src.width;
+  const H = src.height;
+  const id = ctx2d(src).getImageData(0, 0, W, H);
+  const d = id.data;
+  const tx = stretchTable(lw, W);
+  const ty = stretchTable(lh, H);
+  const s = strength / 100;
+  for (let yy = 0; yy < H; yy++) {
+    const y0 = ty.i0[yy] * lw;
+    const y1 = ty.i1[yy] * lw;
+    const fy = ty.f[yy];
+    for (let xx = 0; xx < W; xx++) {
+      const x0 = tx.i0[xx];
+      const x1 = tx.i1[xx];
+      const fx = tx.f[xx];
+      const a = gain[y0 + x0] + (gain[y0 + x1] - gain[y0 + x0]) * fx;
+      const bb = gain[y1 + x0] + (gain[y1 + x1] - gain[y1 + x0]) * fx;
+      const gv = 1 + (a + (bb - a) * fy - 1) * s;
+      const i = (yy * W + xx) * 4;
+      for (let c = 0; c < 3; c++) {
+        const v0 = d[i + c] / 255;
+        d[i + c] = Math.max(0, Math.min(255, Math.round(((v0 + EPS) * gv - EPS) * 255)));
+      }
+    }
+  }
+  const result = makeCanvas(W, H);
+  ctx2d(result).putImageData(id, 0, 0);
+  return result;
+}
+
+/** Auto colour: stretches each colour channel to its full range, which removes colour casts and grey haze. */
+function autoColour(src: HTMLCanvasElement, strength: number): HTMLCanvasElement {
+  const id = ctx2d(src).getImageData(0, 0, src.width, src.height);
+  const d = id.data;
+  const hist = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+  let count = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 128) continue;
+    hist[0][d[i]]++;
+    hist[1][d[i + 1]]++;
+    hist[2][d[i + 2]]++;
+    count++;
+  }
+  if (!count) return cloneCanvas(src);
+  const clip = count * 0.005;
+  const lut = [0, 1, 2].map((c) => {
+    let lo = 0;
+    let acc = 0;
+    while (lo < 255 && acc + hist[c][lo] <= clip) acc += hist[c][lo++];
+    let hi = 255;
+    acc = 0;
+    while (hi > 0 && acc + hist[c][hi] <= clip) acc += hist[c][hi--];
+    if (hi - lo < 24) return null; // nearly flat: leave this channel alone
+    const t = new Uint8ClampedArray(256);
+    for (let v = 0; v < 256; v++) t[v] = ((v - lo) / (hi - lo)) * 255;
+    return t;
+  });
+  const s = strength / 100;
+  for (let i = 0; i < d.length; i += 4) {
+    for (let c = 0; c < 3; c++) {
+      const t = lut[c];
+      if (t) d[i + c] = d[i + c] + (t[d[i + c]] - d[i + c]) * s;
+    }
+  }
+  const out = makeCanvas(src.width, src.height);
+  ctx2d(out).putImageData(id, 0, 0);
+  return out;
+}
+
+/* Colour space helpers for colorize (sRGB, D65 white). */
+const SRGB_TO_LINEAR = (() => {
+  const t = new Float32Array(256);
+  for (let v = 0; v < 256; v++) {
+    const c = v / 255;
+    t[v] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }
+  return t;
+})();
+const labF = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+const labFInv = (t: number) => (t * t * t > 0.008856 ? t * t * t : (t - 16 / 116) / 7.787);
+const linToSrgb = (c: number) => {
+  const v = c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(Math.max(0, c), 1 / 2.4) - 0.055;
+  return Math.max(0, Math.min(255, Math.round(v * 255)));
+};
+/** Lightness L* (0..100) of every pixel. */
+function lightness(d: Uint8ClampedArray, n: number): Float32Array {
+  const L = new Float32Array(n);
+  for (let p = 0, i = 0; p < n; p++, i += 4) {
+    const Y = 0.2126729 * SRGB_TO_LINEAR[d[i]] + 0.7151522 * SRGB_TO_LINEAR[d[i + 1]] + 0.072175 * SRGB_TO_LINEAR[d[i + 2]];
+    L[p] = 116 * labF(Y) - 16;
+  }
+  return L;
+}
+
+/** Colorize: the model guesses colour (a*, b*) from lightness at 256×256; the photo keeps its own full-size lightness. */
+async function colorize(src: HTMLCanvasElement, strength: number, onProgress: (msg: string) => void): Promise<HTMLCanvasElement> {
+  const session = await getSession(COLORIZE, progressDl(onProgress));
+  onProgress('Adding colour…');
+  const ort = (window as any).ort;
+  const S = 256;
+  const small = resized(src, S, S);
+  const Ls = lightness(ctx2d(small).getImageData(0, 0, S, S).data, S * S);
+  const out = await session.run({ L: new ort.Tensor('float32', Ls, [1, 1, S, S]) });
+  const ab: Float32Array = out.ab.data;
+  onProgress('Applying to the full photo…');
+  const W = src.width;
+  const H = src.height;
+  const id = ctx2d(src).getImageData(0, 0, W, H);
+  const d = id.data;
+  const L = lightness(d, W * H);
+  const tx = stretchTable(S, W);
+  const ty = stretchTable(S, H);
+  const n = S * S;
+  const sat = strength / 100;
+  for (let yy = 0; yy < H; yy++) {
+    const y0 = ty.i0[yy] * S;
+    const y1 = ty.i1[yy] * S;
+    const fy = ty.f[yy];
+    for (let xx = 0; xx < W; xx++) {
+      const x0 = tx.i0[xx];
+      const x1 = tx.i1[xx];
+      const fx = tx.f[xx];
+      const lerp = (base: number) => {
+        const a = ab[base + y0 + x0] + (ab[base + y0 + x1] - ab[base + y0 + x0]) * fx;
+        const b = ab[base + y1 + x0] + (ab[base + y1 + x1] - ab[base + y1 + x0]) * fx;
+        return a + (b - a) * fy;
+      };
+      const a = lerp(0) * sat;
+      const b = lerp(n) * sat;
+      const p = yy * W + xx;
+      const fyv = (L[p] + 16) / 116;
+      const X = 0.95047 * labFInv(fyv + a / 500);
+      const Y = labFInv(fyv);
+      const Z = 1.08883 * labFInv(fyv - b / 200);
+      const i = p * 4;
+      d[i] = linToSrgb(3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z);
+      d[i + 1] = linToSrgb(-0.969266 * X + 1.8760108 * Y + 0.041556 * Z);
+      d[i + 2] = linToSrgb(0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z);
+    }
+  }
+  const result = makeCanvas(W, H);
+  ctx2d(result).putImageData(id, 0, 0);
+  return result;
+}
+
+/**
+ * Upscale with Real-ESRGAN (general x4 v3). It works in tiles so big photos fit
+ * in memory. 2x is made by running 4x and shrinking each tile with smoothing.
+ */
+async function upscale(src: HTMLCanvasElement, scale: 2 | 4, onProgress: (msg: string) => void): Promise<HTMLCanvasElement> {
+  const ow = src.width * scale;
+  const oh = src.height * scale;
+  if (ow > MAX_SIDE || oh > MAX_SIDE || ow * oh > MAX_AREA) {
+    throw new Error(`This photo is ${src.width} × ${src.height}. ${scale}x would be too big for the browser (over ${MAX_SIDE} px); try ${scale === 4 ? '2x, or ' : ''}a smaller photo.`);
+  }
+  const session = await getSession(REALESRGAN, progressDl(onProgress));
+  const ort = (window as any).ort;
+  const out = makeCanvas(ow, oh);
   const octx = ctx2d(out);
-  const TILE = 96;
-  const PAD = 8;
-  const cols = Math.ceil(src.width / TILE);
-  const rows = Math.ceil(src.height / TILE);
-  const tileCanvas = makeCanvas(TILE + 2 * PAD, TILE + 2 * PAD);
-  const tctx = ctx2d(tileCanvas);
-  const outTile = makeCanvas((TILE + 2 * PAD) * scale, (TILE + 2 * PAD) * scale);
-  let n = 0;
+  octx.imageSmoothingQuality = 'high';
+  const PAD = 12;
+  const TILE = 200; // input pixels per tile, padding included
+  const tw = Math.min(TILE, src.width);
+  const th = Math.min(TILE, src.height);
+  const coreW = tw === src.width ? src.width : tw - 2 * PAD;
+  const coreH = th === src.height ? src.height : th - 2 * PAD;
+  const cols = Math.ceil(src.width / coreW);
+  const rows = Math.ceil(src.height / coreH);
+  const sctx = ctx2d(src);
+  const tileOut = makeCanvas(tw * 4, th * 4);
+  const toctx = ctx2d(tileOut);
+  const tileScaled = makeCanvas(tw * scale, th * scale);
+  const tsctx = ctx2d(tileScaled);
+  tsctx.imageSmoothingQuality = 'high';
+  const tileImg = toctx.createImageData(tw * 4, th * 4);
+  const n = tw * th;
+  const N = n * 16;
+  let done = 0;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const x0 = c * TILE;
-      const y0 = r * TILE;
-      const w = Math.min(TILE, src.width - x0);
-      const h = Math.min(TILE, src.height - y0);
-      const px0 = Math.max(0, x0 - PAD);
-      const py0 = Math.max(0, y0 - PAD);
-      const px1 = Math.min(src.width, x0 + w + PAD);
-      const py1 = Math.min(src.height, y0 + h + PAD);
-      const pw = px1 - px0;
-      const ph = py1 - py0;
-      tileCanvas.width = pw;
-      tileCanvas.height = ph;
-      tctx.clearRect(0, 0, pw, ph);
-      tctx.drawImage(src, px0, py0, pw, ph, 0, 0, pw, ph);
-      const pixels = tf.tidy(() => {
-        const t = tf.browser.fromPixels(tileCanvas).toFloat().expandDims(0);
-        return model.predict(t).squeeze().clipByValue(0, 255).div(255);
-      });
-      outTile.width = pw * scale;
-      outTile.height = ph * scale;
-      await tf.browser.toPixels(pixels, outTile);
-      pixels.dispose();
-      octx.drawImage(outTile, (x0 - px0) * scale, (y0 - py0) * scale, w * scale, h * scale, x0 * scale, y0 * scale, w * scale, h * scale);
-      n++;
-      onProgress(`Upscaling… ${Math.round((n / (rows * cols)) * 100)}%`);
-      await tf.nextFrame();
+      const cx = c * coreW;
+      const cy = r * coreH;
+      const cw = Math.min(coreW, src.width - cx);
+      const chh = Math.min(coreH, src.height - cy);
+      // Fixed-size tile around the core, kept inside the photo.
+      const tx = Math.max(0, Math.min(src.width - tw, cx - PAD));
+      const ty = Math.max(0, Math.min(src.height - th, cy - PAD));
+      const d = sctx.getImageData(tx, ty, tw, th).data;
+      const input = new Float32Array(3 * n);
+      for (let p = 0, i = 0; p < n; p++, i += 4) {
+        input[p] = d[i] / 255;
+        input[n + p] = d[i + 1] / 255;
+        input[2 * n + p] = d[i + 2] / 255;
+      }
+      const res = await session.run({ input: new ort.Tensor('float32', input, [1, 3, th, tw]) });
+      const o: Float32Array = res.output.data;
+      for (let p = 0; p < N; p++) {
+        tileImg.data[p * 4] = o[p] * 255;
+        tileImg.data[p * 4 + 1] = o[N + p] * 255;
+        tileImg.data[p * 4 + 2] = o[2 * N + p] * 255;
+        tileImg.data[p * 4 + 3] = 255;
+      }
+      toctx.putImageData(tileImg, 0, 0);
+      let tileCanvas = tileOut;
+      if (scale !== 4) {
+        tsctx.clearRect(0, 0, tileScaled.width, tileScaled.height);
+        tsctx.drawImage(tileOut, 0, 0, tileScaled.width, tileScaled.height);
+        tileCanvas = tileScaled;
+      }
+      octx.drawImage(tileCanvas, (cx - tx) * scale, (cy - ty) * scale, cw * scale, chh * scale, cx * scale, cy * scale, cw * scale, chh * scale);
+      done++;
+      onProgress(`Upscaling… ${Math.round((done / (rows * cols)) * 100)}%`);
+      await new Promise((rs) => setTimeout(rs, 0));
     }
   }
   if (hasTransparency(src)) {
     // The model only sees colour; keep the cut-out edges by scaling the original's transparency.
     octx.globalCompositeOperation = 'destination-in';
-    octx.imageSmoothingQuality = 'high';
     octx.drawImage(src, 0, 0, out.width, out.height);
     octx.globalCompositeOperation = 'source-over';
   }
   return out;
 }
-const upscalerModels: Partial<Record<2 | 4, Promise<any>>> = {};
 
 /* ---------------------------------------------------------------------- UI */
 
-type Tool = 'cutout' | 'erase' | 'upscale';
+type Tool = 'cutout' | 'bgfx' | 'erase' | 'light' | 'colorize' | 'upscale';
+const TOOLS: [Tool, string][] = [
+  ['cutout', 'Remove background'],
+  ['bgfx', 'Blur background'],
+  ['erase', 'Erase objects'],
+  ['light', 'Fix lighting'],
+  ['colorize', 'Colorize'],
+  ['upscale', 'Upscale'],
+];
 const BACKGROUNDS = [
   { id: 'transparent', label: 'Transparent', color: null as string | null },
   { id: 'white', label: 'White', color: '#ffffff' },
   { id: 'grey', label: 'Soft grey', color: '#eef0f3' },
   { id: 'black', label: 'Black', color: '#000000' },
 ];
+
+function Strength({ label, value, min = 0, max = 100, onChange }: { label: string; value: number; min?: number; max?: number; onChange: (v: number) => void }) {
+  return (
+    <label className="pe-slider">
+      <span>{label}</span>
+      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <span>{value}%</span>
+    </label>
+  );
+}
 
 export function AiTools() {
   const [work, setWork] = useState<HTMLCanvasElement | null>(null);
@@ -390,6 +748,12 @@ export function AiTools() {
   const [brush, setBrush] = useState(40);
   const [scale, setScale] = useState<2 | 4>(2);
   const [painted, setPainted] = useState(false);
+  const [fxKind, setFxKind] = useState<'blur' | 'mono'>('blur');
+  const [blurStrength, setBlurStrength] = useState(50);
+  const [monoStrength, setMonoStrength] = useState(100);
+  const [lightKind, setLightKind] = useState<'exposure' | 'dark'>('exposure');
+  const [lightStrength, setLightStrength] = useState(80);
+  const [colourStrength, setColourStrength] = useState(100);
   const viewRef = useRef<HTMLCanvasElement>(null);
   const maskRef = useRef<HTMLCanvasElement | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -497,6 +861,8 @@ export function AiTools() {
     setBusy('Starting…');
     const t0 = performance.now();
     try {
+      // Let the busy message paint before heavy work starts.
+      await new Promise((rs) => setTimeout(rs, 30));
       const next = await job(work, (m) => setBusy(m));
       setHistory((h) => [...h.slice(-5), work]);
       setWork(next);
@@ -554,11 +920,11 @@ export function AiTools() {
         }}
       >
         <p className="ai-drop-title">AI tools</p>
-        <p>Remove a background, erase something from a photo, or make a small photo bigger and sharper.</p>
+        <p>Remove or blur a background, erase things, fix dark or washed-out light, colour an old black-and-white photo, or make a small photo bigger and sharper.</p>
         <button type="button" onClick={() => fileRef.current?.click()}>
           Choose photo
         </button>
-        <p className="pe-mode-note">Runs on this device. The first use of each tool downloads its AI model once (3 to 91 MB).</p>
+        <p className="pe-mode-note">Runs on this device. The first use of each tool downloads its AI model once (under 1 MB to 91 MB).</p>
         {message && <p className="pe-message">{message}</p>}
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && open(e.target.files[0])} />
       </div>
@@ -583,13 +949,7 @@ export function AiTools() {
 
       <div className="ai-panel">
         <div className="pe-chips ai-tools" role="tablist" aria-label="AI tool">
-          {(
-            [
-              ['cutout', 'Remove background'],
-              ['erase', 'Erase objects'],
-              ['upscale', 'Upscale'],
-            ] as [Tool, string][]
-          ).map(([id, label]) => (
+          {TOOLS.map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -633,6 +993,29 @@ export function AiTools() {
           </section>
         )}
 
+        {tool === 'bgfx' && (
+          <section className="ai-card">
+            <p>Keeps the subject sharp and changes only what is behind it: a soft portrait blur, or a black-and-white background so the subject stands out in colour.</p>
+            <div className="pe-chips">
+              <button type="button" className={`pe-chip${fxKind === 'blur' ? ' is-on' : ' secondary'}`} onClick={() => setFxKind('blur')}>
+                Blur
+              </button>
+              <button type="button" className={`pe-chip${fxKind === 'mono' ? ' is-on' : ' secondary'}`} onClick={() => setFxKind('mono')}>
+                Black &amp; white
+              </button>
+            </div>
+            {fxKind === 'blur' ? (
+              <Strength label="Blur amount" value={blurStrength} min={10} onChange={setBlurStrength} />
+            ) : (
+              <Strength label="Colour removed" value={monoStrength} min={10} onChange={setMonoStrength} />
+            )}
+            <button type="button" onClick={() => run((src, p) => backgroundEffect(src, fxKind, fxKind === 'blur' ? blurStrength : monoStrength, p))} disabled={!!busy}>
+              {fxKind === 'blur' ? 'Blur background' : 'Make background black & white'}
+            </button>
+            <p className="pe-mode-note">Uses the same model as Remove background (91 MB, downloaded once).</p>
+          </section>
+        )}
+
         {tool === 'erase' && (
           <section className="ai-card">
             <p>Paint over the thing you want gone (dust, a tag, a stray object), then press Erase. One thing at a time gives the best detail.</p>
@@ -653,9 +1036,44 @@ export function AiTools() {
           </section>
         )}
 
+        {tool === 'light' && (
+          <section className="ai-card">
+            <p>Fixes photos that came out too dark or too bright. Use “Very dark photo” for night and indoor shots where you can hardly see anything.</p>
+            <div className="pe-chips">
+              <button type="button" className={`pe-chip${lightKind === 'exposure' ? ' is-on' : ' secondary'}`} onClick={() => setLightKind('exposure')}>
+                Too dark or too bright
+              </button>
+              <button type="button" className={`pe-chip${lightKind === 'dark' ? ' is-on' : ' secondary'}`} onClick={() => setLightKind('dark')}>
+                Very dark photo
+              </button>
+            </div>
+            <Strength label="Strength" value={lightStrength} min={10} onChange={setLightStrength} />
+            <div className="pe-chips">
+              <button type="button" onClick={() => run((src, p) => fixLighting(src, lightKind, lightStrength, p))} disabled={!!busy}>
+                Fix lighting
+              </button>
+              <button type="button" className="secondary" onClick={() => run(async (src) => autoColour(src, lightStrength))} disabled={!!busy}>
+                Auto colour
+              </button>
+            </div>
+            <p className="pe-mode-note">Fix lighting uses a small AI model (under 1 MB). Auto colour needs no download: it removes colour casts and grey haze.</p>
+          </section>
+        )}
+
+        {tool === 'colorize' && (
+          <section className="ai-card">
+            <p>Turns a black-and-white photo into colour. The AI guesses natural colours for skies, plants, skin and clothes; the detail of your photo stays as it is.</p>
+            <Strength label="Colour strength" value={colourStrength} min={50} max={150} onChange={setColourStrength} />
+            <button type="button" onClick={() => run((src, p) => colorize(src, colourStrength, p))} disabled={!!busy}>
+              Colorize
+            </button>
+            <p className="pe-mode-note">First use downloads the model (68 MB) once.</p>
+          </section>
+        )}
+
         {tool === 'upscale' && (
           <section className="ai-card">
-            <p>Makes the photo bigger and sharper: good for small product photos or old pictures.</p>
+            <p>Makes the photo bigger and sharper, and cleans up blur and blocky JPEG marks: good for small product photos or old pictures.</p>
             <div className="pe-chips">
               {([2, 4] as const).map((s) => (
                 <button key={s} type="button" className={`pe-chip${scale === s ? ' is-on' : ' secondary'}`} onClick={() => setScale(s)}>
@@ -666,7 +1084,7 @@ export function AiTools() {
             <button type="button" onClick={() => run((src, p) => upscale(src, scale, p))} disabled={!!busy}>
               Upscale {scale}x
             </button>
-            <p className="pe-mode-note">The biggest result is {MAX_SIDE} px on the long side. First use downloads the model (3 MB) once.</p>
+            <p className="pe-mode-note">The biggest result is {MAX_SIDE} px on the long side. First use downloads the model (2.5 MB) once.</p>
           </section>
         )}
 

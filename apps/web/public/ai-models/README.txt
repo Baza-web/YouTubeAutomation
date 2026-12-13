@@ -18,10 +18,34 @@ migan/migan-512.onnx  (erase objects)
   Our change: exported from TorchScript to ONNX (opset 17), input [1,4,512,512], output [1,3,512,512];
   max difference from the original 0.000024.
 
-esrgan-medium/x2, esrgan-medium/x4  (upscale)
-  Models: UpscalerJS @upscalerjs/esrgan-medium 1.0.0 (npm), MIT, Copyright (c) 2022 Kevin Scott.
-  Unchanged. Licence: esrgan-medium/LICENSE-upscalerjs.txt
+iat/iat-exposure.onnx, iat/iat-lol.onnx  (fix lighting: "Too dark or too bright" and "Very dark photo")
+  Model: Illumination-Adaptive-Transformer, IAT (Cui et al., BMVC 2022), Apache-2.0,
+         Copyright 2022 The University of Tokyo - https://github.com/cuiziteng/Illumination-Adaptive-Transformer
+  Files: IAT_enhance/best_Epoch_exposure.pth and IAT_enhance/best_Epoch_lol_v1.pth from that repository.
+  Our change: exported to ONNX (opset 17) with outputs mul, add, gamma, color so the browser can
+  apply the result to the full-size photo; same maths as the original (max difference 0.00002).
+  Licence: iat/LICENSE-IAT.txt
+  md5 d71a596db4a1c6f6ef23bc36ef084f6e (exposure), 187fa500d6aa23e9c8c53cd1e6ab1005 (lol)
+
+colorize/colorize-siggraph17.onnx.part0 + .part1  (colorize)
+  Model: "Real-Time User-Guided Image Colorization with Learned Deep Priors" (Zhang et al., SIGGRAPH 2017),
+         BSD-2-Clause, Copyright (c) 2016 Richard Zhang, Phillip Isola, Alexei A. Efros
+         https://github.com/richzhang/colorization
+  File: siggraph17-df00044c.pth from the authors' download location
+        https://colorizers.s3.us-east-2.amazonaws.com/siggraph17-df00044c.pth (sha256 starts df00044c, as named)
+  Our change: exported to ONNX (opset 17), input L [1,1,256,256], output ab [1,2,256,256]; weights stored as
+  float16 with Cast nodes (largest difference from the original 0.13 on the a/b colour scale, which runs about -100 to 100).
+  Licence: colorize/LICENSE-colorization.txt
+  Split into two parts because GitHub warns above 50 MB. Joined file md5 55b478d71860ef5565667558aa1366f4
+
+realesrgan/realesr-general-x4v3.onnx  (upscale)
+  Model: Real-ESRGAN realesr-general-x4v3 (Wang et al.), BSD-3-Clause, Copyright (c) 2021 Xintao Wang
+         https://github.com/xinntao/Real-ESRGAN
+  Files: realesr-general-x4v3.pth and realesr-general-wdn-x4v3.pth from release v0.2.5.0
+  Our change: the two weight sets blended 50/50 (Real-ESRGAN's own "denoise strength 0.5"), exported to
+  ONNX (opset 17) with dynamic size, weights stored as float16 with Cast nodes (max difference 0.004).
+  Licence: realesrgan/LICENSE-Real-ESRGAN.txt
+  md5 5b3f6f81d1018783448c750dfcaf0c89
 
 Engines (public/ai):
   ai/ort  - onnxruntime-web 1.31.1 (npm), MIT, Copyright (c) Microsoft Corporation. Unchanged dist files.
-  ai/tf   - @tensorflow/tfjs 4.22.0 (npm), Apache-2.0, Copyright Google LLC. Unchanged dist file.

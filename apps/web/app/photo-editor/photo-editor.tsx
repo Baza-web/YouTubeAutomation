@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { LOOKS, applyLook } from './looks';
 
 /**
  * Free photo editor — a stand-alone extra, separate from the video engine.
@@ -42,9 +43,11 @@ type Edit = {
   panX: number; // fraction of the output width
   panY: number; // fraction of the output height
   adjust: Adjust;
+  look: string; // '' = none
+  lookAmount: number; // 0..100
 };
 
-const START: Edit = { frame: 'original', fit: 'fill', background: '#ffffff', rotation: 0, flip: false, zoom: 1, panX: 0, panY: 0, adjust: NO_ADJUST };
+const START: Edit = { frame: 'original', fit: 'fill', background: '#ffffff', rotation: 0, flip: false, zoom: 1, panX: 0, panY: 0, adjust: NO_ADJUST, look: '', lookAmount: 100 };
 
 const PREVIEW_MAX = 1000;
 const EXPORT_MAX = 4096;
@@ -130,15 +133,17 @@ function render(canvas: HTMLCanvasElement, img: HTMLImageElement, edit: Edit, ma
   ctx.scale(s, s);
   ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
   ctx.restore();
-  if (!original) applyAdjust(ctx, w, h, edit.adjust);
+  if (original) return;
+  if (edit.look) applyLook(ctx, w, h, edit.look, edit.lookAmount);
+  applyAdjust(ctx, w, h, edit.adjust);
 }
 
-function Slider({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void }) {
+function Slider({ label, value, min, max, step = 1, unit, onChange }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void }) {
   return (
     <label className="pe-slider">
       <span className="pe-slider-head">
         <span>{label}</span>
-        <span className="pe-slider-value">{step < 1 ? `${value.toFixed(1)}×` : value > 0 ? `+${value}` : value}</span>
+        <span className="pe-slider-value">{unit ? `${value}${unit}` : step < 1 ? `${value.toFixed(1)}×` : value > 0 ? `+${value}` : value}</span>
       </span>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
     </label>
@@ -365,6 +370,22 @@ export function PhotoEditor() {
               <input type="color" value={edit.background} onChange={(e) => update({ background: e.target.value })} aria-label="Pick a background colour" /> Colour
             </label>
           </div>
+        </section>
+
+        <section className="pe-group card">
+          <h3>Look</h3>
+          <p className="pe-hint">One-tap colour styles. Mix with the sliders below.</p>
+          <div className="pe-chips">
+            <button type="button" className={!edit.look ? 'pe-chip is-on' : 'pe-chip secondary'} onClick={() => setEdit((prev) => ({ ...prev, look: '' }))}>
+              None
+            </button>
+            {LOOKS.map((l) => (
+              <button key={l.id} type="button" className={edit.look === l.id ? 'pe-chip is-on' : 'pe-chip secondary'} onClick={() => setEdit((prev) => ({ ...prev, look: l.id }))}>
+                {l.label}
+              </button>
+            ))}
+          </div>
+          {edit.look && <Slider label="Look strength" value={edit.lookAmount} min={0} max={100} unit="%" onChange={(v) => setEdit((prev) => ({ ...prev, lookAmount: v }))} />}
         </section>
 
         <section className="pe-group card">
