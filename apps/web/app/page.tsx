@@ -63,6 +63,7 @@ export default async function BrandListPage({
         links={[
           { label: 'Dashboard', href: '#dashboard' },
           { label: 'Brands', href: '#brands', count: brands.length },
+          { label: 'Photo editor', href: '/photo-editor' },
           ...(account ? [{ label: 'Billing', href: '/billing' }] : []),
           // No business account signed in means the owner is (everyone else
           // was sent to /login by resolveRequestAccountId): their admin panel.
