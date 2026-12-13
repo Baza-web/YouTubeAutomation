@@ -1558,3 +1558,13 @@ Three repos were reviewed for making AI Studio videos from its generated prompts
 - Screenshots: `backups/screenshots/2026-12-13/motion-video-*.png`.
 - **Needs** Node 22.19 or newer on the server. The route says so plainly if the server's Node is older.
 - **Downloaded for review (outside the repo, untrusted):** `/home/user/ext/heygen/hyperframes` at 1c0d80d. Nothing was copied from it. The npm packages are used unmodified, and HyperFrames' usage telemetry was never run.
+
+### Wan2.2 reviewed (2026-12-13)
+
+**Wan-Video/Wan2.2** (Apache-2.0, checked at 1ea34ff) is Alibaba's open video model: the weights and the Python code that runs them, not an app or a service. It was not installed:
+
+- The smallest model (TI2V-5B, text or image to 720p 24 fps) needs a GPU with at least 24 GB (e.g. RTX 4090). Its README says a 5 s clip takes up to about 9 minutes on one such card.
+- The bigger models (T2V/I2V-A14B, S2V-14B) need 80 GB on one GPU, or several GPUs.
+- Vercel functions have no GPU and allow 250 MB, so it cannot run inside the site. Running it free means the user's own NVIDIA PC (24 GB card; less with community low-memory tools such as Wan2GP or DiffSynth-Studio, but slower) or a rented GPU (not free).
+- Wan models are already reachable the paid way: AI Studio's MuAPI provider has a Wan model on its allowed list (`apps/api/src/render/ai-video-clip.ts`), waiting for `MUAPI_API_KEY`.
+- Downloaded for review only: `/home/user/ext/wan/Wan2.2` (untrusted, nothing copied, nothing run).
