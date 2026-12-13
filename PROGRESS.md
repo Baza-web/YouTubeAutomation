@@ -1522,3 +1522,11 @@ The Photo editor is mainly for jewellery photos, so it now has tools for that. T
     - The Jewellery shot took about 20 s on the slow software-graphics test browser; changing it afterwards takes 0.3 s.
     - No page errors and no sideways scrolling.
 - Screenshots: `backups/screenshots/2026-12-13/photo-editor-jewel-*.png`.
+
+### AI video repos reviewed (2026-12-13)
+
+Three repos were reviewed for making AI Studio videos from its generated prompts. None was installed, and none gives free AI video to a website:
+
+- **synvia-corp/Open-Higgsfield** (MIT): a Python desktop/server app. Videos are paid per clip through VideoRouter, OpenRouter or Vercel AI Gateway (Vercel asks for $10 of credit first), or are made on the user's own GPU (Wan, LTX and others through stable-diffusion.cpp or Wan2GP). The only useful part for us is VideoRouter as a possible cheaper provider: one key, about 324 video routes, from about $0.07 for an 8 s 720p clip.
+- **D3voz/openjutsu** (MIT): a Next.js front end over ComfyUI that edits an existing video. It swaps a person or an object, removes something, changes the background or adds an object. It does not make a video from a prompt. It needs an NVIDIA GPU (tested on 16 GB with 64 GB of RAM), ComfyUI with about a dozen custom node packs, and large model files. A 6 s 480p clip takes 6–13 minutes. It cannot run on Vercel.
+- **wide-trace/open-higgsfield** (no licence, so nothing may be copied): a Next.js studio over Higgsfield's paid platform API. AI Studio already talks to that API in `apps/api/src/render/ai-video-clip.ts`; it is waiting for `HIGGSFIELD_API_KEY`.
