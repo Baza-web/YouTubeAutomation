@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -51,6 +52,34 @@ export function resolveMotionFontsDir(): string {
   return candidates.find((dir) => existsSync(dir)) ?? candidates[0];
 }
 
+/**
+ * HyperFrames checks every finished file with ffprobe, which Vercel's
+ * machines do not have and ffmpeg-static does not include, so a static
+ * ffprobe build ships with this route (@ffprobe-installer/linux-x64, run
+ * as its own program like ffmpeg-static). Elsewhere a system ffprobe on
+ * PATH is used.
+ */
+export async function resolveFfprobePath(): Promise<string | null> {
+  const candidates: string[] = [];
+  for (const base of [join(process.cwd(), 'noop.js'), join(MODULE_DIR, 'noop.js')]) {
+    try {
+      candidates.push(join(dirname(createRequire(base).resolve('@ffprobe-installer/linux-x64/package.json')), 'ffprobe'));
+    } catch {
+      // not installed for this platform
+    }
+  }
+  candidates.push(join(process.cwd(), '..', '..', 'node_modules', '@ffprobe-installer', 'linux-x64', 'ffprobe'));
+  const found = candidates.find((path) => existsSync(path));
+  if (!found) return null;
+  try {
+    // Serverless packaging can drop the executable bit (see ffmpeg-path.ts).
+    await chmod(found, 0o755);
+  } catch {
+    // read-only mount: the spawn reports the real problem
+  }
+  return found;
+}
+
 export async function resolveMotionChromePath(): Promise<string> {
   const local = process.env.HYPERFRAMES_BROWSER_PATH?.trim();
   if (local) return local;
@@ -96,6 +125,8 @@ export async function renderMotionComposition(
 
     const ffmpegPath = await resolveFfmpegPath();
     process.env.HYPERFRAMES_FFMPEG_PATH = ffmpegPath;
+    const ffprobePath = await resolveFfprobePath();
+    if (ffprobePath) process.env.HYPERFRAMES_FFPROBE_PATH = ffprobePath;
     process.env.PRODUCER_RESTRICT_PAGE_NETWORK = 'true';
     process.env.HYPERFRAMES_TELEMETRY_DISABLED = '1';
     process.env.DO_NOT_TRACK = '1';

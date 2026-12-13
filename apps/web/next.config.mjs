@@ -17,7 +17,7 @@ const nextConfig = {
   // @hyperframes/producer (motion videos) reads its own runtime and worker
   // files from disk and spawns Chrome, and @sparticuz/chromium-min unpacks
   // Chrome into /tmp; both must stay real node_modules packages.
-  serverExternalPackages: ['@prisma/client', 'ffmpeg-static', 'text2wav', '@hyperframes/producer', '@sparticuz/chromium-min'],
+  serverExternalPackages: ['@prisma/client', 'ffmpeg-static', 'text2wav', '@hyperframes/producer', '@sparticuz/chromium-min', '@ffprobe-installer/linux-x64'],
   // FfmpegVideoRenderer shells out to the ffmpeg-static binary, reads a
   // bundled font directory directly from disk, and (via text2wav) mounts
   // espeak-ng's data/wasm directly from disk — none of that goes through
@@ -57,7 +57,7 @@ const nextConfig = {
     // of every clip it judges and loads matching clips (the same polish
     // step as drive-sync), so it needs the same files on disk.
     // Motion videos (app/api/motion-video/route.ts): ffmpeg for the encode
-    // and sound mix, TTS for the voice, the bundled OFL fonts, and
+    // and sound mix, ffprobe for HyperFrames' check of the finished file, TTS for the voice, the bundled OFL fonts, and
     // HyperFrames' runtime/worker files, which it loads from disk. Chrome
     // itself is not bundled (it would push the function past Vercel's
     // 250 MB limit): @sparticuz/chromium-min downloads it into /tmp.
@@ -66,6 +66,7 @@ const nextConfig = {
       '../../node_modules/@vercel/blob/**',
       '../../node_modules/text2wav/**',
       '../../node_modules/@hyperframes/**',
+      '../../node_modules/@ffprobe-installer/linux-x64/**',
       '../api/assets/motion-fonts/**',
     ],
     '/api/cron/niche-agent': [

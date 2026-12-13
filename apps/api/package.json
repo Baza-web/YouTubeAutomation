@@ -19,6 +19,7 @@
   "dependencies": {
     "@baza/shared": "*",
     "@composio/core": "^0.31.0",
+    "@ffprobe-installer/linux-x64": "5.2.0",
     "@hyperframes/producer": "0.10.40",
     "@prisma/client": "^5.20.0",
     "@sparticuz/chromium-min": "158.0.1",
