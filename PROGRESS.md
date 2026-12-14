@@ -1579,7 +1579,7 @@ Three repos were reviewed for making AI Studio videos from its generated prompts
 ## Facebook Page picker help, Drive folder pop-out (2026-12-14)
 - A colleague's Facebook sign-in showed only one Page in the picker. The app asks Facebook for every Page (with paging), so the cause is which Pages were ticked on Facebook's own screen. The picker now explains how to share the rest ("Edit access", opt in to all Pages). Screenshots: `backups/screenshots/2026-12-14/facebook-page-picker-*.png`.
 - The same colleague asked for the Drive folder to be picked in a pop-out window instead of a dropdown. The Setup dropdown and the in-page list are replaced by one window (My Drive → subfolders, search within a folder, "in use" marker, Use this folder / Stop using Drive / Cancel; a bottom sheet on phones). Live, look-only check: opens, lists folders, Esc closes, no sideways scroll on a phone. Screenshots: `drive-folder-popout-desktop.png`, `-phone.png`.
-- The live check showed exactly 100 folders at the top of My Drive: the old single-page limit. The list now follows every page and sorts 1, 2 … 10 naturally.
+- The live check showed exactly 100 folders at the top of My Drive: the old single-page limit. With plain alphabetical order "2. Maison Do’r", "3. SILVER BOUTIQUE" and "4. BAZA BOUTIQUE" fell past that cut-off. The list now follows every page (164 folders live) and sorts 1, 2 … 10 naturally.
 - "Stop using Drive" now really clears the folder (an empty value used to change nothing). Only `Brand.driveFolderId` changes; nothing in Drive is touched.
 
 ## Advertisements, Phase 0 (2026-12-14): built, tested, switched off
