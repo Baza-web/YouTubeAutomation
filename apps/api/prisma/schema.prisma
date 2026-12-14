@@ -20,10 +20,10 @@ datasource db {
 // else, just one level up. passwordHash is bcrypt — this app never stores
 // or logs a plaintext password.
 model Account {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
+  id                   String   @id @default(cuid())
+  name                 String
+  email                String   @unique
+  passwordHash         String
   // "LIMITED" | "MEDIUM" | "UNLIMITED" — see packages/shared PLAN_LIMITS
   // for what each actually allows. Assigned by the platform admin today;
   // Stripe will drive this once that's wired up (not yet connected).
@@ -59,39 +59,39 @@ model MusicTrack {
 }
 
 model Brand {
-  id              String   @id @default(cuid())
-  accountId       String
-  account         Account  @relation(fields: [accountId], references: [id])
-  slug            String   @unique
-  name            String
-  niche           String
+  id                String   @id @default(cuid())
+  accountId         String
+  account           Account  @relation(fields: [accountId], references: [id])
+  slug              String   @unique
+  name              String
+  niche             String
   // COPPA / FTC "child-directed content" classification (docs/compliance.md).
   // A legal test, not a tone label — defaults to the safer GENERAL and must
   // be set explicitly to MADE_FOR_KIDS for a brand aimed at under-13s.
-  audience        String   @default("GENERAL")
+  audience          String   @default("GENERAL")
   // lemo-opuscar style slug this brand's films render in (e.g. "paper-popup").
   // Null until a style is actually chosen for the brand.
-  renderStyle     String?
+  renderStyle       String?
   // Opt-in per brand: generate a one-off AI image (Gemini, via Composio) as
   // the render background instead of searching Pixabay stock footage. Off
   // by default — it costs real money per render, unlike the free Pixabay
   // path — see gemini-image-background.ts.
-  useAiBackground Boolean  @default(false)
+  useAiBackground   Boolean  @default(false)
   // Opt-in per brand: AI Studio asks a paid video model (MuAPI — see
   // render/ai-video-clip.ts) for a short generated clip and uses it as the
   // video's picture instead of stock footage. Off by default: every clip
   // costs real money. Does nothing unless MUAPI_API_KEY is set.
-  useAiVideo      Boolean  @default(false)
+  useAiVideo        Boolean  @default(false)
   // Opt-in per brand: the Google Drive folder (its file ID, not a full URL)
   // this brand pulls ready-made video clips from instead of generating a
   // background — see drive-source.ts. Null until the brand sets one; the
   // brand must also connect GOOGLE_DRIVE (SocialConnection) for it to do
   // anything.
-  driveFolderId   String?
+  driveFolderId     String?
   // The Facebook Page this brand posts to, picked from the Pages the
   // business's one Facebook sign-in (AccountConnection) can manage.
-  facebookPageId   String?
-  facebookPageName String?
+  facebookPageId    String?
+  facebookPageName  String?
   // Where this brand's Instagram / Facebook videos go when nobody chose
   // per video: JSON {"INSTAGRAM":["REEL","STORY"],"FACEBOOK":["POST"]}.
   // Prefills the choice on each video and is what Auto Post uses. Null
@@ -101,25 +101,25 @@ model Brand {
   // scheduled at a weak hour, or too close to another one, is moved to a
   // strong hour at least minPostGapHours away from the brand's other
   // posts on that platform. Off = scheduled times are left exactly as set.
-  timingAgent      Boolean @default(true)
+  timingAgent       Boolean  @default(true)
   // The time zone the brand's audience lives in — "best hours" are hours
   // on their clock, not the server's.
-  audienceTimeZone String  @default("Asia/Colombo")
-  minPostGapHours  Int     @default(3)
+  audienceTimeZone  String   @default("Asia/Colombo")
+  minPostGapHours   Int      @default(3)
   // "AUTOMATED" (Ai Studio — brainstorm -> AI script -> ffmpeg render),
   // "DRIVE_LIBRARY" (Human Studio — raw Drive footage, AI drafts hook/
   // caption/music, a human finishes + one-click approves before it posts),
   // or "DRIVE_AUTO_POST" (Auto Post — already-edited Drive footage, AI
   // only writes the caption and it posts immediately, no human approval
   // step — see DriveAutoPostIngestService). Chosen once at brand creation.
-  contentMode     String   @default("AUTOMATED")
+  contentMode       String   @default("AUTOMATED")
   // Per-brand kill switch for DRIVE_AUTO_POST brands only — since that mode
   // skips the human ApprovalService gate entirely, this is the one control
   // the operator has to stop it posting without deleting/reconfiguring the
   // brand. No effect on AUTOMATED/DRIVE_LIBRARY brands.
-  autoPostPaused  Boolean  @default(false)
-  enabledPlatforms String  // JSON-encoded Platform[] — SQLite has no native array type
-  createdAt       DateTime @default(now())
+  autoPostPaused    Boolean  @default(false)
+  enabledPlatforms  String // JSON-encoded Platform[] — SQLite has no native array type
+  createdAt         DateTime @default(now())
 
   contentItems      ContentItem[]
   socialConnections SocialConnection[]
@@ -140,50 +140,50 @@ model Brand {
 // whatever the connected account itself reports (followers' active hours,
 // how the brand's own posts did by hour).
 model BestTimeProfile {
-  id       String @id @default(cuid())
-  brandId  String
-  brand    Brand  @relation(fields: [brandId], references: [id])
-  platform String
+  id            String   @id @default(cuid())
+  brandId       String
+  brand         Brand    @relation(fields: [brandId], references: [id])
+  platform      String
   // JSON number[7][24] — [weekday 0=Sunday][hour], each 0..1.
-  grid     String
+  grid          String
   // The zone the grid's weekdays/hours are in (Brand.audienceTimeZone at
   // research time) — a profile in another zone is ignored, not converted.
-  timeZone String
+  timeZone      String
   // "GENERAL" (published research only) | "ACCOUNT" (the account's own numbers were used)
-  source   String  @default("GENERAL")
+  source        String   @default("GENERAL")
   // Plain words: what the scores are based on, and what the agent concluded.
-  basis    String
-  summary  String
-  postsAnalyzed Int @default(0)
+  basis         String
+  summary       String
+  postsAnalyzed Int      @default(0)
   // When the conclusion last changed (new numbers led to a new verdict).
   researchedAt  DateTime @default(now())
   // When the agent last looked at this account, whether or not anything changed.
   checkedAt     DateTime @default(now())
   // The debate, in plain words: what published research says for this kind
   // of brand, what the account's own numbers say, and which one wins.
-  generalCase String @default("")
-  accountCase String @default("")
-  verdict     String @default("")
+  generalCase   String   @default("")
+  accountCase   String   @default("")
+  verdict       String   @default("")
   // "LOW" | "MEDIUM" | "HIGH" — how sure the verdict is.
-  confidence  String @default("LOW")
+  confidence    String   @default("LOW")
   // 0..1 — how much of the final scores comes from the account's own numbers.
-  accountWeight Float @default(0)
+  accountWeight Float    @default(0)
   // JSON number[7][24] each — the two sides before they were combined.
-  generalGrid String?
-  accountGrid String?
+  generalGrid   String?
+  accountGrid   String?
   // JSON Boost[] — the analyst's audience adjustments to the general side,
   // kept so an unchanged account can be re-scored without asking again.
-  boosts      String @default("[]")
+  boosts        String   @default("[]")
   // JSON number[24] — how many of the account's recent posts went out in
   // each hour of the day (audience clock). The planner uses it to give every
   // strong hour a fair test instead of always choosing the same one.
-  tried       String @default("[]")
-  hoursTried  Int    @default(0)
+  tried         String   @default("[]")
+  hoursTried    Int      @default(0)
   // A fingerprint of the evidence the verdict was reached from; the analyst
   // is only asked again when this changes.
-  evidenceKey String @default("")
+  evidenceKey   String   @default("")
   // Which model gave the verdict ("" when it was worked out without one).
-  judgedBy    String @default("")
+  judgedBy      String   @default("")
 
   @@unique([brandId, platform])
 }
@@ -232,11 +232,11 @@ model Moodboard {
   brandId String @unique
   brand   Brand  @relation(fields: [brandId], references: [id])
 
-  toneNotes String?
+  toneNotes          String?
   // JSON-encoded string[] — same SQLite-compatible convention as Brand.enabledPlatforms
-  contentPillars      String @default("[]")
-  competitorLinks     String @default("[]")
-  referenceImageUrls  String @default("[]")
+  contentPillars     String  @default("[]")
+  competitorLinks    String  @default("[]")
+  referenceImageUrls String  @default("[]")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -248,19 +248,19 @@ model Moodboard {
 // per brand (brand.slug) keeps each brand's connected account independent —
 // the same isolation principle brand scoping applies everywhere else.
 model SocialConnection {
-  id      String @id @default(cuid())
-  brandId String
-  brand   Brand  @relation(fields: [brandId], references: [id])
+  id                         String    @id @default(cuid())
+  brandId                    String
+  brand                      Brand     @relation(fields: [brandId], references: [id])
   // "YOUTUBE" | "INSTAGRAM" | "FACEBOOK"
-  platform String
+  platform                   String
   // PENDING | CONNECTED | FAILED | DISCONNECTED
   status                     String    @default("PENDING")
   composioConnectedAccountId String?
   // Channel/page/handle name, filled in once Composio confirms the connection.
-  externalLabel String?
-  connectedAt   DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  externalLabel              String?
+  connectedAt                DateTime?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
 
   @@unique([brandId, platform])
 }
@@ -270,21 +270,21 @@ model SocialConnection {
 // business signs in once and each brand picks its own Page
 // (Brand.facebookPageId) instead of signing in again per brand.
 model AccountConnection {
-  id        String  @id @default(cuid())
-  accountId String
-  account   Account @relation(fields: [accountId], references: [id])
+  id                                String    @id @default(cuid())
+  accountId                         String
+  account                           Account   @relation(fields: [accountId], references: [id])
   // "FACEBOOK"
-  platform String
+  platform                          String
   // PENDING | CONNECTED | FAILED | DISCONNECTED
-  status                     String    @default("PENDING")
-  composioConnectedAccountId String?
+  status                            String    @default("PENDING")
+  composioConnectedAccountId        String?
   // A second sign-in started while the first is still working (to add
   // more Pages, say). It replaces the first only once it is confirmed.
   pendingComposioConnectedAccountId String?
-  externalLabel              String?
-  connectedAt                DateTime?
-  createdAt                  DateTime  @default(now())
-  updatedAt                  DateTime  @updatedAt
+  externalLabel                     String?
+  connectedAt                       DateTime?
+  createdAt                         DateTime  @default(now())
+  updatedAt                         DateTime  @updatedAt
 
   @@unique([accountId, platform])
 }
@@ -294,44 +294,44 @@ model AccountConnection {
 // the same clip isn't reused on the next brainstorm/render cycle. Populated
 // by the drive-sync cron (QUEUED), consumed FIFO by the render step (USED).
 model DriveSourceClip {
-  id          String    @id @default(cuid())
-  brandId     String
-  brand       Brand     @relation(fields: [brandId], references: [id])
-  driveFileId String
-  fileName    String
+  id             String    @id @default(cuid())
+  brandId        String
+  brand          Brand     @relation(fields: [brandId], references: [id])
+  driveFileId    String
+  fileName       String
   // QUEUED | USED | REJECTED (rejected by the owner in the app) | OFF_TOPIC
   // (set aside by the niche check — see drive-library-ingest.service.ts) |
   // DUPLICATE (another copy of a video this brand already has — see
   // setAsideDuplicates in drive-source.ts).
   // The Drive file itself is never touched in any of these states.
-  status      String    @default("QUEUED")
+  status         String    @default("QUEUED")
   // What the file contains, as Drive reports it ("md5:<checksum>", or
   // "size:<bytes>:<name>" when Drive gives no checksum). Two files with the
   // same value are the same video uploaded twice. Null = not asked yet;
   // empty = asked, and the file is no longer in the folder.
-  contentHash String?
+  contentHash    String?
   // Why the niche check set this clip aside — one plain sentence, shown to
   // the owner in the "Not on topic" list.
-  skipReason  String?
+  skipReason     String?
   // The owner pressed "Bring it in anyway" on a set-aside clip: it is
   // queued again, loaded first, and the niche check is not applied to it.
-  forceInclude Boolean  @default(false)
+  forceInclude   Boolean   @default(false)
   // The niche agent's ruling on this file: "MATCH" | "UNSURE" | "NO_MATCH",
   // null until it has looked. Only a MATCH (or a clip the owner asked for)
   // is ever loaded for review.
-  nicheVerdict    String?
+  nicheVerdict   String?
   // What the agent saw in the clip, in one plain sentence.
-  nicheSees       String?
-  nicheCheckedAt  DateTime?
-  nicheModel      String?
+  nicheSees      String?
+  nicheCheckedAt DateTime?
+  nicheModel     String?
   // Set while the niche agent is looking at this clip, so two passes never
   // take the same one; a claim older than a few minutes is treated as lost.
-  screeningSince  DateTime?
+  screeningSince DateTime?
   // The owner removed this clip from the review list as off-niche. Shown to
   // the niche agent as an example of what does not belong on this brand.
-  ownerSaidNo     Boolean   @default(false)
-  createdAt   DateTime  @default(now())
-  usedAt      DateTime?
+  ownerSaidNo    Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  usedAt         DateTime?
 
   @@unique([brandId, driveFileId])
   @@index([brandId, status])
@@ -339,77 +339,77 @@ model DriveSourceClip {
 }
 
 model ContentItem {
-  id           String   @id @default(cuid())
-  brandId      String
-  brand        Brand    @relation(fields: [brandId], references: [id])
-  platform     String
-  topic        String
+  id                  String    @id @default(cuid())
+  brandId             String
+  brand               Brand     @relation(fields: [brandId], references: [id])
+  platform            String
+  topic               String
   // Social-post caption text, separate from scriptText (the film's internal
   // beat structure) — set by the AI brainstorm step, or left null for
   // manually-typed topics until someone fills one in.
-  caption      String?
-  status       String   @default("IDEA")
+  caption             String?
+  status              String    @default("IDEA")
   // Snapshotted from Brand.audience at intake, then immutable — the upload's
   // "made for kids" flag must trace back to what the item was actually
   // classified as when created, not whatever the brand config says today.
-  madeForKids  Boolean  @default(false)
-  scriptText   String?
+  madeForKids         Boolean   @default(false)
+  scriptText          String?
   // Set when an AI video clip was requested for this item but was still
   // generating when the render had to finish (see ai-video-clip.ts). The
   // clip is already paid for, so the next render collects it by this id
   // instead of ordering a second one. Cleared once it has been used.
-  aiVideoRequestId String?
-  assetPath    String?
+  aiVideoRequestId    String?
+  assetPath           String?
   // The pristine, unpolished Drive clip (DriveLibraryIngestService) before
   // any music/hook-text burn-in — kept so "Regenerate" (actions.ts) can
   // re-polish from the original instead of stacking a second music bed or
   // hook line onto an already-polished video. Null for AUTOMATED items
   // (nothing "raw" to go back to — the renderer's own output is final).
-  rawAssetPath String?
+  rawAssetPath        String?
   // The short "POV: ..." on-screen hook line currently burned onto
   // assetPath, editable in the approval UI and re-applied by Regenerate.
   // Null for AUTOMATED items (their on-screen text is the beat-sheet
   // captions, not this field).
-  hookOverlay  String?
+  hookOverlay         String?
   // Whether assetPath currently has the royalty-free music bed mixed in —
   // shown as a badge so the operator always knows which of their own
   // clips got new audio vs. kept their original soundtrack as-is. Null =
   // not applicable (AUTOMATED items always render with music baked in).
-  musicAdded   Boolean?
+  musicAdded          Boolean?
   // JSON-encoded last-saved settings from the in-page clip editor (which
   // track, both volumes, trim, text position/size) so reopening the editor
   // picks up where the person left off instead of resetting. Null until a
   // clip has been saved from the editor at least once. Purely a UI
   // convenience — assetPath is the only thing that ever gets published.
-  editorState  String?
-  publishedUrl String?
+  editorState         String?
+  publishedUrl        String?
   // Set at approval time (ApprovalService.decide) when the approver picks a
   // future publish time instead of publishing right away. Null means "no
   // schedule" — the existing manual Publish button behavior, unchanged.
   // The publish-scheduled cron (apps/web/app/api/cron/publish-scheduled)
   // publishes any APPROVED item whose scheduledFor has passed.
-  scheduledFor DateTime?
+  scheduledFor        DateTime?
   // Instagram / Facebook only: where this video goes — JSON string[] of
   // "REEL" | "POST" | "STORY", chosen on the approval card. Null = the
   // brand's default (Brand.defaultPlacements), then the built-in one.
-  placements   String?
+  placements          String?
   // The time the approver picked, kept when the timing agent moves the
   // video to a better hour so the card can show both. Null = not moved.
-  requestedFor DateTime?
+  requestedFor        DateTime?
   // "Keep exactly this time" on the approval card: the timing agent never
   // moves this video.
-  scheduleLocked Boolean @default(false)
+  scheduleLocked      Boolean   @default(false)
   // The niche agent's ruling on a clip that was already waiting for review
   // when it looked ("MATCH" | "UNSURE" | "NO_MATCH"). A flag only — the
   // owner decides what happens to the clip.
-  nicheVerdict   String?
-  nicheNote      String?
-  nicheCheckedAt DateTime?
+  nicheVerdict        String?
+  nicheNote           String?
+  nicheCheckedAt      DateTime?
   // Set once the timing agent has looked at this schedule (moved or kept),
   // so it is placed once and then left alone.
   scheduleOptimizedAt DateTime?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   approvalDecisions ApprovalDecision[]
   publishLogs       PublishLog[]
@@ -475,4 +475,363 @@ model OwnerLogin {
   resetTokenHash String?
   resetExpiresAt DateTime?
   updatedAt      DateTime  @updatedAt
+}
+
+// ==========================================================================
+// Advertisements module (docs/AD_INTELLIGENCE_DATABASE_DESIGN.md).
+// Every row carries brandId (or accountId for account-wide rows) and every
+// read in src/advertisements goes through access.ts, which checks the
+// caller may see that brand. Money is stored in minor units (cents) with
+// its currency, never mixed: planned, requested, approved, committed,
+// spent and billed are separate columns or separate tables.
+// ==========================================================================
+
+// Account-wide advertising settings. allowSelfApproval is off by default:
+// whoever prepared a campaign cannot approve it unless the owner turns this
+// on (a one-person team), and the change is audited.
+model AdSettings {
+  accountId         String   @id
+  allowSelfApproval Boolean  @default(false)
+  // Percentages of an approved budget that raise an alert, e.g. [50,75,90,100].
+  alertThresholds   Json     @default("[50,75,90,100]")
+  // Staff names leads are handed to in turn (round robin).
+  leadAssignees     Json     @default("[]")
+  leadAssignCursor  Int      @default(0)
+  updatedAt         DateTime @updatedAt
+}
+
+// An advertising account on a platform (a Meta ad account, a Pinterest ad
+// account, ...). A brand can have several, also several on one platform.
+// brandId is null for a configured account nobody has assigned to a brand
+// yet. A row is configuration, not proof of access: status says what the
+// last real check found.
+model AdAccount {
+  id                String    @id @default(cuid())
+  accountId         String
+  brandId           String?
+  platform          String // META | PINTEREST | GOOGLE_ADS | TIKTOK | ...
+  externalAccountId String
+  name              String
+  currency          String
+  // Meta: the Facebook Page ads from this account run as.
+  pageId            String?
+  isPrimary         Boolean   @default(false)
+  // CONFIGURED (never checked) | VERIFIED | ACCESS_ERROR | AWAITING_CREDENTIALS | DISABLED
+  status            String    @default("CONFIGURED")
+  statusNote        String?
+  lastVerifiedAt    DateTime?
+  lastSyncAt        DateTime?
+  tokenExpiresAt    DateTime?
+  createdBy         String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  removedAt         DateTime?
+
+  campaigns AdCampaign[]
+
+  @@unique([accountId, platform, externalAccountId])
+  @@index([brandId])
+}
+
+// A Google Drive folder a brand draws advertising content from. Several per
+// brand. Uses the brand's existing Google Drive connection; nothing here
+// stores a Drive token.
+model AdContentSource {
+  id         String    @id @default(cuid())
+  brandId    String
+  kind       String    @default("GOOGLE_DRIVE_FOLDER")
+  externalId String // the Drive folder id
+  name       String
+  category   String?
+  status     String    @default("ACTIVE") // ACTIVE | ACCESS_ERROR | REMOVED
+  lastSyncAt DateTime?
+  lastError  String?
+  createdBy  String
+  createdAt  DateTime  @default(now())
+  removedAt  DateTime?
+
+  @@unique([brandId, kind, externalId])
+}
+
+// A piece of content picked for advertising, by reference only: the media
+// stays where it is (Drive, the social platform, the Content Engine's own
+// store). sourceType: DRIVE | SOCIAL_POST | POST_URL | MEDIA_LIBRARY.
+model AdAssetRef {
+  id         String   @id @default(cuid())
+  brandId    String
+  sourceType String
+  sourceRef  String // Drive file id, platform post id, or ContentItem id
+  sourceUrl  String?
+  mediaType  String // IMAGE | VIDEO | UNKNOWN
+  name       String
+  metadata   Json     @default("{}")
+  createdBy  String
+  createdAt  DateTime @default(now())
+
+  creatives AdCreative[]
+
+  @@unique([brandId, sourceType, sourceRef])
+}
+
+// One attempt to turn a pasted post address into a promotable post.
+// Kept even when it fails, so the reason stays visible.
+model AdPostResolution {
+  id           String   @id @default(cuid())
+  brandId      String
+  url          String
+  platform     String? // FACEBOOK | INSTAGRAM | PINTEREST | TIKTOK | YOUTUBE
+  postRef      String? // the id or shortcode read from the address
+  // RESOLVED | INVALID_URL | UNSUPPORTED | NOT_CONNECTED | NOT_FOUND | ERROR
+  status       String
+  eligible     Boolean  @default(false)
+  reasons      Json     @default("[]")
+  details      Json     @default("{}")
+  // What an ad must point at to promote the original post (Meta:
+  // object_story_id for a Page post, source_instagram_media_id for Instagram).
+  promotionRef Json?
+  checkedBy    String
+  createdAt    DateTime @default(now())
+
+  creatives AdCreative[]
+
+  @@index([brandId, createdAt])
+}
+
+model AdCreative {
+  id               String            @id @default(cuid())
+  brandId          String
+  platform         String
+  name             String
+  assetRefId       String?
+  assetRef         AdAssetRef?       @relation(fields: [assetRefId], references: [id])
+  postResolutionId String?
+  postResolution   AdPostResolution? @relation(fields: [postResolutionId], references: [id])
+  primaryText      String            @default("")
+  headline         String            @default("")
+  description      String            @default("")
+  callToAction     String            @default("LEARN_MORE")
+  destinationUrl   String?
+  utm              Json              @default("{}")
+  placements       Json              @default("[]")
+  status           String            @default("DRAFT") // DRAFT | READY | ARCHIVED
+  createdBy        String
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  campaigns AdCampaign[]
+
+  @@index([brandId])
+}
+
+// A campaign as prepared here. Nothing reaches a platform before a human
+// approves this exact configuration: configHash fingerprints every
+// material setting, and an approval is only good for the hash it was given
+// for. remoteCampaignId stays null until a Phase 1 adapter creates the
+// campaign, paused, on the platform.
+model AdCampaign {
+  id               String      @id @default(cuid())
+  brandId          String
+  adAccountId      String
+  adAccount        AdAccount   @relation(fields: [adAccountId], references: [id])
+  platform         String
+  name             String
+  objective        String
+  // DRAFT | VALIDATION_REQUIRED | PENDING_APPROVAL | APPROVED | SCHEDULED |
+  // ACTIVE | PAUSED | COMPLETED | REJECTED | FAILED | ARCHIVED
+  status           String      @default("DRAFT")
+  creativeId       String?
+  creative         AdCreative? @relation(fields: [creativeId], references: [id])
+  audience         Json        @default("{}")
+  placements       Json        @default("[]")
+  tracking         Json        @default("{}")
+  currency         String
+  dailyBudgetCents Int
+  totalBudgetCents Int
+  startAt          DateTime?
+  endAt            DateTime?
+  budgetPeriod     String // YYYY-MM the spend counts against
+  configVersion    Int         @default(1)
+  configHash       String
+  approvedVersion  Int?
+  approvedHash     String?
+  validationIssues Json        @default("[]")
+  remoteCampaignId String?
+  // Set before a remote create is attempted, so a retry after a timeout
+  // looks the campaign up instead of creating a second one.
+  remoteRequestKey String?     @unique
+  createdBy        String
+  createdByAi      Boolean     @default(false)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  archivedAt       DateTime?
+
+  @@index([brandId, status])
+}
+
+// Budgets, one row per level and month: an account-wide limit (brandId
+// null), a brand's monthly budget (platform null) or a platform allocation.
+// approvedCents only ever changes through an approved AdApprovalRequest.
+model AdBudget {
+  id             String    @id @default(cuid())
+  accountId      String
+  brandId        String?
+  platform       String?
+  period         String // YYYY-MM
+  currency       String
+  // ORG|<accountId> | BRAND|<brandId> | PLATFORM|<brandId>|<platform>, plus |<period>
+  scopeKey       String    @unique
+  plannedCents   Int       @default(0)
+  requestedCents Int       @default(0)
+  approvedCents  Int       @default(0)
+  approvedBy     String?
+  approvedAt     DateTime?
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([accountId, period])
+}
+
+// What a platform reports was actually spent. Never edited: a correction
+// is a new row with its own source reference.
+model AdSpendRecord {
+  id          String   @id @default(cuid())
+  brandId     String
+  adAccountId String
+  campaignId  String?
+  day         DateTime @db.Date
+  amountCents Int
+  currency    String
+  source      String // PLATFORM_REPORT | MANUAL_ENTRY
+  sourceRef   String   @unique
+  createdBy   String
+  createdAt   DateTime @default(now())
+
+  @@index([brandId, day])
+}
+
+// What a platform invoiced. Kept apart from spend so the two can be
+// reconciled and any difference stays visible.
+model AdBillingRecord {
+  id          String   @id @default(cuid())
+  brandId     String
+  adAccountId String
+  period      String // YYYY-MM
+  invoiceRef  String
+  amountCents Int
+  taxCents    Int      @default(0)
+  currency    String
+  createdBy   String
+  createdAt   DateTime @default(now())
+
+  @@unique([adAccountId, invoiceRef])
+  @@index([brandId, period])
+}
+
+// A request for a human decision: a campaign launch, a budget, a creative
+// or an AI recommendation. snapshot is the exact configuration the
+// approver saw; configHash ties the decision to it.
+model AdApprovalRequest {
+  id            String    @id @default(cuid())
+  accountId     String
+  brandId       String?
+  kind          String // CAMPAIGN_LAUNCH | BUDGET | CREATIVE | RECOMMENDATION
+  subjectId     String
+  configVersion Int       @default(1)
+  configHash    String
+  snapshot      Json
+  requestedBy   String
+  requestedByAi Boolean   @default(false)
+  // PENDING | APPROVED | REJECTED | SUPERSEDED
+  status        String    @default("PENDING")
+  decidedBy     String?
+  decisionNote  String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([accountId, status])
+  @@index([subjectId])
+}
+
+model AdLead {
+  id             String   @id @default(cuid())
+  brandId        String
+  campaignId     String?
+  adAccountId    String?
+  sourcePlatform String // META_LEAD_AD | WEBSITE | WHATSAPP | MESSENGER | MANUAL | ...
+  externalLeadId String?
+  name           String?
+  phone          String?
+  email          String?
+  country        String?
+  utm            Json     @default("{}")
+  // NEW | UNASSIGNED | ASSIGNED | CONTACTED | INTERESTED | QUALIFIED |
+  // QUOTATION_SENT | NEGOTIATION | CONVERTED | LOST | INVALID
+  stage          String   @default("NEW")
+  assignedTo     String?
+  saleValueCents Int?
+  currency       String?
+  dedupeKey      String
+  duplicateOfId  String?
+  capturedAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  activities AdLeadActivity[]
+
+  @@index([brandId, stage])
+  @@index([brandId, dedupeKey])
+}
+
+model AdLeadActivity {
+  id        String   @id @default(cuid())
+  leadId    String
+  lead      AdLead   @relation(fields: [leadId], references: [id])
+  actor     String
+  action    String
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([leadId])
+}
+
+// AI output is only ever a recommendation. evidence lists the real
+// records it rests on; one that cannot point at any is refused.
+model AdRecommendation {
+  id               String   @id @default(cuid())
+  brandId          String
+  campaignId       String?
+  platform         String?
+  issue            String
+  evidence         Json
+  action           String
+  objective        String?
+  confidence       String // LOW | MEDIUM | HIGH
+  risks            String?
+  requiresApproval Boolean  @default(true)
+  // NEW | UNDER_REVIEW | ACCEPTED | REJECTED | IMPLEMENTED | EXPIRED
+  status           String   @default("NEW")
+  createdBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([brandId, status])
+}
+
+// Every change the module makes, who made it (a person, the AI or the
+// system) and on what. Append-only.
+model AdAuditLog {
+  id         String   @id @default(cuid())
+  accountId  String
+  brandId    String?
+  actor      String
+  actorType  String // USER | AI | SYSTEM
+  action     String
+  entityType String
+  entityId   String?
+  detail     Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  @@index([accountId, createdAt])
+  @@index([brandId, createdAt])
 }
