@@ -6,7 +6,8 @@
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./motion": "./src/render/motion-video-renderer.ts"
+    "./motion": "./src/render/motion-video-renderer.ts",
+    "./advertisements": "./src/advertisements/index.ts"
   },
   "scripts": {
     "db:push": "prisma db push",
@@ -14,7 +15,8 @@
     "test": "node --import tsx/esm --test src/brand-scope.test.ts",
     "agent:create": "NODE_USE_ENV_PROXY=1 tsx src/cli/agent-create.ts",
     "agent:approve": "tsx src/cli/agent-approve.ts",
-    "agent:publish": "NODE_USE_ENV_PROXY=1 tsx src/cli/agent-publish.ts"
+    "agent:publish": "NODE_USE_ENV_PROXY=1 tsx src/cli/agent-publish.ts",
+    "test:ads": "node --import tsx/esm --test src/advertisements/advertisements.test.ts"
   },
   "dependencies": {
     "@baza/shared": "*",

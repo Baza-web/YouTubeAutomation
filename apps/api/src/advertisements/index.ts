@@ -1,0 +1,25 @@
+/**
+ * The Advertisements module. Import from '@baza/api/advertisements'.
+ * Every function takes an AdActor and checks brand access and permissions
+ * itself; callers never filter for it.
+ */
+export * from './access.js';
+export * from './platforms.js';
+export * from './util.js';
+export { audit } from './audit.js';
+export * from './accounts.service.js';
+export * from './content.service.js';
+export * from './post-url.service.js';
+export * from './creatives.service.js';
+export * from './campaigns.service.js';
+export * from './budgets.service.js';
+export * from './approvals.service.js';
+export * from './leads.service.js';
+export * from './billing.service.js';
+export * from './recommendations.service.js';
+export * from './settings.service.js';
+export * from './overview.service.js';
+export { adGateways, setAdGateways } from './gateways.js';
+export type { DriveEntry, DriveGateway, SocialGateway, SocialPost } from './gateways.js';
+export { MetaAdsAdapter, adapterFor } from './meta-ads.adapter.js';
+export type { AdAccountCheck, AdPlatformAdapter } from './meta-ads.adapter.js';
