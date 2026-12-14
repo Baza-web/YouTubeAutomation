@@ -6,6 +6,7 @@ export const CONNECTION_LABEL: Record<ConnectablePlatform, string> = {
   FACEBOOK: 'Facebook',
   TIKTOK: 'TikTok',
   GOOGLE_DRIVE: 'Google Drive',
+  META_ADS: 'Facebook ads',
 };
 
 export const STATUS_LABEL: Record<string, string> = {

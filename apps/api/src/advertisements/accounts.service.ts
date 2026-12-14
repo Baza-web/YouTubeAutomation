@@ -2,6 +2,7 @@ import { prisma } from '../prisma/client.js';
 import { AdAccessError, AdRuleError, assertCan, brandFor, seesAllBrands, visibleBrands, type AdActor } from './access.js';
 import { audit } from './audit.js';
 import { adapterFor } from './meta-ads.adapter.js';
+import { checkThroughBrandLogin } from './meta-login.js';
 import { isAdPlatform, isCurrency } from './platforms.js';
 
 /**
@@ -141,10 +142,16 @@ export async function removeAdAccount(actor: AdActor, id: string) {
 export async function verifyAdAccount(actor: AdActor, id: string) {
   assertCan(actor, 'accounts.manage');
   const row = await accountFor(actor, id);
+  // A brand with its own Facebook login for ads is checked through that
+  // login; otherwise through the server-wide token, if there is one.
+  const brand = row.platform === 'META' && row.brandId ? await prisma.brand.findUnique({ where: { id: row.brandId }, select: { id: true, slug: true } }) : null;
+  const viaLogin = brand ? await checkThroughBrandLogin(brand, row.externalAccountId) : null;
   const adapter = adapterFor(row.platform);
-  const check = adapter
-    ? await adapter.verifyAccount(row.externalAccountId)
-    : { ok: false, status: 'AWAITING_CREDENTIALS' as const, note: 'No code for this platform yet (a later phase).' };
+  const check = viaLogin
+    ? viaLogin
+    : adapter
+      ? await adapter.verifyAccount(row.externalAccountId)
+      : { ok: false, status: 'AWAITING_CREDENTIALS' as const, note: 'No code for this platform yet (a later phase).' };
   const currencyMismatch = check.currency && check.currency !== row.currency ? ` The platform says the currency is ${check.currency}, not ${row.currency}.` : '';
   const updated = await prisma.adAccount.update({
     where: { id },

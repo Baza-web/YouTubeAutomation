@@ -5,7 +5,12 @@ import { prisma } from '../prisma/client.js';
 // *source* (see drive-source.ts) — but it goes through the exact same
 // Composio OAuth connect/disconnect flow, so it reuses this list and the
 // generic /api/connections/* routes rather than duplicating them.
-export const CONNECTABLE_PLATFORMS = ['YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'GOOGLE_DRIVE'] as const;
+//
+// META_ADS is the same: not a publish target but a brand's own Facebook
+// sign-in for its Meta ad accounts (Advertisements). It is per brand, not
+// per business, because each brand may use a different Facebook login for
+// its ad accounts. It may only read (see EXECUTABLE_TOOLS).
+export const CONNECTABLE_PLATFORMS = ['YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'GOOGLE_DRIVE', 'META_ADS'] as const;
 export type ConnectablePlatform = (typeof CONNECTABLE_PLATFORMS)[number];
 
 const TOOLKIT_SLUG: Record<ConnectablePlatform, string> = {
@@ -14,6 +19,7 @@ const TOOLKIT_SLUG: Record<ConnectablePlatform, string> = {
   FACEBOOK: 'facebook',
   TIKTOK: 'tiktok',
   GOOGLE_DRIVE: 'googledrive',
+  META_ADS: 'metaads',
 };
 
 // Composio defaults a freshly-created (or never-explicitly-granted) managed
@@ -28,6 +34,11 @@ const EXECUTABLE_TOOLS: Partial<Record<ConnectablePlatform, string[]>> = {
   INSTAGRAM: ['INSTAGRAM_GET_USER_INFO', 'INSTAGRAM_POST_IG_USER_MEDIA', 'INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH', 'INSTAGRAM_GET_IG_MEDIA'],
   FACEBOOK: ['FACEBOOK_LIST_MANAGED_PAGES', 'FACEBOOK_CREATE_VIDEO_POST'],
   GOOGLE_DRIVE: ['GOOGLEDRIVE_FIND_FILE', 'GOOGLEDRIVE_DOWNLOAD_FILE'],
+  // Read-only on purpose: listing the ad accounts this login can use is the
+  // only thing the app may do with it. Nothing that creates, edits, pauses
+  // or spends is allowed here, so even a coding mistake cannot change an ad
+  // account through this sign-in.
+  META_ADS: ['METAADS_GET_AD_ACCOUNTS'],
 };
 
 /**

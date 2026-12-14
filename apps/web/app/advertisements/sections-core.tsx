@@ -21,6 +21,7 @@ import {
 } from './actions';
 import { AD_SECTIONS, Back, NA, StatusTag, adHref, day, money, type AdSectionKey, type BrandLite } from './ads-ui';
 import { SubmitButton } from '../ui';
+import { FacebookLoginCard } from './sections-metalogin';
 
 export interface SectionProps {
   actor: AdActor;
@@ -220,6 +221,7 @@ export async function AccountsSection({ actor, brands, brandId, back }: SectionP
   const anyMeta = accounts.some((a) => a.platform === 'META');
   return (
     <>
+      <FacebookLoginCard actor={actor} brands={brands} brandId={brandId} back={back} />
       {canManage && all && !brandId && !anyMeta && (
         <section className="card">
           <h2>Supplied Meta accounts</h2>

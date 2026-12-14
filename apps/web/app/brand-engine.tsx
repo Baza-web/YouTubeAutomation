@@ -405,13 +405,20 @@ export function BrandEngine({
                 {conn.status === 'CONNECTED' ? 'Change Page' : 'Choose Page'}
               </a>
             ) : conn.status === 'CONNECTED' ? (
-              <form action={disconnectSocialConnection}>
-                <input type="hidden" name="brandId" value={brand.id} />
-                <input type="hidden" name="platform" value={conn.platform} />
-                <SubmitButton className="secondary" pendingLabel="Disconnecting…">
-                  Disconnect
-                </SubmitButton>
-              </form>
+              <>
+                {conn.platform === 'META_ADS' && (
+                  <a className="conn-jump" href={`/advertisements/accounts?brand=${encodeURIComponent(brand.id)}#facebook-login`}>
+                    Pick ad accounts
+                  </a>
+                )}
+                <form action={disconnectSocialConnection}>
+                  <input type="hidden" name="brandId" value={brand.id} />
+                  <input type="hidden" name="platform" value={conn.platform} />
+                  <SubmitButton className="secondary" pendingLabel="Disconnecting…">
+                    Disconnect
+                  </SubmitButton>
+                </form>
+              </>
             ) : (
               <>
                 <form action="/api/connections/start" method="GET">

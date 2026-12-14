@@ -1602,3 +1602,11 @@ when their links really came from the search; account advice shows the records i
 an "Ad agents" link with a count of new notes. Runs weekly per brand on an hourly cron, capped at 16 runs a day per
 business; cost per run is estimated and shown. Tables added to the live database (additive). Tests: 10/10 agents,
 15/15 ads. See `docs/advertisements/AD_INTELLIGENCE_CHANGELOG.md`.
+
+
+## Advertisements, Facebook login per brand (2026-12-14)
+
+Each brand can now connect its own Facebook login for its Meta ad accounts, from Advertisements → Ad accounts or the
+brand's Setup tab. Sign-in is on Facebook's page (Composio), read-only (it can only list ad accounts), and the brand then
+picks its ad accounts from that login's own list, so account ids are never typed or invented. Check access goes through the
+brand's own login. No database change. Tests: 11/11 new, 15/15 ads, 10/10 agents.

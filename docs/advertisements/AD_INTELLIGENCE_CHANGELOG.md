@@ -1,5 +1,19 @@
 # Advertisements — changelog
 
+## 2026-12-14 — Facebook login for ads, per brand
+
+- Each brand can connect its own Facebook login for its Meta ad accounts (Advertisements → Ad accounts, or the brand's
+  Setup tab, row "Facebook ads"). Different brands can use different Facebook logins. The sign-in happens on Facebook's
+  own page through the existing connection service (Composio toolkit `metaads`); the site never sees a password and
+  stores no token. "Get a sign-in link to send" lets the ad account's owner sign in on their own device.
+- The sign-in may only list ad accounts: the one tool allowed for it is `METAADS_GET_AD_ACCOUNTS`. Nothing that creates,
+  edits, pauses or spends is allowed through it.
+- After signing in, the brand picks its ad accounts from the list that login returns. The list is asked for again on the
+  server when an account is picked, so an id typed into the form is refused. An account the business already has without
+  a brand is given to the brand (no duplicate); an account that belongs to another brand is never taken.
+- "Check access" on a Meta account uses its brand's own login when it has one, else the server-wide token.
+- No database change. 11 new tests (`npm run test:meta-login -w @baza/api`).
+
 ## 2026-12-14 — AI agents
 
 - Four advice-only agents per brand: ad account reviewer (reads the app's own records, no web), best-practices

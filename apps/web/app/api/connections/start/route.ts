@@ -18,6 +18,8 @@ export async function GET(request: NextRequest) {
   const brandSlug = searchParams.get('brandSlug') ?? '';
   const platform = searchParams.get('platform') as ConnectablePlatform | null;
   const asLink = searchParams.get('mode') === 'link';
+  // Only this one value is accepted, so the return address cannot be steered elsewhere.
+  const toAds = platform === 'META_ADS' && searchParams.get('return') === 'ads';
 
   if (!brandSlug || !platform || !CONNECTABLE_PLATFORMS.includes(platform)) {
     return NextResponse.redirect(`${origin}/?error=${encodeURIComponent('Missing or invalid brand/platform')}`);
@@ -29,7 +31,7 @@ export async function GET(request: NextRequest) {
     if (brand.accountId !== (await tryResolveRequestAccountId())) {
       return NextResponse.redirect(`${origin}/?error=${encodeURIComponent('Brand not found')}`);
     }
-    const callbackUrl = `${origin}/api/connections/callback?brandSlug=${encodeURIComponent(brandSlug)}&platform=${platform}`;
+    const callbackUrl = `${origin}/api/connections/callback?brandSlug=${encodeURIComponent(brandSlug)}&platform=${platform}${toAds ? '&return=ads' : ''}`;
     const redirectUrl = await socialConnectionService.startConnection(brand, platform, callbackUrl);
     if (asLink) {
       return NextResponse.redirect(

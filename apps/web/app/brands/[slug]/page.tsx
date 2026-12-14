@@ -10,7 +10,7 @@ import { SiteNav } from '../../site-nav';
 import { BrandAvatar, Icon, PlatformMarks } from '../../icons';
 import { resolveRequestAccountId } from '../../../lib/account-context';
 import { tryAdActor } from '../../../lib/ad-actor';
-import { brandAgentBadge } from '@baza/api/advertisements';
+import { advertisementsEnabled, brandAgentBadge } from '@baza/api/advertisements';
 
 export const dynamic = 'force-dynamic';
 // The "Brainstorm ideas now" and "Render" server actions run a full
@@ -60,10 +60,12 @@ export default async function BrandEnginePage({
     new Promise((resolve) => setTimeout(resolve, 4000)),
   ]);
 
-  const [connections, moodboard] = await Promise.all([
+  const [allConnections, moodboard] = await Promise.all([
     socialConnectionService.listForBrand(brand.id),
     moodboardService.get(brand.id),
   ]);
+  // "Facebook ads" is only offered while Advertisements is switched on.
+  const connections = advertisementsEnabled() ? allConnections : allConnections.filter((conn) => conn.platform !== 'META_ADS');
 
   // Once the business is signed in to Facebook, this brand picks its Page
   // from the ones that sign-in manages. Capped, and a failure only means

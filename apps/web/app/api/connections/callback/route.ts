@@ -9,6 +9,7 @@ const PLATFORM_NAME: Record<ConnectablePlatform, string> = {
   FACEBOOK: 'Facebook',
   TIKTOK: 'TikTok',
   GOOGLE_DRIVE: 'Google Drive',
+  META_ADS: 'Facebook (for ads)',
 };
 
 /** The connection service sends the browser here once the provider's sign-in finishes. */
@@ -22,7 +23,9 @@ export async function GET(request: NextRequest) {
   }
 
   const name = PLATFORM_NAME[platform];
-  const brandPage = `${origin}/brands/${encodeURIComponent(brandSlug)}`;
+  // A Facebook-for-ads sign-in started from Advertisements goes back there.
+  const toAds = platform === 'META_ADS' && searchParams.get('return') === 'ads';
+  let brandPage = `${origin}/brands/${encodeURIComponent(brandSlug)}`;
   try {
     const brand = await brandService.getBySlug(brandSlug);
     if (brand.accountId !== (await tryResolveRequestAccountId())) {
@@ -32,7 +35,17 @@ export async function GET(request: NextRequest) {
       // connection itself the next time its owner opens it.
       return NextResponse.redirect(`${origin}/connected?platform=${platform}`);
     }
+    if (toAds) brandPage = `${origin}/advertisements/accounts?brand=${encodeURIComponent(brand.id)}`;
     const connection = await socialConnectionService.confirmConnection(brand.id, platform);
+    if (toAds) {
+      const ok = connection.status === 'CONNECTED';
+      const text = ok
+        ? 'Facebook is connected for this brand. Pick its ad accounts below.'
+        : connection.status === 'FAILED'
+          ? 'Facebook did not connect: the sign-in was cancelled or refused. Press Connect to try again.'
+          : 'The Facebook sign-in is not finished yet. If you completed it, reload this page in a moment.';
+      return NextResponse.redirect(`${brandPage}&${ok ? 'ok' : 'err'}=${encodeURIComponent(text)}#facebook-login`);
+    }
     if (connection.status === 'CONNECTED') {
       return NextResponse.redirect(`${brandPage}?notice=${encodeURIComponent(`${name} is connected.`)}#accounts`);
     }
@@ -48,6 +61,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${brandPage}?error=${encodeURIComponent(message)}#accounts`);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    if (brandPage.includes('/advertisements/')) return NextResponse.redirect(`${brandPage}&err=${encodeURIComponent(message)}#facebook-login`);
     return NextResponse.redirect(`${brandPage}?error=${encodeURIComponent(message)}#accounts`);
   }
 }

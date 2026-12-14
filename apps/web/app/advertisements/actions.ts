@@ -33,11 +33,14 @@ import {
   updateCampaign,
   updateCreative,
   verifyAdAccount,
+  linkMetaAdAccount,
+  brandFor,
   type AdActor,
   type BudgetLevel,
   type CampaignInput,
 } from '@baza/api/advertisements';
 import { requireAdActor } from '../../lib/ad-actor';
+import { socialConnectionService } from '@baza/api';
 
 /**
  * Server actions for the Advertisements pages. Each one rebuilds the actor
@@ -136,6 +139,23 @@ export async function verifyAdAccountAction(fd: FormData) {
   await act(fd, '', async (actor) => {
     const row = await verifyAdAccount(actor, str(fd, 'id'));
     return { ok: `${row.name}: ${row.statusNote ?? row.status}` };
+  });
+}
+
+/** Links one of the brand's Facebook-login ad accounts to the brand (the list is asked for again on the server). */
+export async function linkMetaAdAccountAction(fd: FormData) {
+  await act(fd, '', async (actor) => {
+    const row = await linkMetaAdAccount(actor, str(fd, 'brandId'), str(fd, 'externalAccountId'));
+    return { ok: `${row.name} is now this brand's ad account. ${row.statusNote ?? ''}`.trim() };
+  });
+}
+
+/** Signs this brand out of Facebook for ads. Nothing changes on Facebook or in the ad accounts themselves. */
+export async function disconnectMetaLoginAction(fd: FormData) {
+  await act(fd, 'Facebook for ads is disconnected for this brand. Its ad accounts stay listed here.', async (actor) => {
+    const brand = await brandFor(actor, str(fd, 'brandId'), 'accounts.manage');
+    if (actor.kind !== 'USER') throw new Error('not allowed');
+    await socialConnectionService.disconnect(brand.id, 'META_ADS');
   });
 }
 
