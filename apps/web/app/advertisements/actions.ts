@@ -1,0 +1,366 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import {
+  addAdAccount,
+  addDriveFolder,
+  addLeadNote,
+  archiveCampaign,
+  assignLead,
+  captureLead,
+  createCampaign,
+  createCreative,
+  decideApproval,
+  launchCampaign,
+  pickAsset,
+  recordInvoice,
+  recordSpend,
+  removeAdAccount,
+  removeContentSource,
+  resolvePostUrl,
+  seedInitialMetaMappings,
+  setAdAccountDisabled,
+  setBudget,
+  setLeadStage,
+  submitCampaign,
+  toCents,
+  updateAdAccount,
+  updateAdSettings,
+  updateCampaign,
+  updateCreative,
+  verifyAdAccount,
+  type AdActor,
+  type BudgetLevel,
+  type CampaignInput,
+} from '@baza/api/advertisements';
+import { requireAdActor } from '../../lib/ad-actor';
+
+/**
+ * Server actions for the Advertisements pages. Each one rebuilds the actor
+ * from the sign-in cookie and hands the form's values to a service, which
+ * checks brand access and permissions itself. The answer comes back as
+ * ?ok= or ?err= on the page the form was on.
+ */
+
+function str(fd: FormData, key: string): string {
+  const v = fd.get(key);
+  return typeof v === 'string' ? v.trim() : '';
+}
+
+function opt(fd: FormData, key: string): string | null {
+  return str(fd, key) || null;
+}
+
+function list(fd: FormData, key: string): string[] {
+  return fd.getAll(key).filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => v.trim());
+}
+
+function money(fd: FormData, key: string, label: string): number {
+  const cents = toCents(str(fd, key));
+  if (cents === null) throw Object.assign(new Error(`${label}: enter an amount like 25 or 25.50.`), { name: 'AdRuleError' });
+  return cents;
+}
+
+function backOf(fd: FormData): string {
+  const back = str(fd, 'back');
+  return back.startsWith('/advertisements') && !back.startsWith('//') ? back : '/advertisements';
+}
+
+function withMessage(path: string, key: 'ok' | 'err', text: string): string {
+  const u = new URL(path, 'http://local');
+  u.searchParams.delete('ok');
+  u.searchParams.delete('err');
+  u.searchParams.set(key, text.slice(0, 300));
+  return u.pathname + u.search;
+}
+
+async function act(fd: FormData, okText: string, fn: (actor: AdActor) => Promise<{ ok?: string; back?: string } | void>) {
+  const actor = await requireAdActor();
+  let target: string;
+  try {
+    const result = await fn(actor);
+    target = withMessage(result?.back ?? backOf(fd), 'ok', result?.ok ?? okText);
+  } catch (err) {
+    const e = err as Error;
+    if (e.name === 'AdRuleError') target = withMessage(backOf(fd), 'err', e.message);
+    else if (e.name === 'AdAccessError') target = withMessage(backOf(fd), 'err', 'Not found, or not allowed for your sign-in.');
+    else {
+      // Never echo an unexpected error: it could carry details from an outside service.
+      console.error('[advertisements] action failed:', e.name);
+      target = withMessage(backOf(fd), 'err', 'Something went wrong. Try again in a moment.');
+    }
+  }
+  redirect(target);
+}
+
+// ── Accounts ────────────────────────────────────────────────────────────
+export async function seedMetaAccountsAction(fd: FormData) {
+  await act(fd, '', async (actor) => {
+    const results = await seedInitialMetaMappings(actor);
+    const added = results.filter((r) => r.created).length;
+    const unassigned = results.filter((r) => !r.brand).length;
+    return { ok: `${added} supplied Meta account${added === 1 ? '' : 's'} added.${unassigned ? ` ${unassigned} still need a brand.` : ''}` };
+  });
+}
+
+export async function addAdAccountAction(fd: FormData) {
+  await act(fd, 'Ad account added. Press "Check access" to test it.', async (actor) => {
+    await addAdAccount(actor, {
+      brandId: opt(fd, 'brandId'),
+      platform: str(fd, 'platform'),
+      externalAccountId: str(fd, 'externalAccountId'),
+      name: str(fd, 'name'),
+      currency: str(fd, 'currency').toUpperCase(),
+      pageId: opt(fd, 'pageId'),
+      isPrimary: fd.get('isPrimary') === 'on',
+    });
+  });
+}
+
+export async function updateAdAccountAction(fd: FormData) {
+  await act(fd, 'Ad account saved.', async (actor) => {
+    await updateAdAccount(actor, str(fd, 'id'), {
+      brandId: opt(fd, 'brandId'),
+      name: str(fd, 'name') || undefined,
+      pageId: fd.has('pageId') ? opt(fd, 'pageId') : undefined,
+      isPrimary: fd.has('isPrimarySent') ? fd.get('isPrimary') === 'on' : undefined,
+    });
+  });
+}
+
+export async function verifyAdAccountAction(fd: FormData) {
+  await act(fd, '', async (actor) => {
+    const row = await verifyAdAccount(actor, str(fd, 'id'));
+    return { ok: `${row.name}: ${row.statusNote ?? row.status}` };
+  });
+}
+
+export async function toggleAdAccountAction(fd: FormData) {
+  await act(fd, 'Saved.', async (actor) => {
+    await setAdAccountDisabled(actor, str(fd, 'id'), str(fd, 'disable') === '1');
+  });
+}
+
+export async function removeAdAccountAction(fd: FormData) {
+  await act(fd, 'Removed from this app. Nothing was changed on the platform.', async (actor) => {
+    if (str(fd, 'confirm') !== 'yes') throw Object.assign(new Error('Tick the box to confirm.'), { name: 'AdRuleError' });
+    await removeAdAccount(actor, str(fd, 'id'));
+  });
+}
+
+// ── Content ─────────────────────────────────────────────────────────────
+export async function addDriveFolderAction(fd: FormData) {
+  await act(fd, 'Folder added. Only files inside it can be used.', async (actor) => {
+    await addDriveFolder(actor, str(fd, 'brandId'), { folder: str(fd, 'folder'), name: opt(fd, 'name') ?? undefined, category: opt(fd, 'category') ?? undefined });
+  });
+}
+
+export async function removeDriveFolderAction(fd: FormData) {
+  await act(fd, 'Folder removed from this app. Nothing in Google Drive was touched.', async (actor) => {
+    await removeContentSource(actor, str(fd, 'id'));
+  });
+}
+
+export async function pickAssetAction(fd: FormData) {
+  await act(fd, 'Added to this brand’s ad content.', async (actor) => {
+    const sourceType = str(fd, 'sourceType') as 'DRIVE' | 'SOCIAL_POST' | 'MEDIA_LIBRARY';
+    const platform = (opt(fd, 'platform') ?? undefined) as 'INSTAGRAM' | 'FACEBOOK' | undefined;
+    await pickAsset(actor, str(fd, 'brandId'), { sourceType, sourceRef: str(fd, 'sourceRef'), platform });
+  });
+}
+
+export async function resolvePostUrlAction(fd: FormData) {
+  await act(fd, '', async (actor) => {
+    const row = await resolvePostUrl(actor, str(fd, 'brandId'), str(fd, 'url'));
+    const text =
+      row.status === 'RESOLVED'
+        ? row.eligible
+          ? 'Found on this brand’s account, and it can be promoted.'
+          : 'Found, but it cannot be promoted. The reasons are listed below.'
+        : 'That post could not be used. The reason is listed below.';
+    return { ok: text };
+  });
+}
+
+// ── Creatives ───────────────────────────────────────────────────────────
+export async function createCreativeAction(fd: FormData) {
+  await act(fd, 'Creative saved.', async (actor) => {
+    const source = str(fd, 'source'); // "asset:<id>" or "post:<id>"
+    const [kind, id] = source.split(':');
+    await createCreative(actor, str(fd, 'brandId'), {
+      platform: str(fd, 'platform'),
+      name: str(fd, 'name'),
+      assetRefId: kind === 'asset' ? id : null,
+      postResolutionId: kind === 'post' ? id : null,
+      primaryText: str(fd, 'primaryText'),
+      headline: str(fd, 'headline'),
+      description: str(fd, 'description'),
+      callToAction: str(fd, 'callToAction'),
+      destinationUrl: opt(fd, 'destinationUrl'),
+      utm: { utm_source: str(fd, 'utm_source'), utm_medium: str(fd, 'utm_medium'), utm_campaign: str(fd, 'utm_campaign') },
+      placements: list(fd, 'placements'),
+    });
+  });
+}
+
+export async function updateCreativeAction(fd: FormData) {
+  await act(fd, 'Creative saved. Campaigns using it need approving again.', async (actor) => {
+    await updateCreative(actor, str(fd, 'id'), {
+      name: str(fd, 'name'),
+      primaryText: str(fd, 'primaryText'),
+      headline: str(fd, 'headline'),
+      description: str(fd, 'description'),
+      callToAction: str(fd, 'callToAction'),
+      destinationUrl: opt(fd, 'destinationUrl'),
+      placements: list(fd, 'placements'),
+    });
+  });
+}
+
+// ── Campaigns ───────────────────────────────────────────────────────────
+function campaignFields(fd: FormData): CampaignInput {
+  return {
+    adAccountId: str(fd, 'adAccountId'),
+    name: str(fd, 'name'),
+    objective: str(fd, 'objective'),
+    creativeId: opt(fd, 'creativeId'),
+    audience: {
+      countries: str(fd, 'countries').split(/[\s,]+/).map((c) => c.toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)),
+      ageMin: Number(str(fd, 'ageMin')) || undefined,
+      ageMax: Number(str(fd, 'ageMax')) || undefined,
+    },
+    placements: list(fd, 'placements'),
+    dailyBudgetCents: money(fd, 'daily', 'Daily limit'),
+    totalBudgetCents: money(fd, 'total', 'Total budget'),
+    startAt: opt(fd, 'startAt') ? `${str(fd, 'startAt')}T00:00:00Z` : null,
+    endAt: opt(fd, 'endAt') ? `${str(fd, 'endAt')}T23:59:59Z` : null,
+  };
+}
+
+export async function createCampaignAction(fd: FormData) {
+  await act(fd, '', async (actor) => {
+    const row = await createCampaign(actor, str(fd, 'brandId'), campaignFields(fd));
+    return { ok: 'Draft saved. Check it, then send it for approval.', back: `/advertisements/campaigns?brand=${row.brandId}&campaign=${row.id}` };
+  });
+}
+
+export async function updateCampaignAction(fd: FormData) {
+  await act(fd, 'Saved. If it was approved, it needs approving again.', async (actor) => {
+    await updateCampaign(actor, str(fd, 'id'), campaignFields(fd));
+  });
+}
+
+export async function submitCampaignAction(fd: FormData) {
+  await act(fd, '', async (actor) => {
+    const result = await submitCampaign(actor, str(fd, 'id'));
+    return { ok: result.submitted ? 'Sent for approval. Someone other than you has to approve it.' : 'Not sent: fix the problems listed, then try again.' };
+  });
+}
+
+export async function launchCampaignAction(fd: FormData) {
+  await act(fd, 'Created on the platform, paused.', async (actor) => {
+    await launchCampaign(actor, str(fd, 'id'));
+  });
+}
+
+export async function archiveCampaignAction(fd: FormData) {
+  await act(fd, 'Archived.', async (actor) => {
+    await archiveCampaign(actor, str(fd, 'id'));
+  });
+}
+
+// ── Budgets ─────────────────────────────────────────────────────────────
+export async function setBudgetAction(fd: FormData) {
+  await act(fd, 'Saved. An increase waits in Approvals until someone else approves it.', async (actor) => {
+    const planned = str(fd, 'planned') ? money(fd, 'planned', 'Planned') : null;
+    await setBudget(actor, {
+      level: str(fd, 'level') as BudgetLevel,
+      brandId: opt(fd, 'brandId'),
+      platform: opt(fd, 'platform'),
+      period: str(fd, 'period'),
+      currency: str(fd, 'currency').toUpperCase(),
+      plannedCents: planned,
+      requestedCents: money(fd, 'requested', 'Requested'),
+    });
+  });
+}
+
+// ── Approvals ───────────────────────────────────────────────────────────
+export async function decideApprovalAction(fd: FormData) {
+  const decision = str(fd, 'decision') === 'APPROVED' ? 'APPROVED' : 'REJECTED';
+  await act(fd, decision === 'APPROVED' ? 'Approved.' : 'Rejected.', async (actor) => {
+    await decideApproval(actor, str(fd, 'id'), decision, str(fd, 'note'));
+  });
+}
+
+// ── Leads ───────────────────────────────────────────────────────────────
+export async function captureLeadAction(fd: FormData) {
+  await act(fd, '', async (actor) => {
+    const r = await captureLead(actor, str(fd, 'brandId'), {
+      sourcePlatform: str(fd, 'sourcePlatform') || 'MANUAL',
+      campaignId: opt(fd, 'campaignId'),
+      name: opt(fd, 'name'),
+      phone: opt(fd, 'phone'),
+      email: opt(fd, 'email'),
+      country: opt(fd, 'country'),
+    });
+    return { ok: r.duplicateOf ? 'Saved, and linked to an earlier lead with the same contact.' : 'Lead saved.' };
+  });
+}
+
+export async function leadStageAction(fd: FormData) {
+  await act(fd, 'Stage updated.', async (actor) => {
+    const sale = str(fd, 'saleValue') ? money(fd, 'saleValue', 'Sale value') : null;
+    await setLeadStage(actor, str(fd, 'id'), str(fd, 'stage'), { saleValueCents: sale, currency: opt(fd, 'currency')?.toUpperCase() ?? null, note: str(fd, 'note') });
+  });
+}
+
+export async function assignLeadAction(fd: FormData) {
+  await act(fd, 'Assigned.', async (actor) => {
+    await assignLead(actor, str(fd, 'id'), opt(fd, 'assignee'));
+  });
+}
+
+export async function leadNoteAction(fd: FormData) {
+  await act(fd, 'Note added.', async (actor) => {
+    await addLeadNote(actor, str(fd, 'id'), str(fd, 'note'));
+  });
+}
+
+// ── Billing ─────────────────────────────────────────────────────────────
+export async function recordSpendAction(fd: FormData) {
+  await act(fd, 'Spend recorded.', async (actor) => {
+    await recordSpend(actor, {
+      adAccountId: str(fd, 'adAccountId'),
+      campaignId: opt(fd, 'campaignId'),
+      day: str(fd, 'day'),
+      amountCents: money(fd, 'amount', 'Amount'),
+      currency: str(fd, 'currency').toUpperCase(),
+      reference: str(fd, 'reference'),
+    });
+  });
+}
+
+export async function recordInvoiceAction(fd: FormData) {
+  await act(fd, 'Invoice recorded.', async (actor) => {
+    await recordInvoice(actor, {
+      adAccountId: str(fd, 'adAccountId'),
+      period: str(fd, 'period'),
+      invoiceRef: str(fd, 'invoiceRef'),
+      amountCents: money(fd, 'amount', 'Amount'),
+      taxCents: str(fd, 'tax') ? money(fd, 'tax', 'Tax') : 0,
+      currency: str(fd, 'currency').toUpperCase(),
+    });
+  });
+}
+
+// ── Settings ────────────────────────────────────────────────────────────
+export async function updateAdSettingsAction(fd: FormData) {
+  await act(fd, 'Settings saved.', async (actor) => {
+    await updateAdSettings(actor, {
+      allowSelfApproval: fd.get('allowSelfApproval') === 'on',
+      alertThresholds: str(fd, 'alertThresholds').split(/[\s,]+/).filter(Boolean).map(Number),
+      leadAssignees: str(fd, 'leadAssignees').split(/[\n,]+/),
+    });
+  });
+}

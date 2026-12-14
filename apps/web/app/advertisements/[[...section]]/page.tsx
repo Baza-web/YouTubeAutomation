@@ -1,0 +1,104 @@
+import { notFound } from 'next/navigation';
+import { prisma } from '@baza/api';
+import { listApprovals, visibleBrands } from '@baza/api/advertisements';
+import { requireAdActor } from '../../../lib/ad-actor';
+import { AD_SECTIONS, AdsShell, PickBrand, type AdSectionKey } from '../ads-ui';
+import { AccountsSection, BrandsSection, LaterSection, OverviewSection, SettingsSection, type SectionProps } from '../sections-core';
+import { ContentSection, CreativesSection } from '../sections-content';
+import { ApprovalsSection, CampaignsSection } from '../sections-campaigns';
+import { BillingSection, BudgetsSection, LeadsSection, RecommendationsSection } from '../sections-money';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Advertisements · Baza' };
+
+/**
+ * The Advertisements module. Switched off unless ADVERTISEMENTS_ENABLED is
+ * set on the server (404 otherwise). Every section loads through the
+ * advertisements services with the actor from the sign-in cookie; a brand
+ * id in the address is only a filter, checked by the service like any
+ * other input.
+ */
+export default async function AdvertisementsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ section?: string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const actor = await requireAdActor();
+  const { section: parts } = await params;
+  const raw = await searchParams;
+  const sp: Record<string, string | undefined> = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+
+  const key = (parts?.[0] ?? 'overview') as AdSectionKey;
+  if ((parts?.length ?? 0) > 1 || !AD_SECTIONS.some((s) => s.key === key)) notFound();
+
+  const brands = (await visibleBrands(actor)).map((b) => ({ id: b.id, name: b.name, slug: b.slug }));
+  // An unknown or someone else's brand id is simply ignored as a filter.
+  const brandId = sp.brand && brands.some((b) => b.id === sp.brand) ? sp.brand : null;
+  const pending = (await listApprovals(actor, { status: 'PENDING' })).length;
+  const tenant = actor.id.startsWith('account:');
+  const account = tenant ? await prisma.account.findUnique({ where: { id: actor.accountId }, select: { name: true } }) : null;
+
+  const query = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) if (v && k !== 'ok' && k !== 'err') query.set(k, v);
+  const back = `/advertisements${key === 'overview' ? '' : `/${key}`}${query.size ? `?${query}` : ''}`;
+  const props: SectionProps = { actor, brands, brandId, back, sp };
+
+  let body: React.ReactNode;
+  switch (key) {
+    case 'overview':
+      body = <OverviewSection {...props} />;
+      break;
+    case 'brands':
+      body = <BrandsSection {...props} />;
+      break;
+    case 'accounts':
+      body = <AccountsSection {...props} />;
+      break;
+    case 'content':
+      body = brandId ? <ContentSection {...props} brandId={brandId} /> : <PickBrand section="content" brands={brands} what="Advertising content" />;
+      break;
+    case 'creatives':
+      body = brandId ? <CreativesSection {...props} brandId={brandId} /> : <PickBrand section="creatives" brands={brands} what="Every creative" />;
+      break;
+    case 'campaigns':
+      body = <CampaignsSection {...props} />;
+      break;
+    case 'approvals':
+      body = <ApprovalsSection {...props} />;
+      break;
+    case 'budgets':
+      body = <BudgetsSection {...props} />;
+      break;
+    case 'billing':
+      body = <BillingSection {...props} />;
+      break;
+    case 'leads':
+      body = <LeadsSection {...props} />;
+      break;
+    case 'recommendations':
+      body = <RecommendationsSection {...props} />;
+      break;
+    case 'settings':
+      body = <SettingsSection {...props} />;
+      break;
+    default:
+      body = <LaterSection section={key} />;
+  }
+
+  return (
+    <AdsShell
+      section={key}
+      brands={brands}
+      brandId={brandId}
+      isTenant={tenant}
+      accountName={account?.name ?? null}
+      ok={sp.ok}
+      err={sp.err}
+      pendingApprovals={pending}
+    >
+      {body}
+    </AdsShell>
+  );
+}

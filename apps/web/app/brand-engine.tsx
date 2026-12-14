@@ -131,6 +131,10 @@ export function BrandEngine({
   initialTab?: string;
 }) {
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
+  /** The picked folder's name, when it is one of the folders the Drive list returned (null = show nothing extra). */
+  const currentDriveFolderName = brand.driveFolderId
+    ? (driveFolders.find((f) => f.id === brand.driveFolderId)?.name ?? null)
+    : null;
   const posting: PostingContext = {
     timeZone: brand.audienceTimeZone,
     gapHours: brand.minPostGapHours,
@@ -351,12 +355,14 @@ export function BrandEngine({
             brand={brand}
             pending={pending.length}
             driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
+            driveFolderName={currentDriveFolderName}
             offTopicClips={offTopicClips}
           />
         ) : brand.contentMode === 'DRIVE_AUTO_POST' ? (
           <AutoPostSection
             brand={brand}
             driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
+            driveFolderName={currentDriveFolderName}
           />
         ) : (
           <StudioSection brand={brand} moodboard={moodboard} pillars={pillars} competitors={competitors} images={images} pending={pending.length} />
@@ -615,36 +621,37 @@ export function BrandEngine({
           </div>
           <div style={{ flex: 1, minWidth: 220 }}>
             <label htmlFor="edit-drive-folder">Drive folder (optional)</label>
-            {driveFolders.length > 0 ? (
-              <select name="driveFolderId" id="edit-drive-folder" defaultValue={brand.driveFolderId ?? ''}>
-                <option value="">— none (don&apos;t use Drive) —</option>
-                {driveFolders.map((folder) => (
-                  <option key={folder.id} value={folder.id}>
-                    {folder.name}
-                  </option>
-                ))}
-                {brand.driveFolderId && !driveFolders.some((f) => f.id === brand.driveFolderId) && (
-                  <option value={brand.driveFolderId}>Current ({brand.driveFolderId}) — not in list below</option>
-                )}
-              </select>
+            {connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED') ? (
+              <>
+                {/* The folder is picked in a pop-out window (saved straight away); this keeps it as it is when the rest of the form is saved. */}
+                <input type="hidden" name="driveFolderId" value={brand.driveFolderId ?? ''} />
+                <div className="drive-picker-launch">
+                  <DriveFolderBrowser
+                    brandId={brand.id}
+                    currentFolderId={brand.driveFolderId}
+                    currentFolderName={currentDriveFolderName}
+                  />
+                  {!brand.driveFolderId && <span className="section-hint">No folder picked yet.</span>}
+                </div>
+                <div className="section-hint" style={{ marginTop: '0.2rem' }}>
+                  Opens a window with your Drive folders. Picking one saves it right away and it takes priority over AI/stock
+                  backgrounds.
+                </div>
+              </>
             ) : (
-              <input
-                type="text"
-                name="driveFolderId"
-                id="edit-drive-folder"
-                defaultValue={brand.driveFolderId ?? ''}
-                placeholder="e.g. 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms"
-              />
-            )}
-            <div className="section-hint" style={{ marginTop: '0.2rem' }}>
-              {driveFolders.length > 0
-                ? "Pick the folder this brand's videos should come from — takes priority over AI/stock backgrounds."
-                : 'Connect Google Drive above to pick a folder from a list, or paste its ID manually (the part of its Drive URL after /folders/).'}
-            </div>
-            {connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED') && (
-              <div style={{ marginTop: '0.4rem' }}>
-                <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
-              </div>
+              <>
+                <input
+                  type="text"
+                  name="driveFolderId"
+                  id="edit-drive-folder"
+                  defaultValue={brand.driveFolderId ?? ''}
+                  placeholder="e.g. 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms"
+                />
+                <div className="section-hint" style={{ marginTop: '0.2rem' }}>
+                  Connect Google Drive above to pick a folder from a window, or paste its ID manually (the part of its Drive
+                  URL after /folders/).
+                </div>
+              </>
             )}
           </div>
 
@@ -724,11 +731,13 @@ function DriveLibrarySection({
   brand,
   pending,
   driveConnected,
+  driveFolderName = null,
   offTopicClips,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
   pending: number;
   driveConnected: boolean;
+  driveFolderName?: string | null;
   offTopicClips: OffTopicClip[];
 }) {
   const approved = brand.contentItems.filter((item) => item.status === 'APPROVED').length;
@@ -780,9 +789,15 @@ function DriveLibrarySection({
       {driveConnected ? (
         <>
           <div className="section-hint">
-            {brand.driveFolderId ? <>Currently pulling from folder ID <code>{brand.driveFolderId}</code>.</> : 'No folder picked yet.'}
+            {brand.driveFolderId ? (
+              <>Currently pulling from {driveFolderName ? <strong>{driveFolderName}</strong> : <>folder ID <code>{brand.driveFolderId}</code></>}.</>
+            ) : (
+              'No folder picked yet.'
+            )}
           </div>
-          <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
+          <div className="drive-picker-launch">
+            <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
+          </div>
         </>
       ) : (
         <div className="section-hint">
@@ -869,9 +884,11 @@ const AUTO_POST_STAGES: { icon: IconName; label: string }[] = [
 function AutoPostSection({
   brand,
   driveConnected,
+  driveFolderName = null,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
   driveConnected: boolean;
+  driveFolderName?: string | null;
 }) {
   const published = brand.contentItems.filter((item) => item.status === 'PUBLISHED').length;
   const failed = brand.contentItems.filter((item) => item.status === 'FAILED').length;
@@ -936,9 +953,15 @@ function AutoPostSection({
       {driveConnected ? (
         <>
           <div className="section-hint">
-            {brand.driveFolderId ? <>Currently pulling from folder ID <code>{brand.driveFolderId}</code>.</> : 'No folder picked yet.'}
+            {brand.driveFolderId ? (
+              <>Currently pulling from {driveFolderName ? <strong>{driveFolderName}</strong> : <>folder ID <code>{brand.driveFolderId}</code></>}.</>
+            ) : (
+              'No folder picked yet.'
+            )}
           </div>
-          <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
+          <div className="drive-picker-launch">
+            <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
+          </div>
         </>
       ) : (
         <div className="section-hint">

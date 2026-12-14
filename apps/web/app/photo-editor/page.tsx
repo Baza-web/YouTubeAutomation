@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { prisma } from '@baza/api';
 import { SiteNav } from '../site-nav';
+import { adsEnabled } from '../../lib/ad-flag';
 import { tenantLogout } from '../login/actions';
 import { ownerLogout } from '../admin/login/actions';
 import { tryResolveRequestAccountId, resolveTenantAccountId } from '../../lib/account-context';
@@ -27,6 +28,7 @@ export default async function PhotoEditorPage() {
           { label: 'Dashboard', href: '/#dashboard' },
           { label: 'Brands', href: '/#brands' },
           { label: 'Photo editor', href: '/photo-editor' },
+          ...(adsEnabled() ? [{ label: 'Advertisements', href: '/advertisements' }] : []),
           ...(account ? [{ label: 'Billing', href: '/billing' }] : [{ label: 'Admin', href: '/admin' }]),
         ]}
         right={

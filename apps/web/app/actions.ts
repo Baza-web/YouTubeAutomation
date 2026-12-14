@@ -197,7 +197,9 @@ export async function deleteBrand(formData: FormData) {
  */
 export async function setDriveFolder(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
-  const driveFolderId = String(formData.get('driveFolderId') ?? '').trim() || undefined;
+  // Empty means "stop using Drive": null clears the brand's folder (undefined would leave it unchanged).
+  // Only Brand.driveFolderId changes — nothing in the user's Drive is touched.
+  const driveFolderId = String(formData.get('driveFolderId') ?? '').trim() || null;
   const folderName = String(formData.get('folderName') ?? '').trim();
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
 

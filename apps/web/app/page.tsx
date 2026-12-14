@@ -4,6 +4,7 @@ import { PLATFORMS } from '@baza/shared';
 import { createBrand, renameBrand, deleteBrand } from './actions';
 import { Dashboard, bucketCounts } from './dashboard';
 import { SiteNav } from './site-nav';
+import { adsEnabled } from '../lib/ad-flag';
 import { Icon, PlatformMarks, BrandAvatar, type IconName } from './icons';
 import { SubmitButton } from './ui';
 import { tenantLogout } from './login/actions';
@@ -64,6 +65,7 @@ export default async function BrandListPage({
           { label: 'Dashboard', href: '#dashboard' },
           { label: 'Brands', href: '#brands', count: brands.length },
           { label: 'Photo editor', href: '/photo-editor' },
+          ...(adsEnabled() ? [{ label: 'Advertisements', href: '/advertisements' }] : []),
           ...(account ? [{ label: 'Billing', href: '/billing' }] : []),
           // No business account signed in means the owner is (everyone else
           // was sent to /login by resolveRequestAccountId): their admin panel.
