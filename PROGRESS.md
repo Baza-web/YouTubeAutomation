@@ -1582,9 +1582,12 @@ Three repos were reviewed for making AI Studio videos from its generated prompts
 - The live check showed exactly 100 folders at the top of My Drive: the old single-page limit. With plain alphabetical order "2. Maison Do’r", "3. SILVER BOUTIQUE" and "4. BAZA BOUTIQUE" fell past that cut-off. The list now follows every page (164 folders live) and sorts 1, 2 … 10 naturally.
 - "Stop using Drive" now really clears the folder (an empty value used to change nothing). Only `Brand.driveFolderId` changes; nothing in Drive is touched.
 
-## Advertisements, Phase 0 (2026-12-14): built, tested, switched off
+## Advertisements, Phase 0 (2026-12-14): built, tested, now switched on
 - New module under `/advertisements` (14 sections) with its own tables, permissions, approvals, budgets, money records, leads and audit log. Design, security and plan: `docs/advertisements/`.
 - Off in production: `ADVERTISEMENTS_ENABLED` is not set, so `/advertisements` and `/api/advertisements/*` return 404 (checked live) and the nav link is hidden. The live database has not been changed.
 - Tests on a local database: 15/15 acceptance tests pass (`npm run test:ads -w @baza/api`), existing brand isolation tests 2/2, web type check clean, `next build` passes. UI checked at desktop and phone widths: `backups/screenshots/2026-12-14/ads-*.png`.
 - Nothing can spend money in Phase 0: launching is refused and recorded. Phase 1 (Meta sync, campaigns created paused) needs `META_ADS_ACCESS_TOKEN`.
-- Waiting for the owner: apply the SQL to the live database, assign the supplied Meta accounts to brands (only Maison D'or matches by name; Silver Boutique has no confirmed mapping), set the flag.
+- Switched on (owner said go ahead, 2026-12-14): the Ads SQL was applied to the live database in one transaction (15 tables, 37 indexes, 5 foreign keys; brands unchanged at 9), `ADVERTISEMENTS_ENABLED=1` was added on Vercel and production redeployed. Signed-out visitors are sent to sign-in.
+- The three supplied Meta accounts were added from the app ("Add the supplied accounts"). Maison D'or is assigned to "Maison Dor Jewelry". Baza Boutique (primary) and Ceylon Gem Boutique are added without a brand, because no brand has those names; the owner picks the brand under Ad accounts > Edit. Silver Boutique still has no mapping. Nothing has been checked against Meta yet (no token).
+- Live look-only check: all 10 sections 200 at desktop and phone width, no sideways scroll. Screenshots `backups/screenshots/2026-12-14/ads-live-*.png`.
+- (Earlier, before switching on) Waiting for the owner: apply the SQL to the live database, assign the supplied Meta accounts to brands (only Maison D'or matches by name; Silver Boutique has no confirmed mapping), set the flag.
