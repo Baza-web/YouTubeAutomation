@@ -3692,6 +3692,44 @@ button.is-pending:disabled {
   color: var(--warn);
 }
 
+.facebook-page-help {
+  margin-top: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 0.8rem;
+  min-width: 0;
+}
+
+.facebook-page-help summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.facebook-page-help p,
+.facebook-page-help ol {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.facebook-page-help ol {
+  padding-left: 1.2rem;
+}
+
+.facebook-page-help li + li {
+  margin-top: 0.25rem;
+}
+
+.facebook-page-help strong {
+  color: var(--fg);
+}
+
+.facebook-page-help .facebook-page-help-note {
+  font-size: 0.74rem;
+}
+
 /* ── Where a video goes (Reel / Post / Story) ───────────────────────── */
 .placements {
   display: flex;

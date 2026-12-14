@@ -466,6 +466,37 @@ export function BrandEngine({
                   <SubmitButton pendingLabel="Saving…">{chosen ? 'Change Page' : 'Use this Page'}</SubmitButton>
                 </form>
               )}
+              {facebookPages !== null && facebookPages.length > 0 && (
+                <details className="facebook-page-help" open={facebookPages.length === 1}>
+                  <summary>
+                    Facebook shared {facebookPages.length} {facebookPages.length === 1 ? 'Page' : 'Pages'} with this
+                    sign-in. Page missing?
+                  </summary>
+                  <p>
+                    Facebook only lets the app see the Pages that were ticked when you signed in, and when you sign in
+                    again it reuses that old choice unless you change it. To add the missing Pages:
+                  </p>
+                  <ol>
+                    <li>
+                      Press <strong>Sign in to Facebook again</strong> below.
+                    </li>
+                    <li>
+                      On Facebook&apos;s screen, press <strong>Edit access</strong> (it may say{' '}
+                      <strong>Edit previous settings</strong>). Don&apos;t press the big &ldquo;Continue as…&rdquo;
+                      button first, because that keeps the old choice.
+                    </li>
+                    <li>
+                      Choose <strong>Opt in to all current and future Pages</strong>, or tick every Page you want, then
+                      continue.
+                    </li>
+                    <li>Come back here. All the Pages you ticked will be in the list.</li>
+                  </ol>
+                  <p className="facebook-page-help-note">
+                    A Page only shows up if your own Facebook profile has access to it (in Meta Business Suite,
+                    Settings → Pages → People). Signing in again doesn&apos;t stop any brand from posting.
+                  </p>
+                </details>
+              )}
               <div className="facebook-page-more">
                 <form action="/api/connections/start" method="GET">
                   <input type="hidden" name="brandSlug" value={brand.slug} />
