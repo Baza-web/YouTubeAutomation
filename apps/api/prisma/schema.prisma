@@ -906,3 +906,103 @@ model AdAgentBrand {
   updatedBy String?
   updatedAt DateTime @updatedAt
 }
+
+// ── What is really running on the ad platforms (read-only mirror) ─────────
+// Filled by the sync (advertisements/remote-sync.ts) through each brand's own
+// Facebook login. The platform is the source of truth: these rows are
+// refreshed on every sync and nothing in them is ever sent back. Campaigns
+// made in Ads Manager and campaigns that started as a draft here both show.
+
+model AdRemoteCampaign {
+  id                   String    @id @default(cuid())
+  accountId            String
+  brandId              String
+  adAccountId          String
+  platform             String
+  remoteId             String
+  name                 String
+  objective            String?
+  // As set on the platform (ACTIVE, PAUSED, …) and as it actually runs.
+  status               String?
+  effectiveStatus      String?
+  // Minor units of `currency`, as the platform reports them. Null = not set there.
+  dailyBudgetCents     Int?
+  lifetimeBudgetCents  Int?
+  budgetRemainingCents Int?
+  currency             String
+  startTime            DateTime?
+  stopTime             DateTime?
+  remoteCreatedAt      DateTime?
+  // The draft in this app it came from, when it did.
+  localCampaignId      String?
+  firstSeenAt          DateTime  @default(now())
+  lastSeenAt           DateTime
+  // Set when a sync no longer finds it on the platform.
+  goneAt               DateTime?
+
+  @@unique([adAccountId, remoteId])
+  @@index([brandId, effectiveStatus])
+}
+
+model AdRemoteAd {
+  id               String    @id @default(cuid())
+  accountId        String
+  brandId          String
+  adAccountId      String
+  remoteId         String
+  remoteCampaignId String?
+  adsetId          String?
+  name             String
+  status           String?
+  effectiveStatus  String?
+  lastSeenAt       DateTime
+  goneAt           DateTime?
+
+  @@unique([adAccountId, remoteId])
+  @@index([brandId, remoteCampaignId])
+}
+
+// One campaign's numbers for one day, as the platform reported them at the
+// last sync. Platforms revise recent days, so a day is refreshed in place;
+// these are reporting figures, not the financial records in AdSpendRecord.
+// A number the platform did not give is null (shown as N/A), never 0.
+model AdRemoteDaily {
+  id               String   @id @default(cuid())
+  brandId          String
+  adAccountId      String
+  remoteCampaignId String
+  day              DateTime @db.Date
+  currency         String
+  impressions      Int?
+  reach            Int?
+  clicks           Int?
+  spendCents       Int?
+  frequency        Float?
+  // [{ action_type, value }] exactly as reported.
+  actions          Json     @default("[]")
+  syncedAt         DateTime
+
+  @@unique([adAccountId, remoteCampaignId, day])
+  @@index([brandId, day])
+}
+
+model AdSyncRun {
+  id          String    @id @default(cuid())
+  accountId   String
+  brandId     String
+  adAccountId String
+  // SCHEDULE | MANUAL
+  trigger     String
+  requestedBy String
+  // RUNNING | DONE | FAILED
+  status      String    @default("RUNNING")
+  note        String?
+  campaigns   Int       @default(0)
+  ads         Int       @default(0)
+  days        Int       @default(0)
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([adAccountId, startedAt])
+  @@index([brandId, startedAt])
+}

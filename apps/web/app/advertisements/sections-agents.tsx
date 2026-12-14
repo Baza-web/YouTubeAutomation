@@ -5,8 +5,9 @@ import type { SectionProps } from './sections-core';
 import { SubmitButton } from '../ui';
 
 /**
- * The AI agents: an ad-account reviewer, a best-practices researcher, a
- * competitor scout and a campaign brainstormer, per brand. They write
+ * The AI agents: an ad-account reviewer, a performance coach (on the numbers
+ * synced from Meta), a best-practices researcher, a competitor scout and a
+ * campaign brainstormer, per brand. They write
  * advice only. A campaign idea can prefill a draft, which a person checks
  * and saves and which then goes through the normal approval.
  */
@@ -84,8 +85,9 @@ async function AgentsOverview({ actor }: SectionProps) {
       <section className="card">
         <h2>Your advertising helpers</h2>
         <p className="section-hint">
-          Four AI agents look after each brand. They only give advice: they cannot approve, launch or pause anything, change a budget or spend money. You decide
-          what to use. Each brand is refreshed about every {o.intervalDays} days, or press “Run now” on a brand.
+          Five AI agents look after each brand. They only give advice: they cannot approve, launch or pause anything, change a budget or spend money. You decide
+          what to use. Each brand is refreshed about every {o.intervalDays} days, the performance coach every {o.perfIntervalDays} days once a brand has numbers
+          synced from Meta (see Running ads), or press “Run now” on a brand.
         </p>
         <div className="ads-agent-grid">
           {(Object.keys(AD_AGENT_INFO) as AdAgent[]).map((a) => (
@@ -100,7 +102,7 @@ async function AgentsOverview({ actor }: SectionProps) {
           Last 30 days: {o.runs30d} run{o.runs30d === 1 ? '' : 's'}, about {usd(o.cost30dCents)} of AI use (an estimate from list prices). Today: {o.runsToday} of{' '}
           {o.dailyLimit} runs allowed.
         </p>
-        {!o.aiAvailable && <p className="section-hint">No AI key is set on this server, so only the account reviewer’s own checks can run.</p>}
+        {!o.aiAvailable && <p className="section-hint">No AI key is set on this server, so only the built-in checks of the account reviewer and the performance coach can run.</p>}
       </section>
       <section className="card">
         <h2>Brands</h2>
@@ -168,7 +170,7 @@ async function BrandAgents({ actor, brands, brandId, back }: SectionProps & { br
               <textarea name="focus" rows={2} maxLength={1000} defaultValue={settings.focus} placeholder="e.g. Sri Lanka and UAE buyers, bridal season, certified sapphires" />
             </label>
             <label className="ads-check">
-              <input type="checkbox" name="enabled" defaultChecked={settings.enabled} /> Run on the weekly schedule
+              <input type="checkbox" name="enabled" defaultChecked={settings.enabled} /> Run on the schedule
             </label>
             <SubmitButton className="secondary" pendingLabel="Saving…">
               Save

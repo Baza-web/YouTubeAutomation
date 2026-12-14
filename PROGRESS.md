@@ -1610,3 +1610,14 @@ Each brand can now connect its own Facebook login for its Meta ad accounts, from
 brand's Setup tab. Sign-in is on Facebook's page (Composio), read-only (it can only list ad accounts), and the brand then
 picks its ad accounts from that login's own list, so account ids are never typed or invented. Check access goes through the
 brand's own login. No database change. Tests: 11/11 new, 15/15 ads, 10/10 agents.
+
+
+## Advertisements, Running ads + Performance coach (2026-12-14)
+
+**Advertisements → Running ads** shows every campaign and ad on each brand's Meta ad accounts, made in Ads Manager or
+here, with 7- and 30-day numbers (N/A where Meta gave none). It syncs hourly and on "Sync now", read-only, through each
+brand's own Facebook login. A fifth agent, the **Performance coach**, reads those numbers every 2 days and says how to
+keep the ads performing; it has built-in checks that work without AI. Four additive tables. Tests: 16/16 new, 15/15 ads,
+10/10 agents, 11/11 Facebook login. Local screenshots: `backups/screenshots/2026-12-14/ads-running-local-*.png`.
+Needs a brand's Facebook login and a linked ad account before any real numbers appear.
+

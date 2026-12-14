@@ -8,6 +8,7 @@ import { ContentSection, CreativesSection } from '../sections-content';
 import { ApprovalsSection, CampaignsSection } from '../sections-campaigns';
 import { BillingSection, BudgetsSection, LeadsSection, RecommendationsSection } from '../sections-money';
 import { AgentsSection } from '../sections-agents';
+import { RunningSection } from '../sections-running';
 
 export const dynamic = 'force-dynamic';
 // "Run now" on a web-searching agent can take about two minutes.
@@ -52,6 +53,9 @@ export default async function AdvertisementsPage({
   switch (key) {
     case 'overview':
       body = <OverviewSection {...props} />;
+      break;
+    case 'running':
+      body = <RunningSection {...props} />;
       break;
     case 'agents':
       body = <AgentsSection {...props} />;

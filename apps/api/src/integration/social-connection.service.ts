@@ -34,11 +34,11 @@ const EXECUTABLE_TOOLS: Partial<Record<ConnectablePlatform, string[]>> = {
   INSTAGRAM: ['INSTAGRAM_GET_USER_INFO', 'INSTAGRAM_POST_IG_USER_MEDIA', 'INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH', 'INSTAGRAM_GET_IG_MEDIA'],
   FACEBOOK: ['FACEBOOK_LIST_MANAGED_PAGES', 'FACEBOOK_CREATE_VIDEO_POST'],
   GOOGLE_DRIVE: ['GOOGLEDRIVE_FIND_FILE', 'GOOGLEDRIVE_DOWNLOAD_FILE'],
-  // Read-only on purpose: listing the ad accounts this login can use is the
-  // only thing the app may do with it. Nothing that creates, edits, pauses
-  // or spends is allowed here, so even a coding mistake cannot change an ad
-  // account through this sign-in.
-  META_ADS: ['METAADS_GET_AD_ACCOUNTS'],
+  // Read-only on purpose: listing the ad accounts this login can use, and
+  // reading their campaigns, ads and numbers, is all the app may do with it.
+  // Nothing that creates, edits, pauses or spends is allowed here, so even a
+  // coding mistake cannot change an ad account through this sign-in.
+  META_ADS: ['METAADS_GET_AD_ACCOUNTS', 'METAADS_LIST_CAMPAIGNS', 'METAADS_LIST_ADS', 'METAADS_GET_INSIGHTS'],
 };
 
 /**
@@ -164,6 +164,23 @@ export class SocialConnectionService {
     });
     if (!row || row.status !== 'CONNECTED' || !row.composioConnectedAccountId) return null;
     return { composioConnectedAccountId: row.composioConnectedAccountId };
+  }
+
+  /**
+   * Re-applies the allowed tool list to a platform's existing sign-in
+   * setup (for logins made before a tool was added to EXECUTABLE_TOOLS).
+   * Does nothing when the setup does not exist yet.
+   */
+  async refreshToolAccess(platform: ConnectablePlatform): Promise<void> {
+    const composio = this.requireComposio();
+    const executableTools = EXECUTABLE_TOOLS[platform];
+    if (!executableTools) return;
+    const existing = await composio.authConfigs.list({ toolkit: TOOLKIT_SLUG[platform] });
+    if (existing.items.length === 0) return;
+    await composio.authConfigs.update(existing.items[0].id, {
+      type: 'default',
+      toolAccessConfig: { toolsAvailableForExecution: executableTools },
+    });
   }
 
   private async resolveAuthConfigId(platform: ConnectablePlatform, toolkit: string): Promise<string> {

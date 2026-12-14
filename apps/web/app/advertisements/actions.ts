@@ -34,6 +34,7 @@ import {
   updateCreative,
   verifyAdAccount,
   linkMetaAdAccount,
+  syncBrandAdsNow,
   brandFor,
   type AdActor,
   type BudgetLevel,
@@ -410,5 +411,20 @@ export async function decideInsightAction(fd: FormData) {
 export async function agentSettingsAction(fd: FormData) {
   await act(fd, 'Saved.', async (actor) => {
     await setAgentBrandSettings(actor, str(fd, 'brandId'), { enabled: fd.get('enabled') === 'on', focus: str(fd, 'focus') });
+  });
+}
+
+// ── Running ads (read-only mirror of Meta) ───────────────────────────────
+export async function syncBrandAdsAction(fd: FormData) {
+  await act(fd, '', async (actor) => {
+    const results = await syncBrandAdsNow(actor, str(fd, 'brandId'));
+    const done = results.filter((r) => r.status === 'DONE');
+    if (done.length === results.length) {
+      const campaigns = done.reduce((n, r) => n + r.campaigns, 0);
+      const ads = done.reduce((n, r) => n + r.ads, 0);
+      return { ok: `Synced from Meta: ${campaigns} campaign${campaigns === 1 ? '' : 's'}, ${ads} ad${ads === 1 ? '' : 's'}. Nothing was changed on Meta.` };
+    }
+    const problem = results.find((r) => r.status !== 'DONE');
+    throw Object.assign(new Error(`${done.length} of ${results.length} ad account${results.length === 1 ? '' : 's'} synced. ${problem?.note ?? ''}`.trim()), { name: 'AdRuleError' });
   });
 }

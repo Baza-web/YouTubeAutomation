@@ -1,5 +1,27 @@
 # Advertisements — changelog
 
+## 2026-12-14 — Running ads (synced from Meta) and the Performance coach
+
+- New **Running ads** section: every campaign and ad on each brand's Meta ad accounts, whether it was made in Meta Ads
+  Manager or started here ("made here" / "from Ads Manager"), with status, budget, and the last 7 and 30 days of spend,
+  results, cost per result, CTR, CPC and frequency. Arrows compare the last 7 days with the 7 before. Numbers Meta did
+  not give show as N/A, never 0. People without budget rights see the campaigns but "Hidden" for money.
+- Sync is read-only and goes through each brand's own Facebook login. The tools allowed for that login are now
+  `METAADS_GET_AD_ACCOUNTS`, `METAADS_LIST_CAMPAIGNS`, `METAADS_LIST_ADS` and `METAADS_GET_INSIGHTS`: reading only. A login
+  made before this gets the new list on its first sync. Nothing can pause, edit, create or spend through it.
+- Auto sync: hourly cron `/api/cron/ad-sync` (minute 29), stalest accounts first, each at most about once an hour.
+  "Sync now" per brand on the page. A failed sync keeps the earlier numbers and shows a plain reason (never the provider's
+  raw error). Campaigns that disappear from Meta are marked "no longer on Meta", not deleted.
+- The mirror is a reporting copy: it is refreshed in place and never written into the financial records (`AdSpendRecord`).
+- New agent, **Performance coach** (5th): reads the synced numbers (last 7 days against the 7 before) and advises how to
+  keep the ads performing. Advice must cite the facts it uses; it cannot pause, change budgets or launch. Runs every 2
+  days (`AD_PERF_INTERVAL_DAYS`) and only for brands that have synced numbers. With no AI key it still saves its built-in
+  checks: high frequency, falling click-through, spend with no results reported, rising cost per result, very low CTR,
+  campaigns on but not delivering, and ads rejected or with issues on Meta. The campaign brainstormer now also builds on
+  the coach's notes.
+- New tables `AdRemoteCampaign`, `AdRemoteAd`, `AdRemoteDaily`, `AdSyncRun`
+  (`apps/api/prisma/sql/2026-12-14-running-ads.sql`, additive). 16 new tests (`npm run test:ad-sync -w @baza/api`).
+
 ## 2026-12-14 — Facebook login for ads, per brand
 
 - Each brand can connect its own Facebook login for its Meta ad accounts (Advertisements → Ad accounts, or the brand's

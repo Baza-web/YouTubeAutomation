@@ -50,6 +50,16 @@ export function setAgentBrain(next: AgentBrain | null): void {
 const DAY = 86_400_000;
 const RUN_STALE_MS = 10 * 60_000;
 const INTERVAL_DAYS = () => Math.max(1, Number(process.env.AD_AGENT_INTERVAL_DAYS) || 7);
+/** The coach follows the numbers, so it looks more often (default every 2 days). */
+const PERF_INTERVAL_DAYS = () => Math.max(1, Number(process.env.AD_PERF_INTERVAL_DAYS) || 2);
+const intervalFor = (agent: AdAgent) => (agent === 'PERFORMANCE' ? PERF_INTERVAL_DAYS() : INTERVAL_DAYS()) * DAY;
+
+/** Brands with numbers synced from an ad platform in the last 14 days. */
+async function brandsWithSyncedNumbers(brandIds: string[]): Promise<Set<string>> {
+  if (brandIds.length === 0) return new Set();
+  const rows = await prisma.adRemoteDaily.groupBy({ by: ['brandId'], where: { brandId: { in: brandIds }, day: { gte: new Date(Date.now() - 14 * DAY) } } });
+  return new Set(rows.map((r) => r.brandId));
+}
 export const dailyRunLimit = () => Math.max(0, Number(process.env.AD_AGENT_DAILY_RUNS ?? 16) || 0);
 
 /** List prices in US dollars per million tokens; a web search is one cent. An estimate, not the bill. */
@@ -70,7 +80,7 @@ async function runsToday(accountId: string): Promise<number> {
 /** Research items the brainstormer builds on: the newest kept best practices and competitor notes. */
 async function priorResearch(brandId: string): Promise<PriorInsight[]> {
   const rows = await prisma.adInsight.findMany({
-    where: { brandId, agent: { in: ['BEST_PRACTICES', 'COMPETITORS'] }, status: { in: ['NEW', 'SAVED'] } },
+    where: { brandId, agent: { in: ['PERFORMANCE', 'BEST_PRACTICES', 'COMPETITORS'] }, status: { in: ['NEW', 'SAVED'] } },
     orderBy: [{ status: 'desc' }, { createdAt: 'desc' }],
     take: 12,
   });
@@ -101,6 +111,9 @@ async function runOne(brandId: string, agent: AdAgent, trigger: 'SCHEDULE' | 'MA
   });
   const busy = await prisma.adAgentRun.findFirst({ where: { brandId, agent, status: 'RUNNING' } });
   if (busy) throw new AdRuleError(`${AD_AGENT_INFO[agent].label} is already working on ${brand.name}. Give it a few minutes.`);
+  if (agent === 'PERFORMANCE' && !(await brandsWithSyncedNumbers([brandId])).has(brandId)) {
+    throw new AdRuleError(`There are no numbers from Meta for ${brand.name} yet. Connect Facebook for this brand, link its ad account and sync; the coach starts once numbers arrive.`);
+  }
 
   const run = await prisma.adAgentRun.create({ data: { accountId: brand.accountId, brandId, agent, trigger, requestedBy } });
   const finish = async (status: 'DONE' | 'FAILED', note: string, answer: ClaudeAnswer | null, drafts: InsightDraft[]): Promise<AgentRunResult> => {
@@ -148,9 +161,9 @@ async function runOne(brandId: string, agent: AdAgent, trigger: 'SCHEDULE' | 'MA
     const prior = agent === 'CAMPAIGN_IDEAS' ? await priorResearch(brandId) : [];
     const answer = await brain(buildRequest(agent, facts, prior), `ad-agent ${agent} ${brandId}`);
     if (!answer) {
-      if (agent === 'ACCOUNT_REVIEW') {
-        const gaps = gapsAsInsights(facts);
-        return finish('DONE', `No AI was available, so this lists the gaps the app found by itself (${gaps.length}).`, null, gaps);
+      if (agent === 'ACCOUNT_REVIEW' || agent === 'PERFORMANCE') {
+        const gaps = gapsAsInsights(facts, agent === 'PERFORMANCE' ? 'PERFORMANCE' : 'SETUP');
+        return finish('DONE', `No AI was available, so this lists what the app's own checks found (${gaps.length}).`, null, gaps);
       }
       return finish('FAILED', 'No AI was available to do this. Nothing was changed.', null, []);
     }
@@ -180,20 +193,22 @@ export async function runAdAgentNow(actor: AdActor, brandId: string, agent: stri
  */
 export async function runAdAgentPass(budgetMs: number, maxRuns = 2): Promise<Array<{ brandId: string; agent: AdAgent; result: AgentRunResult | string }>> {
   const started = Date.now();
-  const interval = INTERVAL_DAYS() * DAY;
   const [brands, switches, lastRuns] = await Promise.all([
     prisma.brand.findMany({ select: { id: true, accountId: true }, orderBy: { createdAt: 'asc' } }),
     prisma.adAgentBrand.findMany({ where: { enabled: false }, select: { brandId: true } }),
     prisma.adAgentRun.groupBy({ by: ['brandId', 'agent'], _max: { startedAt: true } }),
   ]);
   const off = new Set(switches.map((s) => s.brandId));
+  const withNumbers = await brandsWithSyncedNumbers(brands.map((b) => b.id));
   const last = new Map(lastRuns.map((r) => [`${r.brandId}:${r.agent}`, r._max.startedAt?.getTime() ?? 0]));
   const due: Array<{ brandId: string; accountId: string; agent: AdAgent; at: number; order: number }> = [];
   for (const b of brands) {
     if (off.has(b.id)) continue;
     AD_AGENTS.forEach((agent, order) => {
+      // The coach only runs where there are synced numbers to read.
+      if (agent === 'PERFORMANCE' && !withNumbers.has(b.id)) return;
       const at = last.get(`${b.id}:${agent}`) ?? 0;
-      if (started - at >= interval) due.push({ brandId: b.id, accountId: b.accountId, agent, at, order });
+      if (started - at >= intervalFor(agent)) due.push({ brandId: b.id, accountId: b.accountId, agent, at, order });
     });
   }
   due.sort((a, b) => a.at - b.at || a.order - b.order);
@@ -261,6 +276,7 @@ export async function agentOverview(actor: AdActor) {
     runsToday: today,
     dailyLimit: dailyRunLimit(),
     intervalDays: INTERVAL_DAYS(),
+    perfIntervalDays: PERF_INTERVAL_DAYS(),
     aiAvailable: !!process.env.ANTHROPIC_API_KEY,
   };
 }

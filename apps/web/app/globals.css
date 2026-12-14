@@ -5608,3 +5608,27 @@ dialog.drive-picker::backdrop { background: rgba(4, 6, 12, 0.72); -webkit-backdr
 .ads-idea-start {
   border-color: rgba(94, 234, 212, 0.45);
 }
+
+/* Running ads (read-only mirror of Meta) */
+.ads-running-account {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border, rgba(127, 127, 127, 0.2));
+}
+.ads-running-account h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+.ads-change {
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+.ads-change.is-up {
+  color: var(--good, #1a7f37);
+}
+.ads-change.is-down {
+  color: var(--crit, #c62828);
+}
+.ads-running-account h3 {
+  overflow-wrap: anywhere;
+}

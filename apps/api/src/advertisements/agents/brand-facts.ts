@@ -1,6 +1,7 @@
 import { prisma } from '../../prisma/client.js';
 import { AD_PLATFORMS, type AdPlatform } from '../platforms.js';
 import { asObject, asStringArray, formatMoney } from '../util.js';
+import { summarise, type MetricSummary } from '../remote-sync.js';
 
 /**
  * What the advertisement agents are allowed to know about one brand, as a
@@ -17,7 +18,7 @@ export interface Fact {
   id: string;
   text: string;
   /** The record the fact is about, shown next to the advice that cites it. */
-  ref?: { type: 'brand' | 'account' | 'campaign' | 'budget' | 'source' | 'asset'; id: string };
+  ref?: { type: 'brand' | 'account' | 'campaign' | 'budget' | 'source' | 'asset' | 'remote_campaign'; id: string };
 }
 
 /** Something the app can see is missing or wrong, without any AI. */
@@ -40,6 +41,10 @@ export interface BrandFacts {
   /** Ad accounts of the same business that no brand has claimed yet. */
   unassignedAccounts: Array<{ id: string; name: string; platform: string }>;
   gaps: Gap[];
+  /** True when a sync brought in numbers from the last 14 days. */
+  hasPerformance: boolean;
+  /** Problems in the synced numbers, found by plain rules (no AI). */
+  perfChecks: Gap[];
 }
 
 function parseJsonArray(text: string | null | undefined): string[] {
@@ -115,6 +120,8 @@ export async function brandFacts(brandId: string): Promise<BrandFacts> {
     }
   }
 
+  const perf = await performanceFacts(brandId, accounts.map((a) => a.id), add);
+
   if (campaigns.length === 0) add('No campaigns exist for this brand yet.', { type: 'brand', id: brand.id });
   for (const c of campaigns) {
     const issues = Array.isArray(c.validationIssues) ? (c.validationIssues as Array<{ message?: string }>).map((i) => i.message).filter(Boolean) : [];
@@ -169,9 +176,130 @@ export async function brandFacts(brandId: string): Promise<BrandFacts> {
     assets: assets.map((a) => ({ id: a.id, name: a.name, mediaType: a.mediaType, sourceType: a.sourceType })),
     unassignedAccounts: unassigned.map((a) => ({ id: a.id, name: a.name, platform: a.platform })),
     gaps,
+    hasPerformance: perf.hasData,
+    perfChecks: perf.checks,
   };
 }
 
 export function factsText(f: BrandFacts): string {
   return f.facts.map((fact) => `${fact.id}. ${fact.text}`).join('\n');
+}
+
+// ── Synced numbers (read from Meta by remote-sync.ts) ─────────────────────
+
+const pct = (v: number | null) => (v === null ? 'N/A' : `${v.toFixed(2)}%`);
+const num = (v: number | null) => (v === null ? 'N/A' : v.toLocaleString('en-US'));
+const freq = (v: number | null) => (v === null ? 'N/A' : v.toFixed(1));
+
+function windowText(label: string, m: MetricSummary, currency: string): string {
+  if (m.daysWithData === 0) return `${label}: no numbers (N/A)`;
+  return `${label}: spend ${formatMoney(m.spendCents, currency)}, impressions ${num(m.impressions)}, highest daily reach ${num(m.reach)}, clicks ${num(m.clicks)}, CTR ${pct(m.ctr)}, CPC ${formatMoney(m.cpcCents, currency)}, CPM ${formatMoney(m.cpmCents, currency)}, highest daily frequency ${freq(m.frequency)}, results ${m.results === null ? 'N/A' : `${m.results} ${m.resultLabel}`}, cost per result ${formatMoney(m.costPerResultCents, currency)}`;
+}
+
+/**
+ * Turns the synced campaigns into facts, and runs plain checks on them. The
+ * thresholds are rules of thumb, said as such in the advice.
+ */
+export async function performanceFacts(
+  brandId: string,
+  adAccountIds: string[],
+  add: (text: string, ref?: Fact['ref']) => string,
+  now = new Date(),
+): Promise<{ hasData: boolean; checks: Gap[] }> {
+  const checks: Gap[] = [];
+  if (adAccountIds.length === 0) return { hasData: false, checks };
+  const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`).getTime();
+  const since = new Date(today - 13 * 86_400_000);
+  const [campaigns, daily, badAds] = await Promise.all([
+    prisma.adRemoteCampaign.findMany({ where: { brandId, adAccountId: { in: adAccountIds }, goneAt: null } }),
+    prisma.adRemoteDaily.findMany({ where: { brandId, adAccountId: { in: adAccountIds }, day: { gte: since } } }),
+    prisma.adRemoteAd.findMany({ where: { brandId, adAccountId: { in: adAccountIds }, goneAt: null, effectiveStatus: { in: ['WITH_ISSUES', 'DISAPPROVED'] } }, take: 20 }),
+  ]);
+  if (campaigns.length === 0) return { hasData: false, checks };
+  const daysAgo = (d: Date) => Math.round((today - d.getTime()) / 86_400_000);
+  let hasData = daily.length > 0;
+
+  // Most recent spenders first, at most 12 campaigns, so the facts stay short.
+  const scored = campaigns
+    .map((c) => {
+      const rows = daily.filter((d) => d.adAccountId === c.adAccountId && d.remoteCampaignId === c.remoteId);
+      return {
+        c,
+        last7: summarise(rows.filter((d) => daysAgo(d.day) < 7), c.objective),
+        prev7: summarise(rows.filter((d) => daysAgo(d.day) >= 7), c.objective),
+      };
+    })
+    .filter((x) => x.c.effectiveStatus === 'ACTIVE' || x.last7.daysWithData > 0 || x.prev7.daysWithData > 0)
+    .sort((a, b) => (b.last7.spendCents ?? -1) - (a.last7.spendCents ?? -1))
+    .slice(0, 12);
+
+  for (const { c, last7, prev7 } of scored) {
+    const ref = { type: 'remote_campaign' as const, id: c.id };
+    const id = add(
+      `Live campaign on Meta "${c.name}" (objective ${c.objective ?? 'N/A'}, status ${c.effectiveStatus ?? c.status ?? 'N/A'}, daily budget ${formatMoney(c.dailyBudgetCents, c.currency)}, lifetime budget ${formatMoney(c.lifetimeBudgetCents, c.currency)}). ${windowText('Last 7 days', last7, c.currency)}. ${windowText('7 days before that', prev7, c.currency)}.`,
+      ref,
+    );
+    const name = `"${c.name}"`;
+    if (last7.frequency !== null && last7.frequency >= 3.5) {
+      checks.push({
+        title: `People are seeing ${name} a lot`,
+        body: `The same people saw it up to ${last7.frequency.toFixed(1)} times a day in the last week. Above about 3 to 4, results often drop: try fresh images or video, or a wider audience. A rule of thumb, not a certainty.`,
+        priority: last7.frequency >= 5 ? 'HIGH' : 'MEDIUM',
+        facts: [id],
+      });
+    }
+    if (last7.ctr !== null && prev7.ctr !== null && (last7.impressions ?? 0) >= 1000 && (prev7.impressions ?? 0) >= 1000 && last7.ctr < prev7.ctr * 0.7) {
+      checks.push({
+        title: `Fewer people are clicking ${name}`,
+        body: `Click-through fell from ${pct(prev7.ctr)} to ${pct(last7.ctr)} week on week. Fresh creative or a new opening line usually helps; check whether the offer changed too.`,
+        priority: 'MEDIUM',
+        facts: [id],
+      });
+    }
+    const expectsResults = c.objective && c.objective !== 'OUTCOME_AWARENESS';
+    if (expectsResults && (last7.spendCents ?? 0) >= 2000 && !last7.results) {
+      checks.push({
+        title: `${name} spent money with no results reported`,
+        body: `It spent ${formatMoney(last7.spendCents, c.currency)} in the last 7 days and Meta reported no ${c.objective === 'OUTCOME_SALES' ? 'purchases' : c.objective === 'OUTCOME_LEADS' ? 'leads' : 'results'} for it. Check the tracking (pixel or lead form) first, then the audience and offer. Pausing or changing it is for a person to decide in Meta Ads Manager.`,
+        priority: 'HIGH',
+        facts: [id],
+      });
+    }
+    if (last7.costPerResultCents !== null && prev7.costPerResultCents !== null && last7.costPerResultCents > prev7.costPerResultCents * 1.5 && (last7.results ?? 0) >= 3) {
+      checks.push({
+        title: `Each result of ${name} costs more`,
+        body: `Cost per result went from ${formatMoney(prev7.costPerResultCents, c.currency)} to ${formatMoney(last7.costPerResultCents, c.currency)} week on week. Look at which ads in it do worst and give the better ones the room.`,
+        priority: 'MEDIUM',
+        facts: [id],
+      });
+    }
+    if (last7.ctr !== null && (last7.impressions ?? 0) >= 2000 && last7.ctr < 0.5) {
+      checks.push({
+        title: `${name} gets few clicks`,
+        body: `Only ${pct(last7.ctr)} of people who saw it clicked in the last week. For most shops under about 0.5% means the image or the first line is not stopping people; test another hook.`,
+        priority: 'LOW',
+        facts: [id],
+      });
+    }
+    const started = c.startTime ? daysAgo(c.startTime) : null;
+    if (c.effectiveStatus === 'ACTIVE' && last7.daysWithData === 0 && hasData && (started === null || started > 7)) {
+      checks.push({
+        title: `${name} is on but did not run this week`,
+        body: 'Meta lists it as active, but it reported no numbers for the last 7 days. Check its ad sets and ads in Meta Ads Manager: they may be paused, in review, or out of budget or schedule.',
+        priority: 'MEDIUM',
+        facts: [id],
+      });
+    }
+  }
+  for (const ad of badAds) {
+    const id = add(`Ad on Meta "${ad.name}" has status ${ad.effectiveStatus}.`, { type: 'remote_campaign', id: campaigns.find((c) => c.adAccountId === ad.adAccountId && c.remoteId === ad.remoteCampaignId)?.id ?? ad.id });
+    checks.push({
+      title: `Ad "${ad.name}" ${ad.effectiveStatus === 'DISAPPROVED' ? 'was rejected by Meta' : 'has a problem on Meta'}`,
+      body: 'It is not showing as it should. Open it in Meta Ads Manager to see the reason Meta gives, and fix or replace it there.',
+      priority: 'HIGH',
+      facts: [id],
+    });
+    hasData = true;
+  }
+  return { hasData, checks };
 }

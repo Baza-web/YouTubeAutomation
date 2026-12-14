@@ -23,6 +23,10 @@
     {
       "path": "/api/cron/ad-agents",
       "schedule": "41 * * * *"
+    },
+    {
+      "path": "/api/cron/ad-sync",
+      "schedule": "29 * * * *"
     }
   ]
 }
