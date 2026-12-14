@@ -228,22 +228,32 @@ export async function listDriveFolderChildren(
       toolkits: ['googledrive'],
       connectedAccounts: { googledrive: connectedAccountId },
     });
-    const result = await withTimeout(
-      session.execute('GOOGLEDRIVE_FIND_FILE', {
-        folder_id: parentId,
-        q: "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
-        fields: 'files(id,name)',
-        pageSize: 100,
-        orderBy: 'name',
-      }),
-      15_000,
-      'Drive folder children list',
-    );
-    if (result.resultType !== 'completed') {
-      console.error('[drive-source] listDriveFolderChildren: tool call did not complete', brandSlug, result);
-      return [];
+    // Every page, not just the first 100: a big Drive has more folders at one level than one page holds.
+    const files: { id: string; name: string }[] = [];
+    let pageToken: string | undefined;
+    for (let page = 0; page < 5; page++) {
+      const result = await withTimeout(
+        session.execute('GOOGLEDRIVE_FIND_FILE', {
+          folder_id: parentId,
+          q: "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+          fields: 'nextPageToken,files(id,name)',
+          pageSize: 1000,
+          orderBy: 'name_natural',
+          ...(pageToken ? { pageToken } : {}),
+        }),
+        15_000,
+        'Drive folder children list',
+      );
+      if (result.resultType !== 'completed') {
+        console.error('[drive-source] listDriveFolderChildren: tool call did not complete', brandSlug, result);
+        if (page === 0) return [];
+        break;
+      }
+      const data = result.data as { files?: { id: string; name: string }[]; nextPageToken?: string } | undefined;
+      files.push(...(data?.files ?? []));
+      pageToken = data?.nextPageToken;
+      if (!pageToken) break;
     }
-    const files = (result.data as { files?: { id: string; name: string }[] } | undefined)?.files ?? [];
     return files.map((f) => ({ id: f.id, name: f.name }));
   } catch (err) {
     console.error('[drive-source] listDriveFolderChildren threw', brandSlug, err);
