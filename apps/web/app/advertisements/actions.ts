@@ -12,7 +12,11 @@ import {
   createCreative,
   decideApproval,
   launchCampaign,
+  markIdeaUsed,
   pickAsset,
+  runAdAgentNow,
+  decideInsight,
+  setAgentBrandSettings,
   recordInvoice,
   recordSpend,
   removeAdAccount,
@@ -71,7 +75,7 @@ function withMessage(path: string, key: 'ok' | 'err', text: string): string {
   u.searchParams.delete('ok');
   u.searchParams.delete('err');
   u.searchParams.set(key, text.slice(0, 300));
-  return u.pathname + u.search;
+  return u.pathname + u.search + u.hash;
 }
 
 async function act(fd: FormData, okText: string, fn: (actor: AdActor) => Promise<{ ok?: string; back?: string } | void>) {
@@ -240,6 +244,8 @@ function campaignFields(fd: FormData): CampaignInput {
 export async function createCampaignAction(fd: FormData) {
   await act(fd, '', async (actor) => {
     const row = await createCampaign(actor, str(fd, 'brandId'), campaignFields(fd));
+    const ideaId = str(fd, 'ideaId');
+    if (ideaId) await markIdeaUsed(actor, ideaId, row.id).catch(() => undefined);
     return { ok: 'Draft saved. Check it, then send it for approval.', back: `/advertisements/campaigns?brand=${row.brandId}&campaign=${row.id}` };
   });
 }
@@ -362,5 +368,27 @@ export async function updateAdSettingsAction(fd: FormData) {
       alertThresholds: str(fd, 'alertThresholds').split(/[\s,]+/).filter(Boolean).map(Number),
       leadAssignees: str(fd, 'leadAssignees').split(/[\n,]+/),
     });
+  });
+}
+
+// ── AI agents ───────────────────────────────────────────────────────────
+export async function runAgentAction(fd: FormData) {
+  await act(fd, '', async (actor) => {
+    const result = await runAdAgentNow(actor, str(fd, 'brandId'), str(fd, 'agent'));
+    return { ok: result.status === 'DONE' ? `Done. ${result.note}` : `It did not finish: ${result.note}` };
+  });
+}
+
+export async function decideInsightAction(fd: FormData) {
+  const decision = str(fd, 'decision') as 'SAVED' | 'DISMISSED' | 'NEW';
+  const label = decision === 'SAVED' ? 'Kept.' : decision === 'DISMISSED' ? 'Dismissed.' : 'Moved back.';
+  await act(fd, label, async (actor) => {
+    await decideInsight(actor, str(fd, 'id'), decision);
+  });
+}
+
+export async function agentSettingsAction(fd: FormData) {
+  await act(fd, 'Saved.', async (actor) => {
+    await setAgentBrandSettings(actor, str(fd, 'brandId'), { enabled: fd.get('enabled') === 'on', focus: str(fd, 'focus') });
   });
 }

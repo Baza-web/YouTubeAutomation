@@ -23,3 +23,5 @@ export { adGateways, setAdGateways } from './gateways.js';
 export type { DriveEntry, DriveGateway, SocialGateway, SocialPost } from './gateways.js';
 export { MetaAdsAdapter, adapterFor } from './meta-ads.adapter.js';
 export type { AdAccountCheck, AdPlatformAdapter } from './meta-ads.adapter.js';
+export * from './agents/ad-agents.service.js';
+export type { InsightDraft, Source as InsightSource } from './agents/agent-specs.js';

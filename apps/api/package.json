@@ -16,7 +16,8 @@
     "agent:create": "NODE_USE_ENV_PROXY=1 tsx src/cli/agent-create.ts",
     "agent:approve": "tsx src/cli/agent-approve.ts",
     "agent:publish": "NODE_USE_ENV_PROXY=1 tsx src/cli/agent-publish.ts",
-    "test:ads": "node --import tsx/esm --test src/advertisements/advertisements.test.ts"
+    "test:ads": "node --import tsx/esm --test src/advertisements/advertisements.test.ts",
+    "test:ad-agents": "node --import tsx/esm --test src/advertisements/agents/ad-agents.test.ts"
   },
   "dependencies": {
     "@baza/shared": "*",

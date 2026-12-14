@@ -5491,3 +5491,120 @@ dialog.drive-picker::backdrop { background: rgba(4, 6, 12, 0.72); -webkit-backdr
   .drive-picker-foot > * { flex: 1 1 auto; }
   .drive-picker-foot button { width: 100%; }
 }
+
+/* ── Advertisements: AI agents ─────────────────────────────────────────── */
+.ads-agent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0.75rem;
+  margin: 0.9rem 0;
+}
+
+.ads-agent-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  min-width: 0;
+}
+
+.ads-agent-tile span:not(.tag) {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.ads-agent-tile .tag {
+  align-self: flex-start;
+}
+
+.ads-run-line {
+  font-size: 0.9rem;
+  margin: 0.2rem 0 0;
+}
+
+.ads-insights {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.ads-insight {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ads-insight.is-saved {
+  border-color: rgba(94, 234, 212, 0.45);
+}
+
+.ads-insight h3 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.ads-insight p {
+  margin: 0.35rem 0;
+}
+
+.ads-insight .ads-actions {
+  margin-top: 0.6rem;
+}
+
+.ads-sources {
+  font-size: 0.88rem;
+  margin-top: 0.4rem;
+}
+
+.ads-sources p {
+  margin: 0.2rem 0;
+}
+
+.ads-sources summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 500;
+  font-family: inherit;
+  letter-spacing: normal;
+}
+
+.ads-sources details ul {
+  margin: 0.3rem 0 0;
+  font-size: 0.88rem;
+}
+
+.ads-insight .ads-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ads-insight .ads-actions form {
+  margin: 0;
+}
+
+.ads-pill-strong {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.9rem;
+  padding: 0.45rem 0.9rem;
+}
+
+.ads-pill-strong {
+  border-color: rgba(94, 234, 212, 0.6);
+  font-weight: 600;
+}
+
+.ads-idea-start {
+  border-color: rgba(94, 234, 212, 0.45);
+}

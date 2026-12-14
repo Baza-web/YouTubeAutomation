@@ -1591,3 +1591,14 @@ Three repos were reviewed for making AI Studio videos from its generated prompts
 - The three supplied Meta accounts were added from the app ("Add the supplied accounts"). Maison D'or is assigned to "Maison Dor Jewelry". Baza Boutique (primary) and Ceylon Gem Boutique are added without a brand, because no brand has those names; the owner picks the brand under Ad accounts > Edit. Silver Boutique still has no mapping. Nothing has been checked against Meta yet (no token).
 - Live look-only check: all 10 sections 200 at desktop and phone width, no sideways scroll. Screenshots `backups/screenshots/2026-12-14/ads-live-*.png`.
 - (Earlier, before switching on) Waiting for the owner: apply the SQL to the live database, assign the supplied Meta accounts to brands (only Maison D'or matches by name; Silver Boutique has no confirmed mapping), set the flag.
+
+
+## Advertisements, AI agents (2026-12-14): built, tested, live
+
+Four advice-only AI agents look after each brand in **Advertisements → AI agents**: an ad account reviewer, a
+best-practices researcher (web search), a competitor scout (public web only) and a campaign brainstormer whose ideas
+can be turned into a campaign draft. They cannot approve, launch, change budgets or spend. Research notes are kept only
+when their links really came from the search; account advice shows the records it is based on. Each brand page now has
+an "Ad agents" link with a count of new notes. Runs weekly per brand on an hourly cron, capped at 16 runs a day per
+business; cost per run is estimated and shown. Tables added to the live database (additive). Tests: 10/10 agents,
+15/15 ads. See `docs/advertisements/AD_INTELLIGENCE_CHANGELOG.md`.

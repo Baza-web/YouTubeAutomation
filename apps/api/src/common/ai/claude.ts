@@ -28,11 +28,28 @@ export interface ClaudeAsk {
   /** Per model. */
   timeoutMs?: number;
   label: string;
+  /**
+   * Server tools run by the API itself (web search, web fetch). When set,
+   * a paused turn is resumed a few times, and the answer carries what the
+   * tools returned so the caller can check every link the model cites
+   * against pages it was really shown.
+   */
+  tools?: Array<Record<string, unknown>>;
+}
+
+export interface ClaudeUsage {
+  inputTokens: number;
+  outputTokens: number;
+  webSearches: number;
+  webFetches: number;
 }
 
 export interface ClaudeAnswer {
   text: string;
   model: string;
+  usage: ClaudeUsage;
+  /** Everything the server tools returned, serialised — empty when no tools ran. */
+  toolEvidence: string;
 }
 
 /** Models whose thinking is always on and is steered with `effort` (no `thinking` field is sent). */
@@ -54,8 +71,17 @@ function bodyFor(model: string, ask: ClaudeAsk): { body: Record<string, unknown>
   return { body: { ...base, thinking: { type: 'between_tools' } }, beta: null };
 }
 
-async function askOne(model: string, ask: ClaudeAsk): Promise<ClaudeAnswer | 'next'> {
-  const { body, beta } = bodyFor(model, ask);
+type Block = { type: string; text?: string; citations?: Array<{ url?: string; title?: string }> } & Record<string, unknown>;
+type ApiResponse = {
+  model?: string;
+  stop_reason?: string;
+  content?: Block[];
+  container?: { id?: string } | null;
+  usage?: { input_tokens?: number; output_tokens?: number; server_tool_use?: { web_search_requests?: number; web_fetch_requests?: number } };
+};
+
+/** One HTTP request, with one retry when the API is busy. 'next' = give up on this model. */
+async function post(model: string, ask: ClaudeAsk, body: Record<string, unknown>, beta: string | null): Promise<ApiResponse | 'next'> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let response: Response;
     try {
@@ -74,23 +100,7 @@ async function askOne(model: string, ask: ClaudeAsk): Promise<ClaudeAnswer | 'ne
       console.error(`[claude] ${ask.label}: ${model} did not answer`, err instanceof Error ? err.message : err);
       return 'next';
     }
-    if (response.ok) {
-      const data = (await response.json()) as {
-        model?: string;
-        stop_reason?: string;
-        content?: Array<{ type: string; text?: string }>;
-      };
-      if (data.stop_reason === 'refusal') {
-        console.error(`[claude] ${ask.label}: ${model} declined`);
-        return 'next';
-      }
-      const text = (data.content ?? []).filter((block) => block.type === 'text').map((block) => block.text ?? '').join('');
-      if (!text.trim()) {
-        console.error(`[claude] ${ask.label}: ${model} returned no text (stop_reason ${data.stop_reason})`);
-        return 'next';
-      }
-      return { text, model: data.model || model };
-    }
+    if (response.ok) return (await response.json()) as ApiResponse;
     const detail = (await response.text().catch(() => '')).slice(0, 300);
     console.error(`[claude] ${ask.label}: ${model} answered ${response.status}`, detail);
     // Busy or briefly broken: one more try on the same model. Anything else
@@ -100,6 +110,49 @@ async function askOne(model: string, ask: ClaudeAsk): Promise<ClaudeAnswer | 'ne
     await new Promise((resolve) => setTimeout(resolve, 2500));
   }
   return 'next';
+}
+
+async function askOne(model: string, ask: ClaudeAsk): Promise<ClaudeAnswer | 'next'> {
+  const { body, beta } = bodyFor(model, ask);
+  if (ask.tools?.length) body.tools = ask.tools;
+  const messages = body.messages as Array<Record<string, unknown>>;
+  const usage: ClaudeUsage = { inputTokens: 0, outputTokens: 0, webSearches: 0, webFetches: 0 };
+  const evidence: string[] = [];
+  let container: string | undefined;
+  let data: ApiResponse | 'next' = 'next';
+
+  // A turn that uses server tools can pause; it is resumed by sending the
+  // paused answer back unchanged (no extra "continue" message).
+  for (let resume = 0; resume < 4; resume += 1) {
+    data = await post(model, ask, container ? { ...body, container } : body, beta);
+    if (data === 'next') return 'next';
+    usage.inputTokens += data.usage?.input_tokens ?? 0;
+    usage.outputTokens += data.usage?.output_tokens ?? 0;
+    usage.webSearches += data.usage?.server_tool_use?.web_search_requests ?? 0;
+    usage.webFetches += data.usage?.server_tool_use?.web_fetch_requests ?? 0;
+    if (data.container?.id) container = data.container.id;
+    for (const block of data.content ?? []) {
+      if (block.type !== 'text') evidence.push(JSON.stringify(block));
+    }
+    if (data.stop_reason !== 'pause_turn') break;
+    messages.push({ role: 'assistant', content: data.content ?? [] });
+  }
+  if (data === 'next') return 'next';
+
+  if (data.stop_reason === 'refusal') {
+    console.error(`[claude] ${ask.label}: ${model} declined`);
+    return 'next';
+  }
+  if (data.stop_reason === 'pause_turn') {
+    console.error(`[claude] ${ask.label}: ${model} was still working after several resumes`);
+    return 'next';
+  }
+  const text = (data.content ?? []).filter((block) => block.type === 'text').map((block) => block.text ?? '').join('');
+  if (!text.trim()) {
+    console.error(`[claude] ${ask.label}: ${model} returned no text (stop_reason ${data.stop_reason})`);
+    return 'next';
+  }
+  return { text, model: data.model || model, usage, toolEvidence: evidence.join('\n') };
 }
 
 export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {

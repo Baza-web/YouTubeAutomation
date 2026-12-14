@@ -2,6 +2,7 @@ import {
   AD_PLATFORMS,
   asObject,
   asStringArray,
+  campaignIdea,
   can,
   checkCampaign,
   getCampaign,
@@ -26,6 +27,7 @@ import { SubmitButton } from '../ui';
 const EDITABLE = ['DRAFT', 'VALIDATION_REQUIRED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'];
 
 type CampaignRow = Awaited<ReturnType<typeof getCampaign>>;
+type Idea = Awaited<ReturnType<typeof campaignIdea>>;
 
 function CampaignForm({
   brandId,
@@ -33,21 +35,28 @@ function CampaignForm({
   accounts,
   creatives,
   campaign,
+  idea,
 }: {
   brandId: string;
   back: string;
   accounts: Awaited<ReturnType<typeof listAdAccounts>>;
   creatives: Awaited<ReturnType<typeof listCreatives>>;
   campaign?: CampaignRow;
+  /** A campaign idea from the brainstormer: only prefills the form; a person still checks and saves it. */
+  idea?: Idea | null;
 }) {
   const platform = campaign?.platform ?? accounts[0]?.platform ?? 'META';
   const spec = AD_PLATFORMS[platform as keyof typeof AD_PLATFORMS] ?? AD_PLATFORMS.META;
-  const audience = asObject(campaign?.audience);
+  const ideaDetails = asObject(idea?.details);
+  const audience = asObject(campaign?.audience ?? ideaDetails.audience);
+  const ideaObjective = (spec.objectives as readonly string[]).includes(String(ideaDetails.objective)) ? String(ideaDetails.objective) : undefined;
+  const checkedPlacements = asStringArray(campaign?.placements ?? ideaDetails.placements);
   return (
     <form action={campaign ? updateCampaignAction : createCampaignAction} className="form-grid">
       <Back value={back} />
       <input type="hidden" name="brandId" value={brandId} />
       {campaign && <input type="hidden" name="id" value={campaign.id} />}
+      {idea && !campaign && <input type="hidden" name="ideaId" value={idea.id} />}
       <label>
         Ad account
         <select name="adAccountId" required defaultValue={campaign?.adAccountId ?? ''}>
@@ -63,11 +72,11 @@ function CampaignForm({
       </label>
       <label>
         Campaign name
-        <input type="text" name="name" required defaultValue={campaign?.name} />
+        <input type="text" name="name" required defaultValue={campaign?.name ?? idea?.title} />
       </label>
       <label>
         Objective
-        <select name="objective" defaultValue={campaign?.objective ?? spec.objectives[0]}>
+        <select name="objective" defaultValue={campaign?.objective ?? ideaObjective ?? spec.objectives[0]}>
           {spec.objectives.map((o) => (
             <option key={o} value={o}>
               {o.replace(/_/g, ' ').toLowerCase()}
@@ -117,12 +126,15 @@ function CampaignForm({
         <legend>Placements (none = automatic)</legend>
         {spec.placements.map((p) => (
           <label key={p} className="ads-check">
-            <input type="checkbox" name="placements" value={p} defaultChecked={asStringArray(campaign?.placements).includes(p)} /> {p.replace(/_/g, ' ').toLowerCase()}
+            <input type="checkbox" name="placements" value={p} defaultChecked={checkedPlacements.includes(p)} /> {p.replace(/_/g, ' ').toLowerCase()}
           </label>
         ))}
       </fieldset>
       <p className="section-hint ads-wide">
         Amounts are in the ad account’s currency. {campaign?.approvedHash ? 'Saving any change cancels the current approval.' : ''}
+        {idea && !campaign && typeof ideaDetails.budgetNote === 'string' && ideaDetails.budgetNote
+          ? ` The idea suggested: ${ideaDetails.budgetNote}. That is only a suggestion; you set the amounts, and they need approval.`
+          : ''}
       </p>
       <SubmitButton pendingLabel="Saving…">{campaign ? 'Save changes' : 'Save draft'}</SubmitButton>
     </form>
@@ -147,8 +159,27 @@ export async function CampaignsSection({ actor, brands, brandId, back, sp }: Sec
   const campaigns = await listCampaigns(actor, { brandId: brandId ?? undefined });
   const canEdit = can(actor, 'campaigns.edit');
   const [accounts, creatives] = brandId && canEdit ? await Promise.all([listAdAccounts(actor, brandId), listCreatives(actor, brandId)]) : [[], []];
+  // An idea id in the address only prefills the form, and only for an idea of this brand.
+  const idea = brandId && canEdit && sp.idea ? await campaignIdea(actor, sp.idea).catch(() => null) : null;
+  const ideaForBrand = idea && idea.brandId === brandId ? idea : null;
+  const ideaInfo = asObject(ideaForBrand?.details);
   return (
     <>
+      {ideaForBrand && (
+        <section className="card ads-idea-start" id="new-campaign">
+          <p className="eyebrow">Starting from an AI campaign idea</p>
+          <h2>{ideaForBrand.title}</h2>
+          {typeof ideaInfo.angle === 'string' && ideaInfo.angle && (
+            <p>
+              <strong>Angle:</strong> {ideaInfo.angle}
+            </p>
+          )}
+          <p className="section-hint">
+            {ideaForBrand.body} The form below is filled in from the idea. Check every field and set the budget yourself; saving makes a draft, which still needs approval
+            by someone other than you.
+          </p>
+        </section>
+      )}
       <section className="card">
         <h2>Campaigns</h2>
         {campaigns.length === 0 ? (
@@ -200,7 +231,7 @@ export async function CampaignsSection({ actor, brands, brandId, back, sp }: Sec
                 <p className="section-hint">
                   Saved as a draft. Nothing is sent to any platform. When it is ready, send it for approval; someone other than you approves it.
                 </p>
-                <CampaignForm brandId={brandId} back={back} accounts={accounts} creatives={creatives} />
+                <CampaignForm brandId={brandId} back={back} accounts={accounts} creatives={creatives} idea={ideaForBrand} />
               </>
             )}
           </section>

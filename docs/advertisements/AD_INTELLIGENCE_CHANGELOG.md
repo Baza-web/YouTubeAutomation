@@ -1,5 +1,21 @@
 # Advertisements — changelog
 
+## 2026-12-14 — AI agents
+
+- Four advice-only agents per brand: ad account reviewer (reads the app's own records, no web), best-practices
+  researcher (web search), competitor scout (web search and fetch of public pages only) and campaign brainstormer.
+- New tables `AdAgentRun`, `AdInsight`, `AdAgentBrand` (`apps/api/prisma/sql/2026-12-14-ad-agents.sql`), applied to the
+  live database the same day. Additive only.
+- New "AI agents" section in Advertisements (replaces the "AI assistant, later" placeholder), an "Ad agents" link on each
+  brand page, and "Start a draft from this" which pre-fills the new-campaign form. Budget fields are never pre-filled.
+- Hourly cron `/api/cron/ad-agents` (minute 41) runs at most 2 agents per call, each brand about once a week
+  (`AD_AGENT_INTERVAL_DAYS`, default 7), with a hard cap of `AD_AGENT_DAILY_RUNS` (default 16) runs per business per day.
+  Model `AD_AGENT_MODEL` (default claude-opus-5-5, falls back to claude-sonnet-5-5). Each run's estimated cost is shown.
+- Safety: agents run as an AI actor that cannot approve, launch, change budgets or spend. Web text is treated as data.
+  A research note is kept only if every link it cites appeared in the search results; account advice must cite records
+  that exist; campaign ideas are checked against Meta's objectives and placements, ages 18+ only. With no AI key, only the
+  reviewer's built-in checks run. 10 new tests (`npm run test:ad-agents -w @baza/api`).
+
 ## 2026-12-14 — Phase 0
 
 - Added 15 `Ad*` tables (Prisma + `apps/api/prisma/sql/2026-12-14-advertisements.sql`). Not yet applied to the live database.

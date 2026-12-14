@@ -9,6 +9,8 @@ import { buildStoryGroups } from '../../story-groups';
 import { SiteNav } from '../../site-nav';
 import { BrandAvatar, Icon, PlatformMarks } from '../../icons';
 import { resolveRequestAccountId } from '../../../lib/account-context';
+import { tryAdActor } from '../../../lib/ad-actor';
+import { brandAgentBadge } from '@baza/api/advertisements';
 
 export const dynamic = 'force-dynamic';
 // The "Brainstorm ideas now" and "Render" server actions run a full
@@ -112,6 +114,10 @@ export default async function BrandEnginePage({
     DRIVE_AUTO_POST: { label: 'Auto Post', icon: 'bolt' },
   };
   const mode = MODE[brand.contentMode] ?? MODE.AUTOMATED!;
+  // Only when Advertisements is switched on, and only for someone who may
+  // see this brand there. A failure here never holds the brand page up.
+  const adActor = await tryAdActor().catch(() => null);
+  const agentBadge = adActor ? await brandAgentBadge(adActor, brand.id).catch(() => null) : null;
 
   return (
     <div className="wrap has-tabbar">
@@ -137,6 +143,16 @@ export default async function BrandEnginePage({
               Accounts
               <PlatformMarks platforms={enabledPlatforms} />
             </a>
+            {agentBadge && (
+              <a
+                className="tag tag-link"
+                href={`/advertisements/agents?brand=${encodeURIComponent(brand.id)}`}
+                title="Ad ideas, best practices and competitor notes from the AI agents"
+              >
+                <Icon name="sparkles" size={13} />
+                Ad agents{agentBadge.newCount > 0 ? ` · ${agentBadge.newCount} new` : ''}
+              </a>
+            )}
           </div>
         </div>
       </header>

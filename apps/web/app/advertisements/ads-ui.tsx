@@ -7,6 +7,7 @@ import { ownerLogout } from '../admin/login/actions';
 /** The Advertisements sections, in the order they appear. `later` ones are honest placeholders for later phases. */
 export const AD_SECTIONS = [
   { key: 'overview', label: 'Overview' },
+  { key: 'agents', label: 'AI agents' },
   { key: 'brands', label: 'Brand workspaces' },
   { key: 'accounts', label: 'Ad accounts' },
   { key: 'content', label: 'Content library' },
@@ -18,7 +19,6 @@ export const AD_SECTIONS = [
   { key: 'leads', label: 'Leads' },
   { key: 'recommendations', label: 'Recommendations' },
   { key: 'analytics', label: 'Analytics', later: 'Phase 1' },
-  { key: 'ai', label: 'AI assistant', later: 'Phase 5' },
   { key: 'reports', label: 'Reports', later: 'Phase 5' },
   { key: 'automation', label: 'Automation', later: 'Phase 6' },
   { key: 'settings', label: 'Settings' },
@@ -72,6 +72,8 @@ const TONE: Record<string, 'good' | 'warn' | 'crit' | 'muted'> = {
   ARCHIVED: 'muted',
   SUPERSEDED: 'muted',
   NO_DATA: 'muted',
+  DONE: 'good',
+  RUNNING: 'warn',
 };
 
 export function StatusTag({ status, label }: { status: string; label?: string }) {

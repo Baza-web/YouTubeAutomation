@@ -482,14 +482,6 @@ const LATER: Record<string, { phase: string; what: string[] }> = {
       'Until then nothing is estimated: the Overview shows N/A.',
     ],
   },
-  ai: {
-    phase: 'Phase 5',
-    what: [
-      'Ask questions about a brand’s campaigns in plain words.',
-      'Drafts only: the AI cannot launch, approve, raise a budget or move money.',
-      'Every answer cites the records it used.',
-    ],
-  },
   reports: {
     phase: 'Phase 5',
     what: ['Monthly report per brand: spend, invoices, leads and sales, with differences shown.', 'Export to PDF and spreadsheet.'],

@@ -7,8 +7,11 @@ import { AccountsSection, BrandsSection, LaterSection, OverviewSection, Settings
 import { ContentSection, CreativesSection } from '../sections-content';
 import { ApprovalsSection, CampaignsSection } from '../sections-campaigns';
 import { BillingSection, BudgetsSection, LeadsSection, RecommendationsSection } from '../sections-money';
+import { AgentsSection } from '../sections-agents';
 
 export const dynamic = 'force-dynamic';
+// "Run now" on a web-searching agent can take about two minutes.
+export const maxDuration = 300;
 export const metadata = { title: 'Advertisements · Baza' };
 
 /**
@@ -49,6 +52,9 @@ export default async function AdvertisementsPage({
   switch (key) {
     case 'overview':
       body = <OverviewSection {...props} />;
+      break;
+    case 'agents':
+      body = <AgentsSection {...props} />;
       break;
     case 'brands':
       body = <BrandsSection {...props} />;

@@ -546,7 +546,7 @@ export async function RecommendationsSection({ actor, brands, brandId }: Section
         <h2>How recommendations work</h2>
         <p className="section-hint">
           A recommendation is advice only. It has to point at real records of the same brand (a campaign, recorded spend, a lead),
-          otherwise it is refused. Accepting one in Approvals changes nothing by itself. The AI that writes them is built in Phase 5.
+          otherwise it is refused. Accepting one in Approvals changes nothing by itself. For research, competitor notes and campaign ideas, see AI agents.
         </p>
       </section>
       {recs.length === 0 ? (
