@@ -521,10 +521,6 @@ export function BrandEngine({
                   </SubmitButton>
                 </form>
               </div>
-              <p>
-                A Page missing from the list? Sign in to Facebook again and tick it when Facebook asks which Pages to
-                share.
-              </p>
             </div>
           );
         })()}
