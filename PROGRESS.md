@@ -1569,3 +1569,9 @@ Three repos were reviewed for making AI Studio videos from its generated prompts
 - Wan models are already reachable the paid way: AI Studio's MuAPI provider has a Wan model on its allowed list (`apps/api/src/render/ai-video-clip.ts`), waiting for `MUAPI_API_KEY`.
 - Downloaded for review only: `/home/user/ext/wan/Wan2.2` (untrusted, nothing copied, nothing run).
 - **Checked the user's VPS for Wan2.2 (2026-12-13, read-only through the Hostinger connection):** Hostinger KVM 2, 2 vCPU, 8 GB RAM, 100 GB disk, Ubuntu 22.04, no GPU (Hostinger's VPS plans have none). Wan2.2's smallest model needs about 20 GB just to load at normal precision, and it is meant for a 24 GB GPU. Even squeezed down (4-bit community builds), two CPU cores would take many hours per 5 s clip. Nothing was installed on the VPS.
+
+## Brand page: Setup easier to find on desktop (2026-12-14)
+- A colleague couldn't find the connected accounts on desktop ("only on the mobile view"). Checked live, look-only: the Setup tab was there on desktop, but only as a small word in the top-right of the bar, and between about 760px and 830px wide it was cut off the edge.
+- The desktop tabs now carry the same icons as the phone's bottom bar.
+- The brand header has a new "Accounts" button around the platform icons. It opens Setup at Connected accounts (`#accounts`).
+- From 761px to 1100px wide the tabs take their own row, centred and wrapping, so none are cut off.

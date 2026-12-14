@@ -156,6 +156,7 @@ export function BrandTabLinks({ tabs, initial, variant }: { tabs: BrandTab[]; in
               {tab.alert && !tab.count && <span className="tab-dot" />}
             </span>
           )}
+          {variant === 'top' && <Icon name={tab.icon} size={15} />}
           <span className="tab-label">{tab.label}</span>
           {variant === 'top' && tab.count != null && tab.count > 0 && <span className="site-count">{tab.count}</span>}
           {variant === 'top' && tab.alert && !tab.count && <span className="tab-dot" />}

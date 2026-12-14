@@ -2443,6 +2443,33 @@ body::before {
   border: 1px solid var(--line);
 }
 
+.tag.tag-link {
+  gap: 0.4rem;
+  padding-right: 0.3rem;
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: none;
+  border-color: rgba(94, 242, 200, 0.4);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.tag.tag-link:hover,
+.tag.tag-link:focus-visible {
+  background: rgba(94, 242, 200, 0.12);
+  border-color: var(--accent);
+  outline: none;
+}
+.tag.tag-link .platform-mark {
+  width: 21px;
+  height: 21px;
+}
+.tag.tag-link .platform-mark svg {
+  width: 12px;
+  height: 12px;
+}
+.tag.tag-link .platform-marks:empty {
+  display: none;
+}
+
 .tag.is-accent {
   color: var(--accent);
   border-color: rgba(94, 242, 200, 0.42);
@@ -3894,6 +3921,10 @@ button.is-pending:disabled {
   position: relative;
   cursor: pointer;
 }
+.site-links .tab-link > .icon {
+  flex: none;
+  opacity: 0.85;
+}
 .site-links .tab-link[aria-current='page'] {
   color: #04121a;
   background: linear-gradient(120deg, #5ef2c8, #8be9ff);
@@ -3914,6 +3945,22 @@ button.is-pending:disabled {
   border-radius: 50%;
   background: var(--crit);
   box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.22);
+}
+
+/* A narrow desktop window: the tabs take their own row, so Setup is never cut off. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .site-nav:has(.site-links.is-tabs) {
+    flex-wrap: wrap;
+    border-radius: 22px;
+    row-gap: 0.35rem;
+  }
+  .site-links.is-tabs {
+    order: 3;
+    flex: 1 0 100%;
+    margin-left: 0;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
 }
 
 /* The thumb bar: phones only. */

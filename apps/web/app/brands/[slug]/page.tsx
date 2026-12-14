@@ -132,7 +132,11 @@ export default async function BrandEnginePage({
             </span>
             <span className="tag">{brand.audience === 'MADE_FOR_KIDS' ? 'Made for kids' : 'General audience'}</span>
             <span className="tag">{brand.niche}</span>
-            <PlatformMarks platforms={enabledPlatforms} />
+            <a className="tag tag-link" href="#accounts" title="Connect or check this brand's accounts in Setup">
+              <Icon name="link" size={13} />
+              Accounts
+              <PlatformMarks platforms={enabledPlatforms} />
+            </a>
           </div>
         </div>
       </header>
