@@ -27,6 +27,7 @@ export {
   SocialConnectionService,
   CONNECTABLE_PLATFORMS,
   SHARED_LOGIN_PLATFORMS,
+  plainConnectionError,
 } from './integration/social-connection.service.js';
 export type {
   ConnectablePlatform,

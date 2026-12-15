@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { brandService, socialConnectionService, CONNECTABLE_PLATFORMS } from '@baza/api';
+import { brandService, socialConnectionService, CONNECTABLE_PLATFORMS, plainConnectionError } from '@baza/api';
 import type { ConnectablePlatform } from '@baza/api';
 import { tryResolveRequestAccountId } from '../../../../lib/account-context';
 
@@ -46,7 +46,9 @@ export async function GET(request: NextRequest) {
     }
     return NextResponse.redirect(redirectUrl);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    // The raw answer goes to the server log; the page gets plain words.
+    console.error('[connections/start] could not start sign-in', brandSlug, platform, err);
+    const message = plainConnectionError(platform, err);
     return NextResponse.redirect(`${brandPage}?error=${encodeURIComponent(message)}#accounts`);
   }
 }

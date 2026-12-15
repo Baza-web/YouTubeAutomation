@@ -41,6 +41,36 @@ const EXECUTABLE_TOOLS: Partial<Record<ConnectablePlatform, string[]>> = {
   META_ADS: ['METAADS_GET_AD_ACCOUNTS', 'METAADS_LIST_CAMPAIGNS', 'METAADS_LIST_ADS', 'METAADS_GET_INSIGHTS'],
 };
 
+const SIGN_IN_NAME: Record<ConnectablePlatform, string> = {
+  YOUTUBE: 'YouTube',
+  INSTAGRAM: 'Instagram',
+  FACEBOOK: 'Facebook',
+  TIKTOK: 'TikTok',
+  GOOGLE_DRIVE: 'Google Drive',
+  META_ADS: 'Facebook ads',
+};
+
+/**
+ * What to tell the person when a sign-in could not be started. The sign-in
+ * service answers with a block of JSON; that is for the server log, never
+ * for the page.
+ */
+export function plainConnectionError(platform: ConnectablePlatform, err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const name = SIGN_IN_NAME[platform] ?? platform;
+  if (/DefaultAuthConfigNotFound|does not have managed credentials/i.test(raw)) {
+    // The sign-in service has no app of its own for this platform (TikTok
+    // is the one today): the business has to register its own with the
+    // platform once, and enter the two keys in the sign-in service.
+    return `${name} sign-in is not set up yet, so nobody can connect ${name} for now. Nothing is wrong with your ${name} account. ${name} needs a one-time set-up first: the business's own ${name} developer app, added to the sign-in service. Until then the other accounts work as normal.`;
+  }
+  if (/^\s*\d{3}\s*\{/.test(raw) || raw.trim().startsWith('{')) {
+    const code = raw.match(/^\s*(\d{3})/)?.[1];
+    return `The ${name} sign-in could not be started${code ? ` (the sign-in service answered ${code})` : ''}. Try again in a minute.`;
+  }
+  return raw;
+}
+
 /**
  * CHOOSE_PAGE is Facebook-only: the business is signed in to Facebook but
  * this brand has not picked which Page it posts to yet. It is not
