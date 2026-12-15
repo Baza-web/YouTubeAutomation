@@ -21,6 +21,7 @@ export {
   seedBrands,
   buildPipelineForBrand,
   buildAgentPipelineForBrand,
+  fillAiStudioForBrand,
   socialConnectionService,
   accountErasureService,
 } from './bootstrap.js';
@@ -66,6 +67,10 @@ export { extractPreviewFrames } from './render/drive-frame-extractor.js';
 export { topUpDriveLibrary, noteRejectedDriveClip } from './pipeline/drive-top-up.js';
 export { reshuffleDriveLibrary, endReshuffleFill, RESHUFFLE_FILL_WINDOW_MS } from './pipeline/drive-reshuffle.js';
 export type { ReshuffleResult } from './pipeline/drive-reshuffle.js';
+export { reshuffleAiStudio, fillAiStudio, AI_STUDIO_LIMIT, AI_STUDIO_FILL_WINDOW_MS } from './pipeline/ai-studio-reshuffle.js';
+export type { AiStudioReshuffleResult, AiStudioFillResult, AiStudioMaker } from './pipeline/ai-studio-reshuffle.js';
+export { loadIdeaMemory, parseSkippedTopics } from './agents/idea-memory.js';
+export type { IdeaMemory } from './agents/idea-memory.js';
 export { refreshClipTaste, loadOwnerDecisions, parseClipTaste, TASTE_REFRESH_EVERY } from './agents/clip-taste.js';
 export type { ClipTaste } from './agents/clip-taste.js';
 export type { DriveTopUpResult } from './pipeline/drive-top-up.js';

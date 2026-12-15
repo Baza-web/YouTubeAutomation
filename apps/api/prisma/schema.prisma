@@ -146,6 +146,13 @@ model Brand {
   clipTasteAt         DateTime?
   clipTasteDecisions  Int       @default(0)
   clipTasteSince      DateTime?
+  // AI Studio "Reshuffle" (pipeline/ai-studio-reshuffle.ts). Titles of the
+  // waiting videos the owner swapped out — a JSON list, newest last — so
+  // the idea generator does not hand the same idea back. `fillBusyUntil` is
+  // a short hold while one request writes new ideas for this brand, so two
+  // requests at once do not both write the same batch.
+  skippedTopics       String?
+  fillBusyUntil       DateTime?
   postMeasurements  PostMeasurement[]
   agentRuns         AgentRun[]
 }
@@ -379,6 +386,10 @@ model ContentItem {
   // clip is already paid for, so the next render collects it by this id
   // instead of ordering a second one. Cleared once it has been used.
   aiVideoRequestId    String?
+  // Set while one request is rendering this item after an AI Studio
+  // reshuffle, so a second request does not render the same video at the
+  // same time. Stale after a few minutes (ai-studio-reshuffle.ts).
+  renderClaimedAt     DateTime?
   assetPath           String?
   // The pristine, unpolished Drive clip (DriveLibraryIngestService) before
   // any music/hook-text burn-in — kept so "Regenerate" (actions.ts) can

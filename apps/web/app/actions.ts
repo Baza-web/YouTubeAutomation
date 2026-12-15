@@ -19,6 +19,9 @@ import {
   topUpDriveLibrary,
   noteRejectedDriveClip,
   reshuffleDriveLibrary,
+  reshuffleAiStudio,
+  fillAiStudioForBrand,
+  AI_STUDIO_LIMIT,
   endReshuffleFill,
   refreshClipTaste,
   requeueOffTopicDriveClip,
@@ -1177,8 +1180,53 @@ export async function reshuffleBrandVideos(formData: FormData) {
   const brand = await brandService.getById(brandId);
   await assertOwnsBrand(brand);
   const back = `/brands/${brand.slug}`;
+  const plural = (count: number) => `${count} video${count === 1 ? '' : 's'}`;
+  if (brand.contentMode === 'AUTOMATED') {
+    // Each new video is made from nothing. Where this brand has a paid
+    // extra switched on, twenty new videos can mean twenty charges — so
+    // the owner must have ticked the box that says so. Never assumed.
+    const paidClips = brand.useAiVideo && isAiVideoConfigured();
+    if ((paidClips || brand.useAiBackground) && formData.get('paidOk') !== 'yes') {
+      redirect(
+        `${back}?error=${encodeURIComponent(
+          `Nothing was changed. This brand has ${paidClips ? 'paid AI video' : 'paid AI background pictures'} switched on, so each new video costs money — tick the box in the Reshuffle question to agree to that first, or switch it off in the Studio tab.`,
+        )}#review`,
+      );
+    }
+    let swapped;
+    try {
+      swapped = await reshuffleAiStudio(brand);
+    } catch (err) {
+      console.error('[reshuffleBrandVideos] failed', brand.slug, err);
+      redirect(`${back}?error=${encodeURIComponent('Could not reshuffle just now — nothing was changed. Please try again.')}#review`);
+    }
+    // The first new video is started straight away; the open page and the
+    // every-few-minutes job make the rest (see /api/drive-library/refill).
+    after(async () => {
+      try {
+        const fill = await fillAiStudioForBrand(brand);
+        if (fill.state === 'full') await endReshuffleFill(brand.id);
+      } catch (err) {
+        console.error('[reshuffleBrandVideos] first new video failed', brand.slug, err);
+      }
+    });
+    const keptAi = swapped!.kept;
+    const keptAiNote = keptAi > 0 ? ` ${plural(keptAi)} stayed because ${keptAi === 1 ? 'it is' : 'they are'} already posted or scheduled somewhere.` : '';
+    revalidatePath('/');
+    redirect(
+      `${back}?notice=${encodeURIComponent(
+        swapped!.removed > 0
+          ? `Reshuffled — ${plural(swapped!.removed)} removed.${keptAiNote} New ones are being made now, up to ${AI_STUDIO_LIMIT}, and appear here one by one.`
+          : `Nothing was waiting to swap out.${keptAiNote} New videos are being made now, up to ${AI_STUDIO_LIMIT}, and appear here one by one.`,
+      )}#review`,
+    );
+  }
   if (brand.contentMode !== 'DRIVE_LIBRARY') {
-    redirect(`${back}?error=${encodeURIComponent('Reshuffle is for Human Studio brands — the ones that load videos from a Drive folder.')}#review`);
+    redirect(
+      `${back}?error=${encodeURIComponent(
+        'Auto Post has no waiting list to reshuffle — every video it loads is posted straight away. Nothing was changed.',
+      )}#review`,
+    );
   }
   if (!brand.driveFolderId) {
     redirect(`${back}?error=${encodeURIComponent('Pick a Drive folder in Setup first — there is nowhere to load new videos from yet.')}#review`);
@@ -1207,7 +1255,6 @@ export async function reshuffleBrandVideos(formData: FormData) {
     }
   });
 
-  const plural = (count: number) => `${count} video${count === 1 ? '' : 's'}`;
   const keptNote = kept > 0 ? ` ${plural(kept)} stayed because ${kept === 1 ? 'it is' : 'they are'} already posted or scheduled somewhere.` : '';
   revalidatePath('/');
   redirect(
@@ -1363,6 +1410,15 @@ export async function decideApproval(formData: FormData) {
           where: { brandId: brand.id, OR: [{ id: rootId }, { copyOfId: rootId }], NOT: [{ id }, { status: 'REJECTED' }] },
         })
       : 0;
+  // On an AI Studio brand a reject is a lesson for the idea generator: once
+  // enough new decisions have come in, the note on what this brand uses is
+  // rewritten (the rejected idea itself is already remembered — it is the
+  // video's own row).
+  if (decision === 'REJECTED' && brand.contentMode === 'AUTOMATED' && stillInUse === 0) {
+    after(async () => {
+      await refreshClipTaste(brand.id);
+    });
+  }
   if (decision === 'REJECTED' && brand.contentMode === 'DRIVE_LIBRARY' && stillInUse === 0) {
     const rejected = { id, rawAssetPath: contentItem!.rawAssetPath };
     const wasFlagged = contentItem!.nicheVerdict === 'NO_MATCH';

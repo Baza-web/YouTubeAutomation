@@ -1,4 +1,5 @@
 import type { Audience, Platform } from '@baza/shared';
+import type { IdeaMemory } from '../agents/idea-memory.js';
 
 /** One brainstormed content idea, ready to go straight into intake(). */
 export interface Idea {
@@ -22,6 +23,12 @@ export interface MoodboardContext {
    * needs a dedicated custom OAuth app first, not casual per-brainstorm calls.
    */
   competitorLinks: string[];
+  /**
+   * What this brand has already made, approved, rejected and swapped out
+   * (agents/idea-memory.ts). Filled in by the pipeline before each batch,
+   * so the generator never starts from nothing.
+   */
+  memory?: IdeaMemory | null;
 }
 
 export interface IdeaGenerator {

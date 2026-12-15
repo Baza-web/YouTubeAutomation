@@ -8,6 +8,8 @@ import { UploadedButIncompleteError, type Publisher } from '../integration/publi
 import type { IdeaGenerator, MoodboardContext } from '../render/idea-generator.interface.js';
 import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js';
 import { logActivity } from '../activity/activity-log.service.js';
+import { loadIdeaMemory } from '../agents/idea-memory.js';
+import { refreshClipTaste } from '../agents/clip-taste.js';
 import type { ManagerReviewer } from '../review/manager-reviewer.interface.js';
 
 /**
@@ -58,7 +60,13 @@ export class ContentPipelineService {
    * just kicked off as its own fast, independently-timed step.
    */
   async brainstorm(moodboard: MoodboardContext, count: number) {
-    const ideas = await this.ideaGenerator.brainstorm(moodboard, count);
+    // The generator is told what this brand already has, what the owner
+    // approved, rejected and swapped out, and the note on its taste — so a
+    // rejected idea never comes back and each batch is new (idea-memory.ts).
+    // Best effort: without it the batch is still written, just from nothing.
+    await refreshClipTaste(this.brandId);
+    const memory = moodboard.memory ?? (await loadIdeaMemory(this.brandId).catch(() => null));
+    const ideas = await this.ideaGenerator.brainstorm({ ...moodboard, memory }, count);
     const created = [];
     for (const idea of ideas) {
       let item = await this.contentRepo.create({

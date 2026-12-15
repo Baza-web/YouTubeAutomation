@@ -7,7 +7,7 @@ import { driveFileIdFromAssetPath } from '../render/drive-source.js';
  *
  * The niche text says what a brand is about; the owner's approvals and
  * rejects say what the brand really uses. Every approve and every reject on
- * a Human Studio brand is kept (it already is — the video's own row), and
+ * a Human Studio or AI Studio brand is kept (it already is — the video's own row), and
  * two things are made from them for the agent:
  *
  *  1. the latest decisions themselves — a short list of what was approved
@@ -68,9 +68,12 @@ export function parseClipTaste(stored: string | null | undefined): ClipTaste | n
  * three (copies are left out).
  */
 export async function loadOwnerDecisions(brandId: string, take = DECISIONS_FOR_JUDGE): Promise<OwnerDecisions> {
-  const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { clipTasteSince: true } });
+  const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { clipTasteSince: true, contentMode: true } });
   const since = brand?.clipTasteSince ? { updatedAt: { gte: brand.clipTasteSince } } : {};
-  const base = { brandId, copyOfId: null, rawAssetPath: { not: null }, ...since };
+  // An AI Studio brand's videos are made from ideas, not picked from Drive:
+  // every one of its videos counts, and its title is what it is about.
+  const ideas = brand?.contentMode === 'AUTOMATED';
+  const base = ideas ? { brandId, copyOfId: null, ...since } : { brandId, copyOfId: null, rawAssetPath: { not: null }, ...since };
   const select = { id: true, topic: true, rawAssetPath: true } as const;
   const [approved, rejected, approvedCount, rejectedCount] = await Promise.all([
     prisma.contentItem.findMany({ where: { ...base, status: { in: APPROVED_STATUSES } }, orderBy: { updatedAt: 'desc' }, take, select }),
@@ -109,6 +112,7 @@ export async function loadOwnerDecisions(brandId: string, take = DECISIONS_FOR_J
   for (const entry of notes) if (entry.note && !noteFor.has(entry.contentItemId)) noteFor.set(entry.contentItemId, entry.note);
 
   const describe = (item: (typeof items)[number]): OwnerDecision => {
+    if (ideas) return { shows: tidy(item.topic, 140), note: tidy(noteFor.get(item.id), 160) || null };
     const fileId = driveFileIdFromAssetPath(item.rawAssetPath);
     const seen = tidy(fileId ? sees.get(fileId) : null, 200);
     const title = tidy(item.topic, 120);
@@ -133,6 +137,8 @@ export interface TasteWriterInput {
   niche: string;
   approved: OwnerDecision[];
   rejected: OwnerDecision[];
+  /** An AI Studio brand: the lines are video ideas (titles), not clips from a folder. */
+  ideas?: boolean;
 }
 
 export interface TasteWriter {
@@ -161,6 +167,26 @@ that is not in the lists. No jargon.
 Respond with ONLY a JSON object, no code fence:
 {"uses":"…","avoids":"…"}`;
 
+const TASTE_SYSTEM_IDEAS = `You help an idea-writing agent understand one brand's taste in short videos.
+You are given the brand's niche and two lists from the brand owner's own
+review decisions: video ideas the owner APPROVED for posting, and ideas the
+owner REJECTED. Each line is the title of one video.
+
+Write a short note for the idea-writing agent:
+- "uses": one or two plain sentences naming the kinds of idea this brand
+  really posts — subjects, angles and formats that come up again and again
+  in the approved list.
+- "avoids": one or two plain sentences naming kinds of idea the owner keeps
+  turning down — only kinds that appear several times in the rejected list
+  and are NOT also in the approved list. If the rejected ideas look like
+  the approved ones, or there are too few rejects to see a pattern, write
+  an empty string.
+
+Do not invent anything that is not in the lists. No jargon.
+
+Respond with ONLY a JSON object, no code fence:
+{"uses":"…","avoids":"…"}`;
+
 const lines = (entries: OwnerDecision[]) =>
   entries.map((entry) => `- ${entry.shows}${entry.note ? ` — owner's note: ${entry.note}` : ''}`).join('\n');
 
@@ -177,7 +203,7 @@ export class AITasteWriter implements TasteWriter {
     const answer = await askClaude({
       apiKey: this.apiKey,
       models: modelLadder('NICHE_AGENT_MODEL', 'claude-opus-5-5'),
-      system: TASTE_SYSTEM,
+      system: input.ideas ? TASTE_SYSTEM_IDEAS : TASTE_SYSTEM,
       content,
       maxTokens: 2000,
       effort: 'low',
@@ -193,8 +219,8 @@ export class MockTasteWriter implements TasteWriter {
   async write(input: TasteWriterInput): Promise<ClipTaste | null> {
     const first = (entries: OwnerDecision[]) => entries.slice(0, 2).map((entry) => entry.shows).join('; ');
     return {
-      uses: input.approved.length ? `[stand-in] Clips like: ${first(input.approved)}.` : `[stand-in] Nothing approved yet for ${input.niche}.`,
-      avoids: input.rejected.length >= 3 ? `[stand-in] Clips like: ${first(input.rejected)}.` : '',
+      uses: input.approved.length ? `[stand-in] ${input.ideas ? 'Ideas' : 'Clips'} like: ${first(input.approved)}.` : `[stand-in] Nothing approved yet for ${input.niche}.`,
+      avoids: input.rejected.length >= 3 ? `[stand-in] ${input.ideas ? 'Ideas' : 'Clips'} like: ${first(input.rejected)}.` : '',
     };
   }
 }
@@ -217,11 +243,17 @@ export async function refreshClipTaste(brandId: string, writer: TasteWriter = bu
       where: { id: brandId },
       select: { name: true, niche: true, contentMode: true, clipTasteDecisions: true },
     });
-    if (!brand || brand.contentMode !== 'DRIVE_LIBRARY') return false;
+    if (!brand || (brand.contentMode !== 'DRIVE_LIBRARY' && brand.contentMode !== 'AUTOMATED')) return false;
     const decisions = await loadOwnerDecisions(brandId, DECISIONS_FOR_NOTE);
     const total = decisions.approvedCount + decisions.rejectedCount;
     if (total < TASTE_REFRESH_EVERY || total - brand.clipTasteDecisions < TASTE_REFRESH_EVERY) return false;
-    const taste = await writer.write({ brandName: brand.name, niche: brand.niche, approved: decisions.approved, rejected: decisions.rejected });
+    const taste = await writer.write({
+      brandName: brand.name,
+      niche: brand.niche,
+      approved: decisions.approved,
+      rejected: decisions.rejected,
+      ideas: brand.contentMode === 'AUTOMATED',
+    });
     if (!taste) return false;
     // The niche may have been changed while the note was being written —
     // a note about the old niche must not be stored against the new one.

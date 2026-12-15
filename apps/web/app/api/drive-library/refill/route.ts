@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { DRIVE_PULL_LIMIT, endReshuffleFill, prisma, topUpDriveLibrary } from '@baza/api';
+import { DRIVE_PULL_LIMIT, endReshuffleFill, fillAiStudioForBrand, prisma, topUpDriveLibrary } from '@baza/api';
 import { tryResolveRequestAccountId } from '../../../../lib/account-context';
 
 // Each clip is downloaded, captioned and polished — a couple per call.
@@ -10,12 +10,15 @@ const CLIPS_PER_CALL = 2;
 const CALL_BUDGET_MS = 90_000;
 
 /**
- * After "Reshuffle" on a Human Studio brand, the brand page calls this
- * while it is open to load the replacement videos a couple at a time
- * (reshuffle-fill.tsx). It only ever does what "Pull from Drive" does —
- * the same routine, the same cap of 20 waiting videos per brand — and only
- * for the signed-in business's own brand, and only while a reshuffle is
- * being filled. Nothing here approves, rejects or posts anything.
+ * After "Reshuffle", the brand page calls this while it is open to bring
+ * in the replacement videos (reshuffle.tsx).
+ *
+ * Human Studio: a couple of clips per call, by the same routine as "Pull
+ * from Drive". AI Studio: one video per call, made from the brand's next
+ * written idea (fillAiStudio). Either way the cap is 20 waiting videos per
+ * brand, it only works for the signed-in business's own brand, and only
+ * while a reshuffle is being filled. Nothing here approves, rejects or
+ * posts anything.
  */
 export async function POST(request: NextRequest) {
   const accountId = await tryResolveRequestAccountId();
@@ -33,6 +36,34 @@ export async function POST(request: NextRequest) {
 
   const waitingNow = await prisma.contentItem.count({ where: { brandId: brand.id, status: 'PENDING_APPROVAL' } });
   if (!brand.reshuffleFillUntil || brand.reshuffleFillUntil < new Date()) {
+    return NextResponse.json({ state: 'idle', waiting: waitingNow, limit: DRIVE_PULL_LIMIT });
+  }
+
+  if (brand.contentMode === 'AUTOMATED') {
+    try {
+      const result = await fillAiStudioForBrand(brand);
+      if (result.state === 'full') {
+        await endReshuffleFill(brand.id);
+        return NextResponse.json({ state: 'full', waiting: result.waiting, limit: DRIVE_PULL_LIMIT });
+      }
+      // `loaded` and `setAside` are what the page counts as progress: a
+      // finished video, or a batch of new ideas to make videos from.
+      return NextResponse.json({
+        state: 'loading',
+        loaded: result.made,
+        setAside: 0,
+        ideas: result.ideas,
+        failed: result.failed,
+        waiting: result.waiting,
+        limit: DRIVE_PULL_LIMIT,
+      });
+    } catch (err) {
+      console.error('[drive-library/refill] AI Studio step failed', brand.slug, err);
+      return NextResponse.json({ state: 'error', waiting: waitingNow, limit: DRIVE_PULL_LIMIT }, { status: 500 });
+    }
+  }
+  if (brand.contentMode !== 'DRIVE_LIBRARY') {
+    await endReshuffleFill(brand.id);
     return NextResponse.json({ state: 'idle', waiting: waitingNow, limit: DRIVE_PULL_LIMIT });
   }
 

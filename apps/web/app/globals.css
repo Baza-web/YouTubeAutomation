@@ -4924,6 +4924,32 @@ details.best-time > :not(summary) + :not(summary) {
   line-height: 1.5;
   color: var(--ink-soft);
 }
+.reshuffle-paid {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  border-radius: 10px;
+  background: var(--warn-bg);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  max-width: 68ch;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+}
+.reshuffle-paid input {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+}
+.reshuffle-paid span { min-width: 0; }
+.reshuffle-paid strong { font-size: inherit; color: var(--fg); }
 .reshuffle-ask-buttons {
   display: flex;
   flex-wrap: wrap;

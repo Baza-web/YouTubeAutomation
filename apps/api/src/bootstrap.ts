@@ -30,6 +30,7 @@ import type { Publisher } from './integration/publisher.interface.js';
 import type { IdeaGenerator } from './render/idea-generator.interface.js';
 import type { DriveCaptionWriter } from './render/drive-caption-writer.interface.js';
 import type { ManagerReviewer } from './review/manager-reviewer.interface.js';
+import { fillAiStudio, type AiStudioFillResult } from './pipeline/ai-studio-reshuffle.js';
 
 export const brandService = new BrandService();
 export const moodboardService = new MoodboardService();
@@ -297,4 +298,34 @@ export async function buildAgentPipelineForBrand(brand: {
   );
 
   return { contentRepo, pipeline, approval, driveLibrary, driveAutoPost };
+}
+
+/**
+ * One step toward a full review list after "Reshuffle" on an AI Studio
+ * brand, with that brand's own pipeline (see fillAiStudio). Shared by the
+ * brand page's refill requests and the every-few-minutes job, so both do
+ * exactly the same thing.
+ */
+export async function fillAiStudioForBrand(brand: {
+  id: string;
+  slug: string;
+  niche: string;
+  audience: string;
+  contentMode: string;
+  enabledPlatforms: string;
+  renderStyle: string | null;
+  useAiBackground: boolean;
+  driveFolderId: string | null;
+}): Promise<AiStudioFillResult> {
+  const { pipeline } = await buildAgentPipelineForBrand({
+    id: brand.id,
+    slug: brand.slug,
+    niche: brand.niche,
+    audience: brand.audience as Audience,
+    renderStyle: brand.renderStyle,
+    useAiBackground: brand.useAiBackground,
+    driveFolderId: brand.driveFolderId,
+    enabledPlatforms: JSON.parse(brand.enabledPlatforms) as Platform[],
+  });
+  return fillAiStudio(brand, pipeline);
 }

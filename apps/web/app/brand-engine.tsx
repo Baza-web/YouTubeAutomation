@@ -7,6 +7,7 @@ import {
   DRIVE_PULL_LIMIT,
   TASTE_REFRESH_EVERY,
   parseClipTaste,
+  parseSkippedTopics,
   isAiVideoConfigured,
   aiVideoProviderName,
   MAX_CAPTION_CHARS,
@@ -235,6 +236,7 @@ export function BrandEngine({
   for (const item of past) anchorPanels[`item-${item.id}`] = 'history';
 
   const isHumanStudio = brand.contentMode === 'DRIVE_LIBRARY';
+  const isAiStudio = brand.contentMode === 'AUTOMATED';
   // The owner's cap: 20 on screen at a time. Anything already loaded beyond
   // that is held back, not lost — it moves up as the ones above are cleared.
   const visible = pending.slice(0, DRIVE_PULL_LIMIT);
@@ -253,21 +255,35 @@ export function BrandEngine({
     isHumanStudio && !!brand.driveFolderId && pending.length < DRIVE_PULL_LIMIT && Date.now() - lastReject < REFILL_WINDOW_MS;
   // After "Reshuffle" the replacements load a couple at a time; the page
   // keeps asking for more while it is open (reshuffle.tsx).
+  // AI Studio makes its replacements the same way, one video per request.
   const reshuffling =
-    isHumanStudio &&
-    !!brand.driveFolderId &&
+    ((isHumanStudio && !!brand.driveFolderId) || isAiStudio) &&
     pending.length < DRIVE_PULL_LIMIT &&
     !!brand.reshuffleFillUntil &&
     brand.reshuffleFillUntil.getTime() > Date.now();
+  // AI Studio: ideas already written, which a reshuffle turns into videos first.
+  const ideasReady = isAiStudio ? awaitingRender.filter((item) => item.status === 'SCRIPT_READY' && !item.copyOfId).length : 0;
+  // AI Studio: a paid extra every new video would use, so a reshuffle asks before spending on it.
+  const paidExtra: null | 'AI video clip' | 'AI background picture' = !isAiStudio
+    ? null
+    : brand.useAiVideo && isAiVideoConfigured()
+      ? 'AI video clip'
+      : brand.useAiBackground
+        ? 'AI background picture'
+        : null;
   // What the niche agent has learned from this owner's approvals and rejects
   // (clip-taste.ts). One video is one decision, however many socials it went to.
   const decidedSince = brand.clipTasteSince?.getTime() ?? 0;
   const decided = isHumanStudio
     ? brand.contentItems.filter((item) => !item.copyOfId && !!item.rawAssetPath && item.updatedAt.getTime() >= decidedSince)
-    : [];
+    : isAiStudio
+      ? brand.contentItems.filter((item) => !item.copyOfId && item.updatedAt.getTime() >= decidedSince)
+      : [];
   const approvedSoFar = decided.filter((item) => item.status === 'APPROVED' || item.status === 'PUBLISHED' || item.status === 'FAILED').length;
   const rejectedSoFar = decided.filter((item) => item.status === 'REJECTED').length;
-  const taste = isHumanStudio ? parseClipTaste(brand.clipTaste) : null;
+  const taste = isHumanStudio || isAiStudio ? parseClipTaste(brand.clipTaste) : null;
+  // AI Studio: titles of videos removed with Reshuffle, kept so the same idea is not made twice.
+  const skippedIdeas = isAiStudio ? parseSkippedTopics(brand.skippedTopics).length : 0;
 
   return (
     <div className="tabs-root" data-tab={initialTab} suppressHydrationWarning>
@@ -294,6 +310,11 @@ export function BrandEngine({
                   leaves this list for good and the next clip loads in its place. Reshuffle swaps the whole list for
                   a new set. The files in your Drive are never touched.
                 </>
+              ) : isAiStudio ? (
+                <>
+                  Nothing posts until you approve it here. Reject a video and the studio does not make that idea for
+                  this brand again. Reshuffle swaps the waiting videos for newly made ones.
+                </>
               ) : (
                 <>Nothing posts until you approve it here.</>
               )}
@@ -308,6 +329,19 @@ export function BrandEngine({
                 </SubmitButton>
               </form>
               <ReshuffleButton brandId={brand.id} waiting={visible.length} limit={DRIVE_PULL_LIMIT} parked={parkedClips} />
+            </div>
+          )}
+          {isAiStudio && (
+            <div className="review-actions">
+              <ReshuffleButton
+                brandId={brand.id}
+                mode="ai"
+                waiting={visible.length}
+                limit={DRIVE_PULL_LIMIT}
+                parked={0}
+                ideasReady={ideasReady}
+                paidExtra={paidExtra}
+              />
             </div>
           )}
         </div>
@@ -329,6 +363,9 @@ export function BrandEngine({
         {isHumanStudio && (
           <ReshuffleFill brandId={brand.id} active={reshuffling} waiting={pending.length} limit={DRIVE_PULL_LIMIT} parked={parkedClips} />
         )}
+        {isAiStudio && (
+          <ReshuffleFill brandId={brand.id} mode="ai" active={reshuffling} waiting={pending.length} limit={DRIVE_PULL_LIMIT} parked={0} />
+        )}
 
         {isHumanStudio && (
           <AgentStrip
@@ -341,11 +378,11 @@ export function BrandEngine({
           />
         )}
 
-        {isHumanStudio && (
+        {(isHumanStudio || isAiStudio) && (
           <details className="taste-fold" id="learned">
             <summary>
               <Icon name="sparkles" size={15} />
-              <span>What the niche agent has learned about this brand</span>
+              <span>{isAiStudio ? 'What the studio has learned about this brand' : 'What the niche agent has learned about this brand'}</span>
               <span className="taste-count">
                 {approvedSoFar} approved · {rejectedSoFar} rejected
               </span>
@@ -369,10 +406,24 @@ export function BrandEngine({
                   )}
                   <p className="taste-note">
                     Written from your own approvals and rejects on this brand{brand.clipTasteAt ? `, last updated ${ago(brand.clipTasteAt)}` : ''},
-                    and rewritten after every {TASTE_REFRESH_EVERY} new decisions. The agent reads it, and your latest
-                    decisions, before it lets a clip in.
+                    and rewritten after every {TASTE_REFRESH_EVERY} new decisions.{' '}
+                    {isAiStudio
+                      ? 'The studio reads it, and your latest decisions, before it writes new ideas.'
+                      : 'The agent reads it, and your latest decisions, before it lets a clip in.'}
                   </p>
                 </>
+              ) : isAiStudio && approvedSoFar + rejectedSoFar >= TASTE_REFRESH_EVERY ? (
+                <p>
+                  The studio writes its first note on what this brand uses, from the {approvedSoFar + rejectedSoFar}{' '}
+                  decisions you have made so far, the next time it writes ideas or you reject a video. It already reads
+                  your latest decisions before it writes a new idea.
+                </p>
+              ) : isAiStudio ? (
+                <p>
+                  Still learning. The studio writes its first note on what this brand uses after {TASTE_REFRESH_EVERY} approvals or
+                  rejects — you have made {approvedSoFar + rejectedSoFar} so far. It already reads each decision you make
+                  before it writes a new idea.
+                </p>
               ) : approvedSoFar + rejectedSoFar >= TASTE_REFRESH_EVERY ? (
                 <p>
                   The agent is writing its first note on what this brand uses, from the {approvedSoFar + rejectedSoFar}{' '}
@@ -386,10 +437,19 @@ export function BrandEngine({
                   before it lets the next clip in.
                 </p>
               )}
-              <p className="taste-note">
-                A video you reject is never loaded on this brand again, and neither is a second copy of the same file. A
-                reshuffle teaches the agent nothing — only approving or rejecting does.
-              </p>
+              {isAiStudio ? (
+                <p className="taste-note">
+                  An idea you reject is not made for this brand again — the studio keeps its title and the reason you
+                  gave, and steers away from ideas like it. Videos removed with Reshuffle are remembered too
+                  {skippedIdeas > 0 ? ` (${skippedIdeas} so far)` : ''}, so the same idea is not made twice, but only
+                  approving or rejecting teaches the studio your taste.
+                </p>
+              ) : (
+                <p className="taste-note">
+                  A video you reject is never loaded on this brand again, and neither is a second copy of the same file. A
+                  reshuffle teaches the agent nothing — only approving or rejecting does.
+                </p>
+              )}
             </div>
           </details>
         )}
@@ -452,8 +512,12 @@ export function BrandEngine({
           <div className="item skeleton-card" aria-live="polite">
             <div className="skeleton-media" />
             <div className="skeleton-body">
-              <strong>Loading the next clip from your Drive folder…</strong>
-              <span>It is being downloaded and captioned. This usually takes about a minute and appears here by itself.</span>
+              <strong>{isAiStudio ? 'Making the next video…' : 'Loading the next clip from your Drive folder…'}</strong>
+              <span>
+                {isAiStudio
+                  ? 'It is being written, voiced and edited. This takes a minute or two and appears here by itself.'
+                  : 'It is being downloaded and captioned. This usually takes about a minute and appears here by itself.'}
+              </span>
               <i />
               <i />
             </div>

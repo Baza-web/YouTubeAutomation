@@ -1,6 +1,7 @@
 import { PLATFORMS } from '@baza/shared';
 import type { Idea, IdeaGenerator, MoodboardContext } from './idea-generator.interface.js';
 import { publicTitle } from './public-title.js';
+import { ideaMemoryBrief, topicsToAvoid } from '../agents/idea-memory.js';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
@@ -32,7 +33,21 @@ the same batch and from the content pillars' most obvious treatment:
 look for a fresh angle, not a repeat. You are given competitor links
 only as names for a sense of the niche; you cannot open them, so do not
 claim to know what they posted, and never copy a competitor's idea.
-Do not invent product facts, prices, offers or guarantees.`;
+Do not invent product facts, prices, offers or guarantees.
+
+You may also be given this brand's own history: ideas already made, ideas
+the owner approved, ideas the owner rejected (sometimes with a note), ideas
+the owner swapped out without deciding, and a short note on what the brand
+uses and turns down. Learn from it:
+- Never offer an idea that is on the already-made, rejected or swapped-out
+  lists, and never a reworded version of one. Every idea must be new.
+- A rejected idea is a "no" to that idea. Several rejected ideas of the
+  same kind, with nothing like them approved, is a "no" to that kind:
+  stay away from it. One reject alone says nothing about a kind.
+- Lean toward the kinds of idea the owner approved, with a fresh subject
+  each time.
+The history never widens the niche: an idea outside the niche is still
+out, whatever was approved before.`;
 
 const KIDS_SAFETY_ADDENDUM = `This brand is MADE FOR KIDS (COPPA — under-13 audience). Every idea and
 caption must avoid anything frightening, violent, or sexual; no calls to
@@ -62,6 +77,7 @@ export class AIIdeaGenerator implements IdeaGenerator {
       context.toneNotes ? `Tone notes: ${context.toneNotes}` : null,
       context.contentPillars.length > 0 ? `Content pillars: ${context.contentPillars.join('; ')}` : null,
       context.competitorLinks.length > 0 ? `Competitor links for inspiration: ${context.competitorLinks.join(', ')}` : null,
+      ...ideaMemoryBrief(context.memory),
       `Generate exactly ${count} ideas.`,
     ]
       .filter((line): line is string => line !== null)
@@ -76,7 +92,7 @@ export class AIIdeaGenerator implements IdeaGenerator {
       },
       body: JSON.stringify({
         model: this.opts.model ?? 'claude-sonnet-5-5',
-        max_tokens: 1500,
+        max_tokens: 2500,
         // This model thinks by default, which otherwise eats the whole
         // max_tokens budget before writing the actual JSON answer (seen in
         // prod: stop_reason "max_tokens" with only an empty "thinking"
@@ -98,7 +114,16 @@ export class AIIdeaGenerator implements IdeaGenerator {
     const text = data.content.find((block) => block.type === 'text')?.text;
     if (!text) throw new Error(`Anthropic API returned no text content: ${JSON.stringify(data)}`);
 
-    return parseIdeas(text, context.enabledPlatforms);
+    // A plain last check on the answer: an idea whose title is word for
+    // word one the brand already has, rejected or swapped out is dropped.
+    const avoid = topicsToAvoid(context.memory);
+    const seen = new Set<string>();
+    return parseIdeas(text, context.enabledPlatforms).filter((idea) => {
+      const key = idea.topic.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (avoid.has(key) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 }
 

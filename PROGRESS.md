@@ -1749,10 +1749,9 @@ videos for 20 new ones, and an agent that gets smarter with every reject.
   One reject decides nothing; several of the same kind with nothing like it
   approved does. Per brand only. Changing the niche wipes the note and starts
   the count again; rejected files stay rejected.
-- **Not on AI Studio or Auto Post.** AI Studio makes videos rather than
-  picking them, so 20 new ones means 20 renders (slow, and paid when AI video
-  is on); Auto Post has no waiting list. The button is not shown there and
-  the server refuses it.
+- **Not on Auto Post.** Auto Post has no waiting list — every video it loads
+  is posted straight away — so the button is not shown there and the server
+  refuses it. (AI Studio got its own Reshuffle the same day; next section.)
 - Removed drafts leave their polished file in storage; it is overwritten when
   the same clip is loaded again.
 - Database: `prisma/sql/2026-12-15-reshuffle-and-clip-taste.sql` (6 columns on
@@ -1766,3 +1765,54 @@ videos for 20 new ones, and an agent that gets smarter with every reject.
   matched each brand's niche.
 - Not checked: a real reshuffle against a real Drive folder (it reuses the
   Pull-from-Drive loader) — pressing it on a live brand is the owner's call.
+
+## Reshuffle and learning on AI Studio brands (2026-12-15)
+
+Owner asked again for the button "on every brand page", so AI Studio brands
+have it too. Auto Post still does not (see above).
+
+- **Reshuffle on AI Studio** (`pipeline/ai-studio-reshuffle.ts`). The up-to-20
+  waiting videos on screen are removed and new ones are made in their place.
+  It is not a reject and records none. Unlike a Drive clip, a made-up video
+  has nowhere to go back to: it is deleted and its title is kept on the brand
+  (`skippedTopics`, latest 120) so the same idea is not written again. A
+  video that is a copy, has copies, or was ever sent to a platform stays.
+- **Where the new ones come from.** One video per request, because each is a
+  real render: first the ideas already written in the Studio tab (oldest
+  first), then — only when none are left — up to 4 newly written ideas at a
+  time. Never past 20 waiting. A video is claimed before it is rendered
+  (`ContentItem.renderClaimedAt`) and only one request writes ideas for a
+  brand at a time (`Brand.fillBusyUntil`), so two callers never make the same
+  video. Nothing here approves or posts anything.
+- **Who keeps it going.** The button's own request starts the first video.
+  The open page then calls `/api/drive-library/refill` (two side by side) and
+  refreshes itself. With the page closed, a new job every 5 minutes
+  (`/api/cron/reshuffle-fill`) makes one video per brand per run, for up to
+  2 hours after the press; it also carries on a Human Studio reshuffle.
+- **Paid extras.** If the brand has AI video clips or AI background pictures
+  switched on, the question shows a tick box ("can cost up to 20 of them")
+  and the server refuses without it. Both live AI Studio brands have these
+  off, so their renders cost nothing.
+- **Learning** (`agents/idea-memory.ts`, `clip-taste.ts`). Before writing
+  ideas the generator is given, for that brand only: what is already made,
+  what was approved, what was rejected with the owner's note, what was removed
+  by Reshuffle, and the "uses / turns down" note. Rules in its prompt: never
+  repeat or reword a rejected or removed idea, steer away from the kind of
+  thing that keeps being rejected, lean toward what is approved. Exact-title
+  repeats are also dropped in code. The note is rewritten every 5 decisions
+  (on a reject and whenever ideas are written) and shown under "What the
+  studio has learned about this brand".
+- Removed drafts leave their rendered file in storage (not cleaned up).
+- Database: `prisma/sql/2026-12-15-reshuffle-ai-studio.sql` (2 columns on
+  Brand, 1 on ContentItem, additive) — applied to live before the release.
+- Tests: `npm run test:reshuffle-ai` in `apps/api` (15 checks). Checked in a
+  local browser at computer and phone width on throwaway brands, with real
+  Reshuffle presses and real local renders: 19 of 20 removed (the one also
+  live elsewhere stayed), titles remembered, first new video arrived by
+  itself, the route stopped at 20, the 5-minute job made one more with the
+  page closed, the paid tick box was enforced by the server, forged forms for
+  another business and for Auto Post were refused.
+- Not checked: a real reshuffle on a live AI Studio brand (real renders, and
+  the new idea rules against the real AI model) — pressing it is the owner's
+  call. Time per video on live is an estimate (a minute or two); locally a
+  render took 2–11 seconds with the stand-in voice and no stock footage.
