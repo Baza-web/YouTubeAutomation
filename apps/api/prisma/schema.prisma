@@ -408,6 +408,12 @@ model ContentItem {
   // Set once the timing agent has looked at this schedule (moved or kept),
   // so it is placed once and then left alone.
   scheduleOptimizedAt DateTime?
+  // One approval can send a Human Studio video to several socials: each
+  // extra social gets its own item, a copy of the one that was reviewed
+  // (same video, same caption), so it is scheduled, published, retried and
+  // cancelled on its own. This is the id of the item that was reviewed.
+  // Null = an ordinary item.
+  copyOfId            String?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -416,6 +422,7 @@ model ContentItem {
   activityLog       ActivityLogEntry[]
 
   @@index([brandId])
+  @@index([copyOfId])
 }
 
 // A visible "who did what, in order" trail across the existing pipeline —

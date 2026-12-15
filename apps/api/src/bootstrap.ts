@@ -237,7 +237,18 @@ export async function buildAgentPipelineForBrand(brand: {
     ideaGenerator,
     managerReviewer,
   );
-  const approval = new ApprovalService(contentRepo);
+  // Why this brand cannot send a video to a social ticked on the Human
+  // Studio approval card — only a social that is switched on for the brand
+  // AND really connected can be ticked, so a video never "goes out" through
+  // a mock publisher. (Where connections are not set up at all — local
+  // runs — the video's own social still works as it always has.)
+  const approval = new ApprovalService(contentRepo, async (platform, own) => {
+    if (!socialConnectionService.isConfigured) return own ? null : 'connections are not set up on this site.';
+    if (platform === 'TIKTOK') return 'posting there is not available yet.';
+    if (!enabledPlatforms.includes(platform)) return 'it is not switched on for this brand. Tick it under Settings first.';
+    const connected = await socialConnectionService.getConnectedAccount(brand.id, platform);
+    return connected ? null : 'it is not connected yet. Connect it under Connections first.';
+  });
 
   // Built regardless of the brand's actual contentMode — cheap to
   // construct, and callers (actions.ts, the drive-sync cron) decide

@@ -34,7 +34,7 @@ import {
   isValidTimeZone,
   timeZoneLabel,
 } from '@baza/api';
-import type { ConnectablePlatform, MoodboardContext } from '@baza/api';
+import type { ApprovalDestination, ConnectablePlatform, MoodboardContext } from '@baza/api';
 import { resolveRequestAccountId } from '../lib/account-context';
 import { sanitizeClipEdit, MAX_CLIP_SECONDS, type ClipEdit, type MusicTrackView } from './clip-edit-types';
 
@@ -1170,6 +1170,8 @@ export async function keepFlaggedClip(formData: FormData) {
   redirect(`/brands/${brand.slug}?notice=${encodeURIComponent('Kept. The niche agent will treat clips like that one as matching from now on.')}#item-${id}`);
 }
 
+const PLATFORM_LABEL: Record<string, string> = { YOUTUBE: 'YouTube', INSTAGRAM: 'Instagram', FACEBOOK: 'Facebook', TIKTOK: 'TikTok' };
+
 /** Mirrors agent:approve — the one mandatory human gate. */
 export async function decideApproval(formData: FormData) {
   const id = String(formData.get('id') ?? '');
@@ -1209,9 +1211,32 @@ export async function decideApproval(formData: FormData) {
   }
   const keepExactTime = formData.get('keepExactTime') === 'on';
 
+  // Human Studio: one approval can send the video to several socials, each
+  // with its own Reel / Post / Story choice. The boxes only say what was
+  // asked for — ApprovalService checks every social again (switched on for
+  // the brand, connected, not already queued for this video).
+  let destinations: ApprovalDestination[] | undefined;
+  if (decision === 'APPROVED' && brand.contentMode === 'DRIVE_LIBRARY' && formData.has('platformsShown')) {
+    const ticked = formData.getAll('platforms').map(String);
+    destinations = PLATFORMS.filter((entry) => ticked.includes(entry)).map((entry) => ({
+      platform: entry,
+      placements: formData.getAll(`placements_${entry}`).map(String),
+    }));
+  }
+
+  // Every item this approval set going: the reviewed one, plus a copy per extra social.
+  const approved: Array<{ id: string; platform: string }> = [];
   try {
-    await approval.decide(id, decision, decidedBy, note, scheduledFor, { keepExactTime, placements });
+    const result = await approval.decide(id, decision, decidedBy, note, scheduledFor, { keepExactTime, placements, destinations });
+    if (decision === 'APPROVED') {
+      approved.push({ id, platform: result.platform });
+      approved.push(...(result.copies ?? []));
+    }
   } catch (err) {
+    // A choice the approver can fix on the card goes back to that card.
+    if (err instanceof Error && err.name === 'ApprovalChoiceError') {
+      redirect(`/brands/${brand.slug}?error=${encodeURIComponent(err.message)}#item-${id}`);
+    }
     redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
   }
 
@@ -1219,18 +1244,31 @@ export async function decideApproval(formData: FormData) {
   // card shows its real time now rather than after the next cron run. It
   // only changes when an approved video goes out; a failure here leaves the
   // owner's own time in place.
-  let movedNotice: string | null = null;
+  const nameOf = (entry: string) => PLATFORM_LABEL[entry] ?? entry;
+  const several = approved.length > 1 || (approved.length === 1 && approved[0].platform !== contentItem!.platform);
+  let movedNotice: string | null = several
+    ? `Approved for ${approved.map((entry) => nameOf(entry.platform)).join(', ').replace(/, ([^,]*)$/, ' and $1')}. ${
+        approved.length > 1 ? 'Each one has its own card on the Schedule.' : ''
+      }`.trim()
+    : null;
   if (decision === 'APPROVED' && scheduledFor) {
     try {
       const moves = await bestTimeService.optimizeBrand(brand.id);
-      const move = moves.find((entry) => entry.contentItemId === id);
-      if (move) {
-        const zone = brand.audienceTimeZone;
-        movedNotice = `Approved. The timing agent moved it from ${formatLocal(move.from, zone)} to ${formatLocal(move.to, zone)} (${timeZoneLabel(zone)} time) — ${
-          move.reason === 'SPACING'
-            ? `${brand.minPostGapHours} hours away from this account's other posts`
-            : 'a stronger hour for this account'
-        }.`;
+      const zone = brand.audienceTimeZone;
+      const why = (reason: string) =>
+        reason === 'SPACING' ? `${brand.minPostGapHours} hours away from this account's other posts` : 'a stronger hour for this account';
+      if (several) {
+        for (const entry of approved) {
+          const move = moves.find((candidate) => candidate.contentItemId === entry.id);
+          if (move) {
+            movedNotice += ` The timing agent moved ${nameOf(entry.platform)} from ${formatLocal(move.from, zone)} to ${formatLocal(move.to, zone)} (${timeZoneLabel(zone)} time) — ${why(move.reason)}.`;
+          }
+        }
+      } else {
+        const move = moves.find((entry) => entry.contentItemId === id);
+        if (move) {
+          movedNotice = `Approved. The timing agent moved it from ${formatLocal(move.from, zone)} to ${formatLocal(move.to, zone)} (${timeZoneLabel(zone)} time) — ${why(move.reason)}.`;
+        }
       }
     } catch (err) {
       console.error('[decideApproval] timing agent failed', brand.slug, id, err);
@@ -1242,7 +1280,18 @@ export async function decideApproval(formData: FormData) {
   // next clip in its place. Both run after the response has gone, so the
   // reject itself is instant; the brand page shows a "loading the next
   // clip" placeholder meanwhile.
-  if (decision === 'REJECTED' && brand.contentMode === 'DRIVE_LIBRARY') {
+  // A video that one approval sent to several socials has a card per social.
+  // Rejecting one of those cards drops that social only: the clip itself is
+  // still in use by the others, so it is not marked as rejected and no new
+  // clip is loaded in its place.
+  const rootId = contentItem!.copyOfId ?? id;
+  const stillInUse =
+    decision === 'REJECTED'
+      ? await prisma.contentItem.count({
+          where: { brandId: brand.id, OR: [{ id: rootId }, { copyOfId: rootId }], NOT: [{ id }, { status: 'REJECTED' }] },
+        })
+      : 0;
+  if (decision === 'REJECTED' && brand.contentMode === 'DRIVE_LIBRARY' && stillInUse === 0) {
     const rejected = { id, rawAssetPath: contentItem!.rawAssetPath };
     const wasFlagged = contentItem!.nicheVerdict === 'NO_MATCH';
     after(async () => {

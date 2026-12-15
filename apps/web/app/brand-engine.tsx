@@ -31,6 +31,18 @@ interface PostingContext {
   suggested: Partial<Record<Platform, Date>>;
   /** Default look for "Make motion version": cream and gold for the jewellery skill pack. */
   motionTheme: 'bold' | 'elegant';
+  /** Human Studio: the socials one approval can send a video to, each with why it cannot be picked (null = it can). */
+  destinations: DestinationChoice[];
+  /** Videos that came out of one approval, keyed by the item that was reviewed. */
+  family: Record<string, Array<{ id: string; platform: string; status: string }>>;
+}
+
+interface DestinationChoice {
+  platform: Platform;
+  /** The connected account's own name, when there is one. */
+  account: string | null;
+  /** Why it cannot be added to a video here; null = it can. */
+  off: string | null;
 }
 
 const PLATFORM_NAME: Record<string, string> = { YOUTUBE: 'YouTube', INSTAGRAM: 'Instagram', FACEBOOK: 'Facebook', TIKTOK: 'TikTok' };
@@ -135,6 +147,31 @@ export function BrandEngine({
   const currentDriveFolderName = brand.driveFolderId
     ? (driveFolders.find((f) => f.id === brand.driveFolderId)?.name ?? null)
     : null;
+  // Human Studio: where one approval can send a video. A social has to be
+  // switched on for the brand and really connected; the server checks the
+  // same two things again when the form comes in (ApprovalService).
+  const destinations: DestinationChoice[] = PLATFORMS.filter((platform) => platform !== 'TIKTOK' || enabledPlatforms.includes(platform)).map(
+    (platform) => {
+      const connection = connections.find((conn) => conn.platform === platform);
+      const off =
+        platform === 'TIKTOK'
+          ? 'Posting to TikTok is not available yet'
+          : !enabledPlatforms.includes(platform)
+            ? 'Not switched on for this brand — tick it under Settings'
+            : connection?.status !== 'CONNECTED'
+              ? 'Not connected yet — connect it under Connections'
+              : null;
+      return { platform, account: connection?.status === 'CONNECTED' ? connection.externalLabel : null, off };
+    },
+  );
+  const family: PostingContext['family'] = {};
+  for (const item of brand.contentItems) {
+    if (!item.copyOfId) continue;
+    (family[item.copyOfId] ??= []).push({ id: item.id, platform: item.platform, status: item.status });
+  }
+  for (const item of brand.contentItems) {
+    if (family[item.id]) family[item.id].push({ id: item.id, platform: item.platform, status: item.status });
+  }
   const posting: PostingContext = {
     timeZone: brand.audienceTimeZone,
     gapHours: brand.minPostGapHours,
@@ -142,6 +179,8 @@ export function BrandEngine({
     defaultPlacements: brand.defaultPlacements,
     motionTheme: brand.renderStyle === 'elegant-jewel' ? 'elegant' : 'bold',
     suggested: suggestedTimes,
+    destinations,
+    family,
   };
   const pillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
   const competitors = moodboard ? (JSON.parse(moodboard.competitorLinks) as string[]) : [];
@@ -1512,6 +1551,25 @@ function ContentItemCard({
   const placementNames = (list: typeof placements) => list.map((placement) => placementLabel(platform, placement)).join(' + ');
   const suggestedTime = posting.suggested[platform] ?? suggestPublishTime(platform);
   const zoneLabel = timeZoneLabel(posting.timeZone);
+  // Human Studio: the socials this one approval can send the video to. The
+  // social the video was loaded for starts ticked (when it is connected);
+  // another card that came out of the same approval already covers its social.
+  const relatives = (posting.family[item.copyOfId ?? item.id] ?? []).filter((member) => member.id !== item.id);
+  const destinationChoices = cameFromDrive
+    ? posting.destinations.map((choice) => {
+        const own = choice.platform === platform;
+        const taken = relatives.some((member) => member.platform === choice.platform && member.status !== 'REJECTED');
+        const off = taken ? 'This video already has its own card for it' : choice.off;
+        return {
+          ...choice,
+          own,
+          off,
+          options: PLACEMENT_OPTIONS[choice.platform] ?? null,
+          ticked: resolvePlacements(choice.platform, own ? item.placements : null, posting.defaultPlacements),
+        };
+      })
+    : null;
+  const sameVideoElsewhere = relatives.filter((member) => member.status !== 'REJECTED').map((member) => PLATFORM_NAME[member.platform] ?? member.platform);
 
   return (
     <article className={`item${isPlayableVideo ? ' has-media' : ''}${isPending ? ' is-review' : ''}`}>
@@ -1540,6 +1598,11 @@ function ContentItemCard({
             <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status] ?? item.status}</span>
           </div>
         </div>
+        {sameVideoElsewhere.length > 0 && (
+          <div className="item-also">
+            <Icon name="send" size={14} /> The same video also has its own card for {sameVideoElsewhere.join(' and ')}.
+          </div>
+        )}
         <div className="item-meta">
           <PlatformMarks platforms={[item.platform]} size={14} />
           <span>created {item.createdAt.toLocaleString()}</span>
@@ -1804,7 +1867,53 @@ function ContentItemCard({
                   />
                 </div>
               </div>
-              {placementOptions && (
+              {destinationChoices ? (
+                <fieldset className="destinations">
+                  <legend>Where to post it</legend>
+                  <input type="hidden" name="platformsShown" value="1" />
+                  {destinationChoices.map((choice) => (
+                    <div key={choice.platform} className={`destination${choice.off ? ' is-off' : ''}`}>
+                      <label className="destination-pick">
+                        <input
+                          type="checkbox"
+                          name="platforms"
+                          value={choice.platform}
+                          defaultChecked={choice.own && !choice.off}
+                          disabled={!!choice.off}
+                        />
+                        <PlatformMarks platforms={[choice.platform]} size={18} />
+                        <span>
+                          <strong>{PLATFORM_NAME[choice.platform] ?? choice.platform}</strong>
+                          <small>{choice.off ?? choice.account ?? 'Connected'}</small>
+                        </span>
+                      </label>
+                      {!choice.off && choice.options && (
+                        <div className="destination-places">
+                          {choice.options.map((option) => (
+                            <label key={option.placement} className={`placement${option.available ? '' : ' is-off'}`}>
+                              <input
+                                type="checkbox"
+                                name={`placements_${choice.platform}`}
+                                value={option.placement}
+                                defaultChecked={option.available && choice.ticked.includes(option.placement)}
+                                disabled={!option.available}
+                              />
+                              <span>
+                                <strong>{option.label}</strong>
+                                <small>{option.hint}</small>
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  <p className="destinations-note">
+                    One approval sends this same video and caption to every place you tick. Each one gets its own card
+                    on the Schedule, so you can still cancel or re-time one without touching the others.
+                  </p>
+                </fieldset>
+              ) : placementOptions && (
                 <fieldset className="placements">
                   <legend>Where it goes on {PLATFORM_NAME[item.platform] ?? item.platform}</legend>
                   <input type="hidden" name="placementsShown" value="1" />
@@ -1834,6 +1943,7 @@ function ContentItemCard({
                     </strong>
                     . Pick any time you like — if it is a weak hour, or within {posting.gapHours} hours of another post,
                     the agent moves it to a better one. Clear it to publish by hand later.
+                    {destinationChoices && ' When you tick more than one place, each account is timed on its own, so they can end up at different hours.'}
                   </div>
                   <label className="keep-time">
                     <input type="checkbox" name="keepExactTime" />

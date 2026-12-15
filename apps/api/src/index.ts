@@ -1,7 +1,8 @@
 export { prisma } from './prisma/client.js';
 export { BrandService } from './brand/brand.service.js';
 export type { RegisterBrandInput } from './brand/brand.service.js';
-export { ApprovalService } from './approval/approval.service.js';
+export { ApprovalService, ApprovalChoiceError } from './approval/approval.service.js';
+export type { ApprovalDestination } from './approval/approval.service.js';
 export { ContentPipelineService } from './pipeline/pipeline.service.js';
 export { DriveLibraryIngestService, uploadClip as uploadDriveLibraryClip } from './pipeline/drive-library-ingest.service.js';
 export { DriveAutoPostIngestService } from './pipeline/drive-auto-post-ingest.service.js';

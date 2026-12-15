@@ -1640,3 +1640,17 @@ words with AI suggestions and a Feed/Story/Reel preview, set budget and dates, s
 together when there is no room), and see it live. The maker can never approve their own ad. Creating the ad on Meta
 after approval is the next part and is not built; nothing here sends to Meta or spends. No database change.
 Tests: 8/8 new, 15/15 ads, 10/10 agents, 11/11 Facebook login, 16/16 running ads.
+
+## Human Studio, choose the socials per video (2026-12-15)
+
+The approval card for a Human Studio clip now has **Where to post it**: tick YouTube, Instagram and/or Facebook, and
+under Instagram / Facebook tick Reel, Post or Story. One approval sends the same reviewed video and caption to every
+place ticked. The reviewed item keeps its own social (or moves to the first one ticked); every other social gets its
+own approved copy (`ContentItem.copyOfId`) with its own approval record, so each one is scheduled, re-timed by the
+timing agent per account, published, retried and cancelled on its own, and publishing code is unchanged. Only a social
+that is switched on for the brand and really connected can be ticked (checked again on the server); the same video can
+never be queued twice for one social; rejecting one card of a set leaves the Drive clip and the other cards alone.
+TikTok stays off (no real posting yet). Each ticked social starts unticked except the one the clip was loaded for.
+One new nullable column, `ContentItem.copyOfId` (`prisma/sql/2026-12-15-content-copy-of.sql`, applied live).
+Tests: 11/11 new (`npm run test:multi-post`), 2/2 isolation. Tried end to end on local test clips only; nothing real
+was approved or posted.

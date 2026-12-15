@@ -3794,6 +3794,97 @@ button.is-pending:disabled {
   opacity: 0.6;
 }
 
+/* ── Human Studio: which socials one approval sends a video to ──────── */
+.destinations {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0.75rem 0.8rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  min-width: 0;
+}
+.destinations legend {
+  padding: 0 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.destination {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.6rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(6, 8, 26, 0.45);
+}
+.destination:has(.destination-pick input:checked) {
+  border-color: var(--accent);
+  background: rgba(94, 242, 200, 0.06);
+}
+.destination.is-off {
+  opacity: 0.6;
+}
+.destination-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 500;
+  cursor: pointer;
+}
+.destination.is-off .destination-pick {
+  cursor: not-allowed;
+}
+.destination-pick input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+}
+.destination-pick > span:last-child {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.destination-pick strong {
+  color: var(--fg);
+  font-size: 0.95rem;
+}
+.destination-pick small {
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.destination-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+/* Reel / Post / Story only matter once that social is ticked. */
+.destination:not(:has(.destination-pick input:checked)) .destination-places {
+  display: none;
+}
+.destinations-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.item-also {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+}
+
 .keep-time {
   display: flex;
   align-items: flex-start;
