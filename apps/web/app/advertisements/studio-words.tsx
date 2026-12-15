@@ -136,8 +136,8 @@ export function StudioWords({
             </select>
           </label>
           <label>
-            Website link (optional)
-            <input type="url" name="destinationUrl" placeholder="https://…" pattern="https://.*" />
+            Website link (where the button takes people)
+            <input type="url" name="destinationUrl" placeholder="https://…" pattern="https://.*" required />
           </label>
         </div>
         <label>

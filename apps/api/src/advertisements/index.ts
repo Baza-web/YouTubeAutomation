@@ -30,3 +30,10 @@ export type { InsightDraft, Source as InsightSource } from './agents/agent-specs
 export { runningAds, syncBrandAdsNow, runAdSyncPass, setAdSyncGateway, summarise, parseCampaigns, parseAds, parseDailyInsights, SYNC_DAYS } from './remote-sync.js';
 export type { AdSyncGateway, MetricSummary, RemoteAd, RemoteCampaign, RemoteDaily, RunningAccountView, RunningBrandView, RunningCampaignView, SyncResult } from './remote-sync.js';
 export * from './studio.service.js';
+export { launchCampaign, getLaunch, launchesFor, adsManagerUrl, LAUNCH_STEPS } from './launch.service.js';
+export type { LaunchStatus, LaunchView } from './launch.service.js';
+export { metaLaunchProblems, META_GOALS } from './launch-rules.js';
+export { checkGraphRequest, safeMetaMessage, setMetaGraphGateway, MetaGraphError, GRAPH_VERSION } from './meta-graph.js';
+export type { GraphRequest, MetaGraphGateway } from './meta-graph.js';
+export { setLaunchMediaFetcher, MAX_IMAGE_BYTES } from './launch-media.js';
+export type { LaunchMediaFetcher, LaunchMedia } from './launch-media.js';

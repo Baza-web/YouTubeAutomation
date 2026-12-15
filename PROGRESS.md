@@ -1622,6 +1622,15 @@ keep the ads performing; it has built-in checks that work without AI. Four addit
 Needs a brand's Facebook login and a linked ad account before any real numbers appear.
 
 
+## Advertisements, create approved ads on Meta, paused (2026-12-15)
+
+After approval by someone else, "Create on Meta (paused)" makes the campaign, ad set, photo/video, creative and ad on
+the brand's own Meta ad account through its own Facebook login, all PAUSED, with a lifetime budget equal to the approved
+total, then reads them back to confirm. A strict allowlist means nothing can be turned on, changed or deleted from here;
+steps are saved and tagged so a retry never makes duplicates. Sales/Enquiries goals, message buttons and existing posts
+are not supported yet. Tested only against a fake Meta; no real ad account has been touched. New empty table AdLaunch.
+Tests: 11/11 new, 15/15 ads, 8/8 studio, 10/10 agents, 11/11 Facebook login, 16/16 running ads.
+
 ## Advertisements, Ad Studio (2026-12-15)
 
 Advertisements now opens on a brand-first **Ad Studio**: searchable brand cards with filters and one next-step button

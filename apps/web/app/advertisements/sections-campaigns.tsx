@@ -6,6 +6,7 @@ import {
   can,
   checkCampaign,
   getCampaign,
+  getLaunch,
   listAdAccounts,
   listApprovals,
   listCampaigns,
@@ -23,6 +24,7 @@ import {
 import { Back, StatusTag, adHref, day, money, type BrandLite } from './ads-ui';
 import type { SectionProps } from './sections-core';
 import { SubmitButton } from '../ui';
+import { LaunchPanel } from './launch-ui';
 
 const EDITABLE = ['DRAFT', 'VALIDATION_REQUIRED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'];
 
@@ -255,8 +257,8 @@ async function CampaignDetail({ actor, brands, id, back }: { actor: SectionProps
       </section>
     );
   }
-  const issues = await checkCampaign(actor, id);
-  const canEdit = can(actor, 'campaigns.edit') && EDITABLE.includes(c.status) && !c.remoteCampaignId;
+  const [issues, launch] = await Promise.all([checkCampaign(actor, id), getLaunch(actor, id)]);
+  const canEdit = can(actor, 'campaigns.edit') && EDITABLE.includes(c.status) && !c.remoteCampaignId && !c.remoteRequestKey;
   const [accounts, creatives] = canEdit ? await Promise.all([listAdAccounts(actor, c.brandId), listCreatives(actor, c.brandId)]) : [[], []];
   const approvals = await listApprovals(actor, { brandId: c.brandId });
   const mine = approvals.filter((a) => a.subjectId === c.id);
@@ -302,7 +304,7 @@ async function CampaignDetail({ actor, brands, id, back }: { actor: SectionProps
           <dt>Approval</dt>
           <dd>{c.approvedHash && c.approvedHash === c.configHash ? `Approved for version ${c.approvedVersion}.` : 'Not approved in its current form.'}</dd>
           <dt>On the platform</dt>
-          <dd>{c.remoteCampaignId ?? 'Not created. Nothing has been sent.'}</dd>
+          <dd>{c.remoteCampaignId ? `Campaign ${c.remoteCampaignId}${c.status === 'PAUSED' ? ', paused' : ''}` : launch ? 'Being created (see below).' : 'Not created. Nothing has been sent.'}</dd>
         </dl>
       </section>
       <section className="card">
@@ -316,14 +318,7 @@ async function CampaignDetail({ actor, brands, id, back }: { actor: SectionProps
               <SubmitButton pendingLabel="Sending…">Send for approval</SubmitButton>
             </form>
           )}
-          {can(actor, 'campaigns.launch') && c.status === 'APPROVED' && (
-            <form action={launchCampaignAction}>
-              <Back value={back} />
-              <input type="hidden" name="id" value={c.id} />
-              <SubmitButton pendingLabel="Checking…">Create on platform (paused)</SubmitButton>
-            </form>
-          )}
-          {can(actor, 'campaigns.edit') && !c.remoteCampaignId && c.status !== 'ARCHIVED' && (
+          {can(actor, 'campaigns.edit') && !c.remoteCampaignId && !c.remoteRequestKey && c.status !== 'ARCHIVED' && (
             <form action={archiveCampaignAction}>
               <Back value={back} />
               <input type="hidden" name="id" value={c.id} />
@@ -331,11 +326,7 @@ async function CampaignDetail({ actor, brands, id, back }: { actor: SectionProps
             </form>
           )}
         </div>
-        {c.status === 'APPROVED' && (
-          <p className="section-hint">
-            Creating campaigns on Meta is built in Phase 1. Until then the button runs every check and stops: nothing is sent and nothing is spent.
-          </p>
-        )}
+        <LaunchPanel campaign={c} launch={launch} canLaunch={can(actor, 'campaigns.launch') && actor.kind === 'USER'} back={back} />
       </section>
       {canEdit && (
         <section className="card">

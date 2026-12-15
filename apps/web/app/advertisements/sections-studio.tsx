@@ -6,6 +6,8 @@ import {
   adStudioBrand,
   adStudioDirectory,
   brandMetaLogin,
+  can,
+  launchesFor,
   type BrandMetaLoginView,
   type StudioBrandCard,
   type StudioFilter,
@@ -17,6 +19,7 @@ import { Back, StatusTag, adHref, day, money } from './ads-ui';
 import { ContentPicker } from './sections-content';
 import type { SectionProps } from './sections-core';
 import { StudioWords } from './studio-words';
+import { LaunchPanel } from './launch-ui';
 import { CopyLink, SubmitButton } from '../ui';
 import { Icon } from '../icons';
 
@@ -185,7 +188,7 @@ const CAMPAIGN_WORDS: Record<string, string> = {
   APPROVED: 'Approved',
   SCHEDULED: 'Scheduled',
   ACTIVE: 'Running',
-  PAUSED: 'Paused',
+  PAUSED: 'Made on Meta, paused',
   REJECTED: 'Not approved',
   FAILED: 'Failed',
 };
@@ -248,6 +251,8 @@ async function facebookView(brandId: string, actor: SectionProps['actor']): Prom
 
 export async function StudioBrand({ actor, brandId, sp }: SectionProps & { brandId: string }) {
   const [data, fb] = await Promise.all([adStudioBrand(actor, brandId), facebookView(brandId, actor)]);
+  const launches = await launchesFor(data.campaigns);
+  const canLaunch = can(actor, 'campaigns.launch') && actor.kind === 'USER';
   const { card, brand } = data;
   const base = adHref('studio', { brand: brand.id });
   const backTo = (step: StudioStep, extra: Record<string, string | undefined> = {}) => `${adHref('studio', { brand: brand.id, ...extra })}#${STEP_ANCHOR[step]}`;
@@ -472,7 +477,7 @@ export async function StudioBrand({ actor, brandId, sp }: SectionProps & { brand
               asset={{ id: asset.id, name: asset.name, mediaType: asset.mediaType }}
               preview={assetPreview(brand.id, asset)}
               back={backTo('WORDS', { asset: asset.id })}
-              callToActions={meta.callToActions}
+              callToActions={meta.callToActions.filter((c) => c !== 'SEND_MESSAGE' && c !== 'WHATSAPP_MESSAGE')}
               canSuggest
             />
           </>
@@ -525,6 +530,7 @@ export async function StudioBrand({ actor, brandId, sp }: SectionProps & { brand
               {STUDIO_GOALS.map((g, i) => (
                 <label key={g.objective} className="adst-goal">
                   <input type="radio" name="objective" value={g.objective} defaultChecked={i === 0} required /> {g.label}
+                  {(g.objective === 'SALES' || g.objective === 'LEADS') && <span className="ads-muted"> (needs a Meta pixel or lead form; not made on Meta from here yet)</span>}
                 </label>
               ))}
             </fieldset>
@@ -590,7 +596,7 @@ export async function StudioBrand({ actor, brandId, sp }: SectionProps & { brand
                 <li key={c.id} className="adst-campaign">
                   <div className="adst-campaign-head">
                     <strong>{c.name}</strong>
-                    <StatusTag status={c.status} label={CAMPAIGN_WORDS[c.status] ?? c.status.toLowerCase()} />
+                    <StatusTag status={c.status} label={c.status === 'APPROVED' && launches.has(c.id) ? 'Approved · being made on Meta' : CAMPAIGN_WORDS[c.status] ?? c.status.toLowerCase()} />
                   </div>
                   <span className="ads-muted">
                     {money(c.dailyBudgetCents, c.currency)} a day · {money(c.totalBudgetCents, c.currency)} in total · {day(c.startAt)} to {day(c.endAt)} ·{' '}
@@ -604,9 +610,7 @@ export async function StudioBrand({ actor, brandId, sp }: SectionProps & { brand
                     </ul>
                   )}
                   {c.status === 'PENDING_APPROVAL' && <span className="ads-muted">Someone other than the person who made it approves it on the Approvals page.</span>}
-                  {c.status === 'APPROVED' && (
-                    <span className="ads-muted">Approved. Creating the ad on Meta (paused, for a last check) is the next part being built. Nothing has been sent to Meta.</span>
-                  )}
+                  <LaunchPanel campaign={c} launch={launches.get(c.id) ?? null} canLaunch={canLaunch} back={backTo('APPROVAL')} />
                   {data.canStart && ['DRAFT', 'VALIDATION_REQUIRED', 'REJECTED'].includes(c.status) && (
                     <form action={submitCampaignAction}>
                       <Back value={backTo('APPROVAL')} />

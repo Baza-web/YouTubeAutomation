@@ -11,9 +11,9 @@ export const AD_PLATFORMS = {
     label: 'Meta (Facebook & Instagram)',
     phase: 1,
     adapter: 'meta-ads',
-    // Account verification is real code (meta-ads.adapter.ts); campaign
-    // creation is Phase 1 and not built yet.
-    capabilities: ['verify_account'],
+    // Account verification (meta-ads.adapter.ts) and creating an approved
+    // campaign paused (launch.service.ts) are real code.
+    capabilities: ['verify_account', 'create_paused'],
     promotesExistingPosts: true,
     objectives: ['AWARENESS', 'TRAFFIC', 'ENGAGEMENT', 'LEADS', 'SALES'],
     placements: ['FACEBOOK_FEED', 'FACEBOOK_STORIES', 'FACEBOOK_REELS', 'INSTAGRAM_FEED', 'INSTAGRAM_STORIES', 'INSTAGRAM_REELS'],

@@ -1006,3 +1006,36 @@ model AdSyncRun {
   @@index([adAccountId, startedAt])
   @@index([brandId, startedAt])
 }
+
+/// Creating one approved campaign on Meta, step by step, all PAUSED.
+/// Every Meta id is saved as soon as Meta returns it, so a retry continues
+/// where it stopped and never makes a second campaign, ad set or ad.
+model AdLaunch {
+  id               String    @id @default(cuid())
+  campaignId       String    @unique
+  brandId          String
+  accountId        String
+  // The approved fingerprint this launch is for. A different one starts nothing.
+  configHash       String
+  // Short tag put in every Meta name, so a lost answer can be found again.
+  tag              String
+  // RUNNING | WAITING_MEDIA | FAILED | CHECK_NEEDED | DONE
+  status           String    @default("RUNNING")
+  // CAMPAIGN | AD_SET | MEDIA | CREATIVE | AD | VERIFY | DONE
+  step             String    @default("CAMPAIGN")
+  remoteCampaignId String?
+  remoteAdSetId    String?
+  remoteImageHash  String?
+  remoteVideoId    String?
+  remoteCreativeId String?
+  remoteAdId       String?
+  note             String?
+  attempts         Int       @default(0)
+  lockedUntil      DateTime?
+  startedBy        String
+  finishedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([brandId, status])
+}

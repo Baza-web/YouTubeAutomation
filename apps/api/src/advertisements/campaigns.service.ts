@@ -4,7 +4,7 @@ import { AdAccessError, AdRuleError, assertCan, brandFor, brandScope, type AdAct
 import { audit } from './audit.js';
 import { requestApproval, supersedeApprovals } from './approvals.service.js';
 import { campaignRoom } from './budgets.service.js';
-import { adapterFor } from './meta-ads.adapter.js';
+import { metaLaunchProblems } from './launch-rules.js';
 import { AD_PLATFORMS, isAdPlatform, periodOf } from './platforms.js';
 import { asObject, asStringArray, fingerprint, isHttpsUrl } from './util.js';
 
@@ -172,7 +172,7 @@ export async function createCampaign(actor: AdActor, brandId: string, input: Cam
   return row;
 }
 
-async function campaignFor(actor: AdActor, id: string, permission: Parameters<typeof brandFor>[2] = 'view') {
+export async function campaignFor(actor: AdActor, id: string, permission: Parameters<typeof brandFor>[2] = 'view') {
   const row = await prisma.adCampaign.findUnique({ where: { id }, include: { creative: true, adAccount: true } });
   if (!row) throw new AdAccessError();
   await brandFor(actor, row.brandId, permission);
@@ -213,6 +213,7 @@ export async function updateCampaign(actor: AdActor, id: string, patch: Partial<
   if (row.remoteCampaignId || LIVE_STATUSES.includes(row.status)) {
     throw new AdRuleError('This campaign exists on the platform. Live campaigns are not changed from here.');
   }
+  if (row.remoteRequestKey) throw new AdRuleError('This campaign is being created on the platform, so it is not changed from here.');
   if (row.status === 'ARCHIVED') throw new AdRuleError('This campaign is archived.');
   if (patch.adAccountId && patch.adAccountId !== row.adAccountId) {
     const account = await loadAdAccount(actor, row.brandId, patch.adAccountId);
@@ -256,7 +257,7 @@ export async function refreshCampaignsForCreative(actor: AdActor, creativeId: st
 
 /** True when a campaign that exists (or may exist) on a platform uses this creative. */
 export async function creativeInLiveUse(creativeId: string): Promise<boolean> {
-  const n = await prisma.adCampaign.count({ where: { creativeId, OR: [{ remoteCampaignId: { not: null } }, { status: { in: LIVE_STATUSES } }] } });
+  const n = await prisma.adCampaign.count({ where: { creativeId, OR: [{ remoteCampaignId: { not: null } }, { remoteRequestKey: { not: null } }, { status: { in: LIVE_STATUSES } }] } });
   return n > 0;
 }
 
@@ -302,6 +303,9 @@ export async function validateCampaign(c: Awaited<ReturnType<typeof campaignFor>
   }
   if (c.adAccount.status !== 'VERIFIED') {
     issues.push({ field: 'adAccount', message: `The ad account has not been checked successfully (${c.adAccount.status}). It must be before launch.`, severity: 'warning' });
+  }
+  for (const message of metaLaunchProblems(c)) {
+    if (!issues.some((i) => i.message === message)) issues.push({ field: 'launch', message: `Cannot be created on Meta from here yet: ${message}`, severity: 'warning' });
   }
   return issues;
 }
@@ -352,42 +356,11 @@ export async function submitCampaign(actor: AdActor, id: string) {
   return { submitted: true as const, issues, requestId: request.id };
 }
 
-/**
- * Launch. Phase 0 has no campaign-creation adapter, so after every check
- * passes this stops and says so: nothing is sent to any platform. When a
- * Phase 1 adapter exists, it creates the campaign PAUSED, keyed by
- * remoteRequestKey so a retry can never create a second one.
- */
-export async function launchCampaign(actor: AdActor, id: string) {
-  const row = await campaignFor(actor, id, 'campaigns.launch');
-  if (actor.kind !== 'USER') throw new AdAccessError('Only a person can launch a campaign.');
-  if (row.status !== 'APPROVED') throw new AdRuleError('Only an approved campaign can be launched.');
-  const hash = campaignHashOf(row);
-  if (!row.approvedHash || row.approvedHash !== row.configHash || hash !== row.configHash) {
-    throw new AdRuleError('The approval does not match the current settings. Send it for approval again.');
-  }
-  if (row.adAccount.status !== 'VERIFIED') throw new AdRuleError('The ad account must be checked successfully before launch.');
-  const room = await campaignRoom(row.brandId, row.platform, row.budgetPeriod, row.currency, row.id);
-  if (!room.ok || row.totalBudgetCents > room.remaining) throw new AdRuleError(room.ok ? 'Not enough approved budget left.' : room.reason);
-
-  const adapter = adapterFor(row.platform);
-  if (!adapter?.createPausedCampaign) {
-    await audit(actor, 'campaign.launch_refused', { type: 'AdCampaign', id, brandId: row.brandId }, { reason: 'NO_ADAPTER', phase: isAdPlatform(row.platform) ? AD_PLATFORMS[row.platform].phase : null });
-    throw new AdRuleError(`Creating campaigns on ${row.platform} is built in a later phase. Nothing was sent to the platform and no money was spent.`);
-  }
-
-  // Phase 1 path. The key is stored before the call, so a retry after a timeout finds it.
-  const requestKey = row.remoteRequestKey ?? `${row.id}:${row.configHash.slice(0, 16)}`;
-  if (!row.remoteRequestKey) await prisma.adCampaign.update({ where: { id }, data: { remoteRequestKey: requestKey } });
-  const result = await adapter.createPausedCampaign({ externalAccountId: row.adAccount.externalAccountId, requestKey, config: row });
-  const updated = await prisma.adCampaign.update({ where: { id }, data: { remoteCampaignId: result.remoteId, status: 'PAUSED' } });
-  await audit(actor, 'campaign.created_remote_paused', { type: 'AdCampaign', id, brandId: row.brandId }, { remoteCampaignId: result.remoteId });
-  return updated;
-}
+// Launching (creating the approved campaign on Meta, paused) is in launch.service.ts.
 
 export async function archiveCampaign(actor: AdActor, id: string) {
   const row = await campaignFor(actor, id, 'campaigns.edit');
-  if (row.remoteCampaignId || LIVE_STATUSES.includes(row.status)) throw new AdRuleError('A campaign on the platform is stopped there first; it is not archived from here.');
+  if (row.remoteCampaignId || row.remoteRequestKey || LIVE_STATUSES.includes(row.status)) throw new AdRuleError('A campaign on the platform is stopped there first; it is not archived from here.');
   await prisma.$transaction(async (tx) => {
     await supersedeApprovals(id, 'Campaign archived.', tx);
     await tx.adCampaign.update({ where: { id }, data: { status: 'ARCHIVED', archivedAt: new Date() } });

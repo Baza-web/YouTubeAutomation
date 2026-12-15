@@ -375,7 +375,9 @@ describe('Advertisements Phase 0', () => {
     await rejects(() => launchCampaign(approver, c.id), AdRuleError, /checked successfully/);
     await prisma.adAccount.update({ where: { id: metaA1 }, data: { status: 'VERIFIED' } });
     await rejects(() => launchCampaign(ai, c.id), AdAccessError);
-    await rejects(() => launchCampaign(approver, c.id), AdRuleError, /later phase\. Nothing was sent/);
+    // A Sales goal (no pixel here) or no Facebook login: stops before anything is sent.
+    await rejects(() => launchCampaign(approver, c.id), AdRuleError, /Sign in with Facebook|Connections are not set up|need a Meta pixel/);
+    assert.equal(await prisma.adLaunch.count({ where: { campaignId: c.id } }), 0);
     row = await prisma.adCampaign.findUniqueOrThrow({ where: { id: c.id } });
     assert.equal(row.remoteCampaignId, null);
     assert.equal(row.remoteRequestKey, null);

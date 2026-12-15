@@ -295,8 +295,12 @@ export async function submitCampaignAction(fd: FormData) {
 }
 
 export async function launchCampaignAction(fd: FormData) {
-  await act(fd, 'Created on the platform, paused.', async (actor) => {
-    await launchCampaign(actor, str(fd, 'id'));
+  await act(fd, '', async (actor) => {
+    const view = await launchCampaign(actor, str(fd, 'id'));
+    if (view.status === 'DONE') return { ok: 'Made on Meta, paused. Nothing runs until someone turns it on in Meta Ads Manager.' };
+    if (view.status === 'WAITING_MEDIA') return { ok: view.note ?? 'Meta is still processing the video. Press Continue in a minute.' };
+    if (view.status === 'CHECK_NEEDED') throw Object.assign(new Error(view.note ?? 'Made on Meta, but please look in Ads Manager before turning anything on.'), { name: 'AdRuleError' });
+    throw Object.assign(new Error(view.note ?? 'It stopped part-way. Press Try again.'), { name: 'AdRuleError' });
   });
 }
 

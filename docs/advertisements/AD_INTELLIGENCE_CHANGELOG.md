@@ -1,5 +1,29 @@
 # Advertisements — changelog
 
+## 2026-12-15 — Create approved ads on Meta, paused
+
+After someone other than the maker approves an ad, a person with the launch right presses **Create on Meta (paused)**
+(Ad Studio step 6, or the campaign page). The app then makes, on that brand's own Meta ad account and through the
+brand's own Facebook login: the campaign, the ad set, the photo or video, the creative and the ad. **Everything is
+created PAUSED**; nothing runs or spends until a person turns it on in Meta Ads Manager (link shown).
+
+- **Spend cap:** the ad set gets a *lifetime* budget equal to the approved total, so Meta can never spend more.
+- **Allowlist:** every request passes `checkGraphRequest` (meta-graph.ts): create campaign/ad set/ad only with
+  `status: PAUSED`; add image/video/creative; read back. No request can turn anything on, change, raise or delete.
+- **No duplicates:** one `AdLaunch` row per campaign records each step as it finishes; every Meta name carries a
+  `baza:<tag>`, so a step whose answer was lost is found again instead of made twice. One run at a time (3-minute lock).
+- **Checked afterwards:** campaign, ad set and ad are read back; "done" only when all three are paused and the
+  budget is exactly the approved total, otherwise "check in Ads Manager before turning anything on".
+- **Videos:** Meta processes them first; the launch waits and shows **Continue**.
+- **Locked once started:** the campaign and its creative cannot be edited or archived after the launch begins.
+- **Not yet supported (refused with a plain reason, and warned about before approval):** Sales and Enquiries goals
+  (need a pixel or lead form), message buttons, promoting an existing post, ads without a website link,
+  currencies without cents. The Ad Studio now requires a website link and marks those goals.
+- **Not tested against real Meta.** Only a fake Meta behind the same allowlist was used. No brand has signed in with
+  Facebook for ads yet; the first real run should be watched together.
+- Database: new empty table `AdLaunch` (prisma/sql/2026-12-15-ad-launch.sql, additive).
+- Tests: 11/11 new launch tests; 15/15 ads, 8/8 studio, 10/10 agents, 11/11 Facebook login, 16/16 running ads.
+
 ## 2026-12-15 — Ad Studio: brand-first, step by step
 
 - **Advertisements now opens on the Ad Studio**: one card per brand with a search box and filters (All / Needs you /
