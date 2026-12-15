@@ -1679,3 +1679,38 @@ the backup Drive's trash, which Google empties after 30 days, so no snapshot out
 `db_snapshot_YYYY-MM-DD.json` files in the Database Snapshots folder, always keeps the 14 newest, never deletes for
 good, and runs only after that day's snapshot has uploaded. First clean-up is due in early February 2027.
 Still open: the code repository, including `backups/screenshots`, is public.
+
+## TikTok by hand — "Phase 0" (2026-12-15)
+
+The site cannot post to TikTok yet (TikTok needs a reviewed developer app, and
+Composio has no ready-made one). Until that exists, a person posts in the
+TikTok app and the site makes that quick.
+
+- Every video that has passed approval (Approved, Published, or Failed after
+  approval) now has a fold-out on its card: **Post on TikTok by hand**.
+  1. **Copy caption** — the caption (or the topic when there is none).
+  2. **Download video** — the exact approved file. Our videos sit on Vercel
+     Blob, which sends the file as a download when asked with `?download=1`.
+     On a phone whose browser can hand a file to another app there is also
+     **Send to TikTok app**: it copies the caption, loads the file and opens
+     the phone's own share menu. If the phone wants a fresh tap once the file
+     has loaded, the button changes to "Video ready — tap to send".
+  3. **I posted it on TikTok** — a tick, with **Undo**. It is two plain lines
+     in the video's "Who did what" trail (`tiktok-hand-mark.ts`); the newest
+     wins. One video approved for several socials shows the same tick on each
+     of its cards. Ticking saves in place, so the open row stays open.
+- Nothing here posts anywhere, and the approval gate is unchanged: the
+  fold-out is not shown on a video still waiting for approval, and the server
+  refuses the tick for one (`markTikTokByHand` in `actions.ts`, which also
+  checks the brand belongs to the signed-in business).
+- Files: `apps/web/app/tiktok-by-hand.tsx`, `apps/web/app/tiktok-hand-mark.ts`,
+  `apps/web/lib/tiktok-hand-mark.test.ts` (`npm run test:tiktok-hand` in
+  `apps/web`, 7 checks), `brand-engine.tsx`, `actions.ts`, `globals.css`.
+- Checked locally in a browser at computer and phone width on throwaway data:
+  copy, download address, the share hand-over (with a stand-in share menu),
+  tick, undo, a doctored form for a waiting video (refused) and another
+  business's attempt on a video that is not theirs (refused).
+- Not checked: the real share menu on a real iPhone or Android phone — the
+  test used a stand-in. "Download video" is the fallback either way.
+- Later options, not built: a hosted posting service (for example Upload-Post,
+  paid) for a true "log in and connect", or our own TikTok developer app.

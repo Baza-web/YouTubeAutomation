@@ -35,6 +35,8 @@ interface PostingContext {
   destinations: DestinationChoice[];
   /** Videos that came out of one approval, keyed by the item that was reviewed. */
   family: Record<string, Array<{ id: string; platform: string; status: string }>>;
+  /** When a video was ticked off as posted on TikTok by hand, keyed like `family` so every card of that video agrees. */
+  tiktokByHand: Record<string, Date>;
 }
 
 interface DestinationChoice {
@@ -91,12 +93,15 @@ import {
   useMyScheduledTime,
   savePostingPlan,
   researchBestTimes,
+  markTikTokByHand,
 } from './actions';
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 import { DriveFolderBrowser } from './drive-folder-browser';
 import { EditInStudio } from './edit-in-studio';
 import { MotionVideoButton } from './motion-video-button';
 import { ClipEditor } from './clip-editor';
+import { CopyCaption, VideoForTikTok } from './tiktok-by-hand';
+import { TIKTOK_HAND_STATUSES, tiktokFileName, tiktokHandPostedAt } from './tiktok-hand-mark';
 import { parseClipEdit } from './clip-edit-types';
 import { Icon, PlatformMarks, type IconName } from './icons';
 import { SubmitButton, AutoRefresh, CopyLink } from './ui';
@@ -172,6 +177,15 @@ export function BrandEngine({
   for (const item of brand.contentItems) {
     if (family[item.id]) family[item.id].push({ id: item.id, platform: item.platform, status: item.status });
   }
+  // "Posted on TikTok by hand" belongs to the video, not to one of its cards:
+  // read the tick from the trail of every card that came out of one approval.
+  const tiktokTrail: Record<string, ActivityLogEntry[]> = {};
+  for (const item of brand.contentItems) (tiktokTrail[item.copyOfId ?? item.id] ??= []).push(...item.activityLog);
+  const tiktokByHand: PostingContext['tiktokByHand'] = {};
+  for (const [key, entries] of Object.entries(tiktokTrail)) {
+    const postedAt = tiktokHandPostedAt(entries);
+    if (postedAt) tiktokByHand[key] = postedAt;
+  }
   const posting: PostingContext = {
     timeZone: brand.audienceTimeZone,
     gapHours: brand.minPostGapHours,
@@ -181,6 +195,7 @@ export function BrandEngine({
     suggested: suggestedTimes,
     destinations,
     family,
+    tiktokByHand,
   };
   const pillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
   const competitors = moodboard ? (JSON.parse(moodboard.competitorLinks) as string[]) : [];
@@ -1570,6 +1585,11 @@ function ContentItemCard({
       })
     : null;
   const sameVideoElsewhere = relatives.filter((member) => member.status !== 'REJECTED').map((member) => PLATFORM_NAME[member.platform] ?? member.platform);
+  // TikTok cannot be posted to from here yet, so an approved video gets the
+  // by-hand steps: copy the caption, get the file, post in the app, tick it off.
+  const showTikTokByHand = isPlayableVideo && TIKTOK_HAND_STATUSES.includes(item.status);
+  const tiktokPostedAt = posting.tiktokByHand[item.copyOfId ?? item.id] ?? null;
+  const tiktokCaption = item.caption?.trim() || item.topic;
 
   return (
     <article className={`item${isPlayableVideo ? ' has-media' : ''}${isPending ? ' is-review' : ''}`}>
@@ -1692,6 +1712,60 @@ function ContentItemCard({
               {item.hookOverlay ? <>&quot;{item.hookOverlay}&quot;</> : 'No on-screen text'}
             </span>
           </div>
+        )}
+
+        {showTikTokByHand && (
+          <details className={`item-fold tiktok-hand${tiktokPostedAt ? ' is-done' : ''}`} id={`tiktok-${item.id}`}>
+            <summary>
+              <PlatformMarks platforms={['TIKTOK']} size={14} />
+              {tiktokPostedAt ? (
+                <>
+                  Posted on TikTok by hand <Icon name="check" size={14} />
+                </>
+              ) : (
+                'Post on TikTok by hand'
+              )}
+            </summary>
+            <div className="tiktok-hand-body">
+              <p className="section-hint">
+                This site cannot post to TikTok yet, so a person posts this one in the TikTok app. It takes three steps.
+              </p>
+              <ol className="tiktok-steps">
+                <li>
+                  <strong>Copy the caption</strong>
+                  <CopyCaption id={`tiktok-caption-${item.id}`} text={tiktokCaption} />
+                </li>
+                <li>
+                  <strong>Get the video onto your phone</strong>
+                  <VideoForTikTok videoUrl={item.assetPath!} fileName={tiktokFileName(item.topic)} caption={tiktokCaption} />
+                </li>
+                <li>
+                  <strong>Post it in TikTok, then tick it off here</strong>
+                  <p className="section-hint">In TikTok tap +, pick the video, paste the caption and post.</p>
+                  {tiktokPostedAt ? (
+                    <form action={markTikTokByHand} className="tiktok-mark">
+                      <input type="hidden" name="id" value={item.id} />
+                      <input type="hidden" name="undo" value="1" />
+                      <span className="tiktok-mark-done">
+                        <Icon name="check" size={14} /> Ticked off {formatLocal(tiktokPostedAt, posting.timeZone)} (
+                        {timeZoneLabel(posting.timeZone)} time)
+                      </span>
+                      <SubmitButton className="link-button" pendingLabel="Taking it back…">
+                        Undo
+                      </SubmitButton>
+                    </form>
+                  ) : (
+                    <form action={markTikTokByHand} className="tiktok-mark">
+                      <input type="hidden" name="id" value={item.id} />
+                      <SubmitButton className="secondary" pendingLabel="Saving…">
+                        <Icon name="check" size={16} /> I posted it on TikTok
+                      </SubmitButton>
+                    </form>
+                  )}
+                </li>
+              </ol>
+            </div>
+          </details>
         )}
 
         {item.activityLog.length > 0 && (

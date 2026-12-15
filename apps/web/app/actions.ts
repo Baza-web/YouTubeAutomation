@@ -38,6 +38,7 @@ import {
 import type { ApprovalDestination, ConnectablePlatform, MoodboardContext } from '@baza/api';
 import { resolveRequestAccountId } from '../lib/account-context';
 import { sanitizeClipEdit, MAX_CLIP_SECONDS, type ClipEdit, type MusicTrackView } from './clip-edit-types';
+import { TIKTOK_HAND_POSTED, TIKTOK_HAND_STATUSES, TIKTOK_HAND_UNDONE } from './tiktok-hand-mark';
 
 function brandArgs(brand: {
   id: string;
@@ -1473,6 +1474,39 @@ export async function withdrawApproval(formData: FormData) {
   }
 
   revalidatePath('/');
+}
+
+/**
+ * "I posted it on TikTok" (and its Undo) on an approved video. The site does
+ * not post to TikTok: a person posts the file in the TikTok app and ticks it
+ * off here, so the team can see it is done. Only a line in the video's
+ * "Who did what" trail changes — the video, its schedule and its other
+ * socials are not touched.
+ */
+export async function markTikTokByHand(formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  const undo = formData.get('undo') === '1';
+  const contentItem = id ? await prisma.contentItem.findUnique({ where: { id } }) : null;
+  if (!contentItem) redirect(`/?error=${encodeURIComponent('That video could not be found.')}`);
+
+  const brand = await brandService.getById(contentItem!.brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+  if (!TIKTOK_HAND_STATUSES.includes(contentItem!.status)) {
+    redirect(`${back}?error=${encodeURIComponent('Only an approved video can be ticked off as posted on TikTok.')}#item-${id}`);
+  }
+
+  await logActivity(
+    id,
+    'Publishing',
+    undo ? TIKTOK_HAND_UNDONE : TIKTOK_HAND_POSTED,
+    undo ? null : 'A person posted it in the TikTok app. This site did not post it.',
+  );
+
+  // No redirect: the page re-reads itself in place, so the row the person has
+  // open stays open and the tick shows right where they pressed.
+  revalidatePath('/');
+  revalidatePath(back);
 }
 
 /** "Try publishing again" on a FAILED item — see ContentPipelineService.retryPublish for what it will and won't resend. */
