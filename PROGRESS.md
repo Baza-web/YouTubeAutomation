@@ -1759,6 +1759,10 @@ videos for 20 new ones, and an agent that gets smarter with every reject.
   Brand, 1 on DriveSourceClip, additive).
 - Tests: `npm run test:reshuffle` in `apps/api` (12 checks). Checked in a
   local browser at computer and phone width on a throwaway brand.
-- Not checked before going live: a real reshuffle against a real Drive folder
-  (it reuses the Pull-from-Drive loader), and the note written by the real AI
-  model (tests use a stand-in writer).
+- Live, look-only (nothing pressed): the button and the panel show on the
+  Human Studio brand pages at phone and computer width, not on AI Studio or
+  Auto Post. On its first round after the release the real AI model wrote the
+  note for the four brands that already had 5 or more decisions; the notes
+  matched each brand's niche.
+- Not checked: a real reshuffle against a real Drive folder (it reuses the
+  Pull-from-Drive loader) — pressing it on a live brand is the owner's call.
