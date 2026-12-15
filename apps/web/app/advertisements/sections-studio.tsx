@@ -44,7 +44,7 @@ const STEP_ICON: Record<StudioStep, Parameters<typeof Icon>[0]['name']> = {
   CONTENT: 'film',
   WORDS: 'text',
   CAMPAIGN: 'calendar',
-  APPROVAL: 'check',
+  APPROVAL: 'send',
   LIVE: 'chart',
 };
 
@@ -304,7 +304,7 @@ export async function StudioBrand({ actor, brandId, sp }: SectionProps & { brand
           </div>
         </div>
         {card.attentionReasons.length > 0 && (
-          <div className="notice-banner">
+          <div className="info-banner" role="status">
             {card.attentionReasons.map((r) => (
               <div key={r}>
                 <Icon name="alert" size={14} /> {r}
