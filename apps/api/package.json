@@ -22,7 +22,8 @@
     "test:ad-sync": "node --import tsx/esm --test src/advertisements/remote-sync.test.ts",
     "test:ad-studio": "node --import tsx/esm --test src/advertisements/studio.test.ts",
     "test:ad-launch": "node --import tsx/esm --test src/advertisements/launch.test.ts",
-    "test:multi-post": "node --import tsx/esm --test src/approval/multi-post.test.ts"
+    "test:multi-post": "node --import tsx/esm --test src/approval/multi-post.test.ts",
+    "test:erasure": "node --import tsx/esm --test src/account/account-erasure.test.ts"
   },
   "dependencies": {
     "@baza/shared": "*",

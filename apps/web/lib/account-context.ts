@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { brandService } from '@baza/api';
+import { brandService, prisma } from '@baza/api';
 import { ADMIN_SESSION_COOKIE, verifyAdminSessionCookieValue } from './admin-session';
 import { TENANT_SESSION_COOKIE, verifyTenantSessionCookieValue } from './tenant-session';
 
@@ -12,7 +12,7 @@ import { TENANT_SESSION_COOKIE, verifyTenantSessionCookieValue } from './tenant-
  */
 export async function tryResolveRequestAccountId(): Promise<string | null> {
   const cookieStore = await cookies();
-  const tenantAccountId = verifyTenantSessionCookieValue(cookieStore.get(TENANT_SESSION_COOKIE)?.value);
+  const tenantAccountId = await existingAccountId(verifyTenantSessionCookieValue(cookieStore.get(TENANT_SESSION_COOKIE)?.value));
   if (tenantAccountId) return tenantAccountId;
   if (verifyAdminSessionCookieValue(cookieStore.get(ADMIN_SESSION_COOKIE)?.value)) {
     return brandService.getHouseAccountId();
@@ -34,5 +34,17 @@ export async function resolveRequestAccountId(): Promise<string> {
 /** Null when the request is not a signed-in business (the owner's house context, or nobody). */
 export async function resolveTenantAccountId(): Promise<string | null> {
   const cookieStore = await cookies();
-  return verifyTenantSessionCookieValue(cookieStore.get(TENANT_SESSION_COOKIE)?.value);
+  return existingAccountId(verifyTenantSessionCookieValue(cookieStore.get(TENANT_SESSION_COOKIE)?.value));
+}
+
+/**
+ * A sign-in cookie stays valid for a week, but the business it names can be
+ * deleted in that time (Delete account, or the owner removing it). A cookie
+ * for a business that no longer exists counts as "not signed in", on every
+ * device, from the moment the business is gone.
+ */
+async function existingAccountId(accountId: string | null): Promise<string | null> {
+  if (!accountId) return null;
+  const account = await prisma.account.findUnique({ where: { id: accountId }, select: { id: true } });
+  return account?.id ?? null;
 }

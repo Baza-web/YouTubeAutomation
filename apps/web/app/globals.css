@@ -6370,3 +6370,132 @@ label.ads-check {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* ── Account page (app/account) and the admin "Delete…" form ───────────── */
+.account-page {
+  max-width: 860px;
+}
+
+.account-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.9rem 1.4rem;
+  margin: 0.8rem 0 0;
+}
+
+.account-facts dt {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.account-facts dd {
+  margin: 0.2rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.account-delete {
+  border-color: var(--crit);
+}
+
+.account-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem 1.6rem;
+  margin: 1rem 0 1.2rem;
+}
+
+.account-lists h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.92rem;
+}
+
+.account-lists ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.account-lists li + li {
+  margin-top: 0.3rem;
+}
+
+.account-delete-form {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 440px;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.account-delete-form label {
+  text-transform: none;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-delete-form input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.account-delete-form button {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.admin-delete summary {
+  /* Stays a list item so the fold-out arrow shows, like "Add a business". */
+  padding-block: 0.55rem;
+}
+
+.admin-delete form {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 480px;
+  margin-top: 0.4rem;
+}
+
+.admin-delete label {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.admin-delete select,
+.admin-delete input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.admin-delete button {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.admin-erasures {
+  list-style: none;
+  margin: 0.8rem 0 0;
+  padding: 0;
+}
+
+.admin-erasures li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.2rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.admin-erasures .is-done {
+  color: var(--good);
+}
+
+.admin-erasures .is-waiting {
+  color: var(--warn);
+}

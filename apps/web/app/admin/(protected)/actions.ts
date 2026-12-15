@@ -4,9 +4,10 @@ import bcrypt from 'bcryptjs';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { prisma } from '@baza/api';
+import { accountErasureService, ErasureRefusedError, prisma } from '@baza/api';
 import { PLANS, type Plan } from '@baza/shared';
 import { ADMIN_SESSION_COOKIE, verifyAdminSessionCookieValue } from '../../../lib/admin-session';
+import { webErasureHandlers } from '../../../lib/erasure-handlers';
 
 /**
  * The layout only guards the page. A server action is its own web address
@@ -58,4 +59,38 @@ export async function updateAccountPlan(formData: FormData) {
 
   await prisma.account.update({ where: { id: accountId }, data: { plan: planRaw } });
   revalidatePath('/admin');
+}
+
+/**
+ * Deletes a business and everything that belongs to it, for the owner to
+ * act on a deletion request sent by email. The same erase as the
+ * business's own "Delete account" button (AccountErasureService); the
+ * owner's own account is refused there. The business name has to be typed
+ * back, because this cannot be undone.
+ */
+export async function deleteAccount(formData: FormData) {
+  await requireAdmin();
+  const accountId = String(formData.get('accountId') ?? '');
+  const confirmName = String(formData.get('confirmName') ?? '');
+
+  const account = await prisma.account.findUnique({ where: { id: accountId }, select: { name: true } });
+  if (!account) redirect(`/admin?error=${encodeURIComponent('That business no longer exists.')}`);
+  if (confirmName.trim().toLowerCase() !== account.name.trim().toLowerCase()) {
+    redirect(`/admin?error=${encodeURIComponent(`Type "${account.name}" exactly to delete it. Nothing was deleted.`)}`);
+  }
+
+  try {
+    await accountErasureService.eraseAccount(accountId, 'OWNER');
+  } catch (err) {
+    if (err instanceof ErasureRefusedError) redirect(`/admin?error=${encodeURIComponent(err.message)}`);
+    console.error('[admin deleteAccount] could not delete the business', err);
+    redirect(`/admin?error=${encodeURIComponent('The business could not be deleted just now. Nothing was removed.')}`);
+  }
+
+  await accountErasureService.processPending(20_000, webErasureHandlers()).catch((err) => {
+    console.error('[admin deleteAccount] clean-up will be retried by the cron', err);
+  });
+
+  revalidatePath('/admin');
+  redirect(`/admin?notice=${encodeURIComponent(`"${account.name}" and everything in it have been deleted.`)}`);
 }

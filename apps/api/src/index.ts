@@ -22,7 +22,11 @@ export {
   buildPipelineForBrand,
   buildAgentPipelineForBrand,
   socialConnectionService,
+  accountErasureService,
 } from './bootstrap.js';
+export { AccountErasureService, ErasureRefusedError, MAX_TASK_ATTEMPTS } from './account/account-erasure.service.js';
+export type { ErasureHandlers, ErasureResult, PendingSummary } from './account/account-erasure.service.js';
+export { HOUSE_ACCOUNT_EMAIL } from './account/house-account.js';
 export {
   SocialConnectionService,
   CONNECTABLE_PLATFORMS,

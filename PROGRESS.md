@@ -1654,3 +1654,28 @@ TikTok stays off (no real posting yet). Each ticked social starts unticked excep
 One new nullable column, `ContentItem.copyOfId` (`prisma/sql/2026-12-15-content-copy-of.sql`, applied live).
 Tests: 11/11 new (`npm run test:multi-post`), 2/2 isolation. Tried end to end on local test clips only; nothing real
 was approved or posted.
+
+## Delete account, and backups that expire (2026-12-15)
+
+**Delete account.** A signed-in business now has an **Account** page (`/account`, linked from the top menu) with its
+details and a "Delete account" card that says what is deleted and what is not touched. Deleting needs the password
+again and the business name typed out; it then removes the business, its brands and every row that belongs to them in
+one go (`AccountErasureService`, `ERASE_PLAN` lists every table in order; a test fails if a new table with an owner
+column is left out), signs the account out everywhere (a session for a business that no longer exists stops working at
+once, on every device), and queues the outside clean-up: sign-ins held at Composio are revoked, files this site stored
+(renders, library copies, music) are removed, and the Stripe plan is cancelled. That clean-up runs straight away and
+again every hour (`/api/cron/account-cleanup`) until done. Nothing in the customer's Google Drive is ever touched, and
+posts already published stay on their social accounts. The owner's own account can never be deleted. Deleting a single
+brand now uses the same code, so it also clears the advert, timing and measurement rows it used to leave behind.
+In **Admin** there is a "Delete a business" card for a customer who asks by email, and a "Deleted so far" list. Only a
+note with no name in it is kept (`AccountErasure`: when, by whom, how many brands and videos).
+Two new empty tables, `AccountErasure` and `ErasureTask` (`prisma/sql/2026-12-15-account-erasure.sql`, applied live).
+Tests: 7/7 new (`npm run test:erasure`), plus all 84 existing. Tried end to end on throwaway local businesses only;
+the real file removal, sign-in revoke and plan cancel can only run in production and have not been exercised yet.
+Local screenshots: `backups/screenshots/2026-12-15/delete-account-local-*.png`.
+
+**Backups.** The daily backup task now moves database snapshots older than 60 days (by the date in the file name) to
+the backup Drive's trash, which Google empties after 30 days, so no snapshot outlives about 90 days. It only touches
+`db_snapshot_YYYY-MM-DD.json` files in the Database Snapshots folder, always keeps the 14 newest, never deletes for
+good, and runs only after that day's snapshot has uploaded. First clean-up is due in early February 2027.
+Still open: the code repository, including `backups/screenshots`, is public.

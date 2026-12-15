@@ -33,6 +33,7 @@ import {
   formatLocal,
   isValidTimeZone,
   timeZoneLabel,
+  accountErasureService,
 } from '@baza/api';
 import type { ApprovalDestination, ConnectablePlatform, MoodboardContext } from '@baza/api';
 import { resolveRequestAccountId } from '../lib/account-context';
@@ -161,9 +162,10 @@ export async function renameBrand(formData: FormData) {
 
 /**
  * Deletes a brand: best-effort revokes its upstream Composio connections,
- * then removes the brand and everything scoped to it (content items,
- * approval/publish history, social connections). Irreversible, so the form
- * requires typing the brand's slug back to confirm before this runs.
+ * then removes the brand and everything that belongs to it in every table,
+ * and its stored files (AccountErasureService). Nothing in the brand's
+ * Google Drive is touched. Irreversible, so the form requires typing the
+ * brand's slug back to confirm before this runs.
  */
 export async function deleteBrand(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
@@ -184,6 +186,9 @@ export async function deleteBrand(formData: FormData) {
   }
 
   await brandService.delete(brandId);
+  // The brand's stored files (and any sign-in the step above could not end)
+  // are removed now where there is time; the hourly clean-up does the rest.
+  await accountErasureService.processPending(10_000).catch(() => undefined);
   revalidatePath('/');
   // Back to the brand list: when this runs from the brand's own page, that
   // page no longer exists.

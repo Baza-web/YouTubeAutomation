@@ -528,6 +528,22 @@ export class SocialConnectionService {
     ]);
   }
 
+  /**
+   * Ends one sign-in at Composio by its id, for the clean-up after a brand
+   * or a business is erased (account-erasure.service.ts) — the local rows
+   * are already gone by then. A sign-in that no longer exists counts as done.
+   */
+  async revokeConnectedAccount(connectedAccountId: string): Promise<void> {
+    const composio = this.requireComposio();
+    try {
+      await composio.connectedAccounts.delete(connectedAccountId);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (/not[ _]?found|\b404\b|does not exist/i.test(message)) return;
+      throw err;
+    }
+  }
+
   async disconnect(brandId: string, platform: ConnectablePlatform): Promise<void> {
     if (SHARED_LOGIN_PLATFORMS.includes(platform)) {
       // The sign-in belongs to the whole business, so "disconnect" on one

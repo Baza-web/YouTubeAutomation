@@ -1,0 +1,59 @@
+'use server';
+
+import bcrypt from 'bcryptjs';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { accountErasureService, ErasureRefusedError, prisma } from '@baza/api';
+import { resolveTenantAccountId } from '../../lib/account-context';
+import { webErasureHandlers } from '../../lib/erasure-handlers';
+import { TENANT_SESSION_COOKIE } from '../../lib/tenant-session';
+
+const back = (message: string) => `/account?error=${encodeURIComponent(message)}#delete`;
+
+/** Same words, whatever the capitals or spaces around them. */
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * "Delete my account": removes the signed-in business and everything that
+ * belongs to it (see AccountErasureService). It cannot be undone, so it
+ * needs three things at once: the business's own sign-in (never the
+ * owner's), its password again, and its name typed out.
+ */
+export async function deleteOwnAccount(formData: FormData) {
+  const accountId = await resolveTenantAccountId();
+  if (!accountId) redirect('/login');
+
+  const password = String(formData.get('password') ?? '');
+  const confirmName = String(formData.get('confirmName') ?? '');
+
+  const account = await prisma.account.findUnique({
+    where: { id: accountId },
+    select: { name: true, passwordHash: true },
+  });
+  if (!account) redirect('/login');
+
+  if (!(await bcrypt.compare(password, account.passwordHash))) {
+    redirect(back('That password is not right. Nothing was deleted.'));
+  }
+  if (!sameName(confirmName, account.name)) {
+    redirect(back(`Type "${account.name}" exactly to confirm. Nothing was deleted.`));
+  }
+
+  try {
+    await accountErasureService.eraseAccount(accountId, 'SELF');
+  } catch (err) {
+    if (err instanceof ErasureRefusedError) redirect(back(err.message));
+    console.error('[deleteOwnAccount] could not delete the account', err);
+    redirect(back('The account could not be deleted just now. Nothing was removed. Please try again in a minute.'));
+  }
+
+  (await cookies()).delete(TENANT_SESSION_COOKIE);
+
+  // Sign-ins, stored files and the plan are ended now where there is time;
+  // the hourly clean-up finishes whatever is left.
+  await accountErasureService.processPending(20_000, webErasureHandlers()).catch((err) => {
+    console.error('[deleteOwnAccount] clean-up will be retried by the cron', err);
+  });
+
+  redirect(`/login?notice=${encodeURIComponent('Your account and everything in it have been deleted.')}`);
+}

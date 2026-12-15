@@ -1,15 +1,8 @@
 import { prisma } from '../prisma/client.js';
 import type { Audience, ContentMode, Platform, Plan } from '@baza/shared';
 import { PLAN_LIMITS } from '@baza/shared';
-
-/**
- * The open dashboard (apps/web/app/page.tsx, no login) is scoped to this
- * one Account until real tenant login exists — every brand created there
- * lands under it, same as before the multi-tenant Account layer existed.
- * A future customer's own account only gets brands once a tenant login
- * flow exists to create them under their own accountId instead.
- */
-const HOUSE_ACCOUNT_EMAIL = 'basith@yt.com';
+import { AccountErasureService } from '../account/account-erasure.service.js';
+import { HOUSE_ACCOUNT_EMAIL } from '../account/house-account.js';
 
 export interface RegisterBrandInput {
   accountId: string;
@@ -147,25 +140,12 @@ export class BrandService {
   }
 
   /**
-   * Removes a brand and everything scoped to it: content items (and their
-   * approval/publish history) and social connection rows. Callers should
-   * disconnect the brand's upstream Composio connections first (see
-   * SocialConnectionService.disconnect) — this only clears the local rows,
-   * it doesn't revoke anything with the provider itself.
+   * Removes a brand and everything that belongs to it, in every table, and
+   * queues its stored files and sign-ins for removal (see
+   * account-erasure.service.ts). Nothing in the brand's Google Drive is
+   * touched, and posts already published stay on the social accounts.
    */
   async delete(id: string) {
-    const contentItemIds = (
-      await prisma.contentItem.findMany({ where: { brandId: id }, select: { id: true } })
-    ).map((item) => item.id);
-
-    await prisma.$transaction([
-      prisma.approvalDecision.deleteMany({ where: { contentItemId: { in: contentItemIds } } }),
-      prisma.publishLog.deleteMany({ where: { contentItemId: { in: contentItemIds } } }),
-      prisma.contentItem.deleteMany({ where: { brandId: id } }),
-      prisma.socialConnection.deleteMany({ where: { brandId: id } }),
-      prisma.moodboard.deleteMany({ where: { brandId: id } }),
-      prisma.bestTimeProfile.deleteMany({ where: { brandId: id } }),
-      prisma.brand.delete({ where: { id } }),
-    ]);
+    await new AccountErasureService().eraseBrand(id, 'SELF');
   }
 }

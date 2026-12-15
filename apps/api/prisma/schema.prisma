@@ -470,6 +470,44 @@ model PublishLog {
   publishedAt   DateTime    @default(now())
 }
 
+// A note that a business (scope ACCOUNT) or one brand (scope BRAND) was
+// erased. It holds no name, email or content on purpose — only who asked,
+// how much was removed, and the outside clean-up still to do (ErasureTask).
+// See account/account-erasure.service.ts.
+model AccountErasure {
+  id          String    @id @default(cuid())
+  // ACCOUNT | BRAND
+  scope       String
+  // SELF (the business's own Delete account button) | OWNER (admin panel)
+  requestedBy String
+  brandCount  Int       @default(0)
+  itemCount   Int       @default(0)
+  erasedAt    DateTime  @default(now())
+  // Set once every ErasureTask of this erasure is done.
+  finishedAt  DateTime?
+
+  tasks ErasureTask[]
+}
+
+// One thing outside the database that still has to be removed after an
+// erasure: a sign-in held by Composio, a stored file, a Stripe subscription.
+// Written in the same transaction that deletes the rows, so nothing is
+// forgotten if the request is cut short; a row is deleted once its job is
+// done, and the hourly clean-up cron retries what is left.
+model ErasureTask {
+  id        String         @id @default(cuid())
+  erasureId String
+  erasure   AccountErasure @relation(fields: [erasureId], references: [id])
+  // COMPOSIO_CONNECTION | BLOB_URL | BLOB_PREFIX | STRIPE_SUBSCRIPTION
+  kind      String
+  ref       String
+  attempts  Int            @default(0)
+  lastError String?
+  createdAt DateTime       @default(now())
+
+  @@index([erasureId])
+}
+
 // The site owner's sign-in (one row, id "owner"). passwordHash is a bcrypt
 // hash, never the password itself; when it is null the ADMIN_PASSWORD_HASH
 // env var is used, as before. A reset link stores only the SHA-256 of its

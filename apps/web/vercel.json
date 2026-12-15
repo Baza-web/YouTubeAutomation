@@ -27,6 +27,10 @@
     {
       "path": "/api/cron/ad-sync",
       "schedule": "29 * * * *"
+    },
+    {
+      "path": "/api/cron/account-cleanup",
+      "schedule": "53 * * * *"
     }
   ]
 }

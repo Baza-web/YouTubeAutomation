@@ -1,3 +1,4 @@
+import { AccountErasureService } from './account/account-erasure.service.js';
 import type { Audience, Platform } from '@baza/shared';
 import { prisma } from './prisma/client.js';
 import { BrandService } from './brand/brand.service.js';
@@ -39,6 +40,14 @@ export const moodboardService = new MoodboardService();
  * routes surface that plainly instead of pretending to work.
  */
 export const socialConnectionService = new SocialConnectionService(process.env.COMPOSIO_API_KEY);
+
+// "Delete account" and "Delete brand". The sign-in clean-up needs Composio;
+// without a key those tasks simply wait (see AccountErasureService.processPending).
+export const accountErasureService = new AccountErasureService({
+  revokeConnection: socialConnectionService.isConfigured
+    ? (id) => socialConnectionService.revokeConnectedAccount(id)
+    : undefined,
+});
 
 /**
  * Brand A is the one brand Phase 0 actually pushes through the full

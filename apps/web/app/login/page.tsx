@@ -2,8 +2,8 @@ import { tenantLogin } from './actions';
 
 export const dynamic = 'force-dynamic';
 
-export default async function TenantLoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+export default async function TenantLoginPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
+  const { error, notice } = await searchParams;
   return (
     <div className="wrap" style={{ maxWidth: 420, marginTop: '4rem' }}>
       <header>
@@ -13,6 +13,11 @@ export default async function TenantLoginPage({ searchParams }: { searchParams: 
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+      {notice && (
+        <div className="notice-banner" role="status">
+          {notice}
+        </div>
+      )}
 
       <form action={tenantLogin} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
         <div>
