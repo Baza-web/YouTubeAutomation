@@ -6,6 +6,7 @@ import {
   syncDriveQueue,
   driveFileForItem,
   markDriveClipRejected,
+  recycleShuffledClips,
 } from '../render/drive-source.js';
 import { logActivity } from '../activity/activity-log.service.js';
 import { ensureRulingsMatchNiche } from '../agents/niche-reset.js';
@@ -37,6 +38,10 @@ export interface DriveTopUpResult {
   waiting: number;
   /** True when the brand already holds DRIVE_PULL_LIMIT clips, so nothing more was loaded. */
   full: boolean;
+  /** Clips an earlier Reshuffle had set aside that this pull put back in line (the folder had nothing newer). */
+  recycled?: number;
+  /** Clips still in line once this pull finished — 0 with nothing loaded means the folder has nothing left to offer. */
+  inLine?: number;
   /** Set when the pull could not run at all. */
   skipped?: 'not-human-studio' | 'no-folder' | 'drive-not-connected';
 }
@@ -83,6 +88,10 @@ export async function topUpDriveLibrary(
           connected.composioConnectedAccountId,
         )
       : 0;
+  // The folder could not cover the free places with videos the owner has
+  // not seen: clips an earlier Reshuffle set aside get their turn again.
+  // (Rejected clips never do — see recycleShuffledClips.)
+  const recycled = alreadyQueued + queued < slots ? await recycleShuffledClips(brand.id, slots - alreadyQueued - queued) : 0;
 
   const enabledPlatforms = JSON.parse(brand.enabledPlatforms) as Platform[];
   const { driveLibrary } = await buildAgentPipelineForBrand({
@@ -118,7 +127,8 @@ export async function topUpDriveLibrary(
   }
 
   waiting = await countWaiting();
-  return { queued, loaded, setAside, waiting, full: waiting >= DRIVE_PULL_LIMIT };
+  const inLine = await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED' } });
+  return { queued, loaded, setAside, waiting, full: waiting >= DRIVE_PULL_LIMIT, recycled, inLine };
 }
 
 /**

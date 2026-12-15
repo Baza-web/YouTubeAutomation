@@ -18,6 +18,9 @@ import {
   logActivity,
   topUpDriveLibrary,
   noteRejectedDriveClip,
+  reshuffleDriveLibrary,
+  endReshuffleFill,
+  refreshClipTaste,
   requeueOffTopicDriveClip,
   markDriveClipOwnerRemoved,
   driveFileForItem,
@@ -1154,6 +1157,69 @@ export async function removeOffNicheClips(formData: FormData) {
 }
 
 /**
+ * "Reshuffle" on a Human Studio brand: the videos waiting for approval are
+ * swapped for a fresh set from the Drive folder.
+ *
+ * Not a reject — the videos taken off the list were never decided on, so
+ * nothing is recorded against them and the niche agent learns nothing from
+ * it. Their clips are set aside and only come round again once the folder
+ * has nothing newer (drive-reshuffle.ts). Nothing in Drive is touched.
+ *
+ * Loading a clip takes about half a minute, so twenty cannot arrive inside
+ * one request. The first few are loaded straight after the response; the
+ * brand page then keeps asking for more while it is open
+ * (api/drive-library/refill), and the niche agent and the hourly Drive
+ * check fill the rest if it is closed.
+ */
+export async function reshuffleBrandVideos(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+  if (brand.contentMode !== 'DRIVE_LIBRARY') {
+    redirect(`${back}?error=${encodeURIComponent('Reshuffle is for Human Studio brands — the ones that load videos from a Drive folder.')}#review`);
+  }
+  if (!brand.driveFolderId) {
+    redirect(`${back}?error=${encodeURIComponent('Pick a Drive folder in Setup first — there is nowhere to load new videos from yet.')}#review`);
+  }
+  // Without Drive nothing new could load: refuse rather than empty the list.
+  const connected = await socialConnectionService.getConnectedAccount(brandId, 'GOOGLE_DRIVE');
+  if (!connected) {
+    redirect(`${back}?error=${encodeURIComponent('Connect Google Drive in Setup first — without it no new videos can be loaded, so nothing was changed.')}#review`);
+  }
+
+  let result;
+  try {
+    result = await reshuffleDriveLibrary(brand);
+  } catch (err) {
+    console.error('[reshuffleBrandVideos] failed', brand.slug, err);
+    redirect(`${back}?error=${encodeURIComponent('Could not reshuffle just now — nothing was changed. Please try again.')}#review`);
+  }
+  const { removed, kept } = result!;
+
+  after(async () => {
+    try {
+      const fill = await topUpDriveLibrary(brand, { budgetMs: MANUAL_PULL_BUDGET_MS });
+      if (fill.full) await endReshuffleFill(brand.id);
+    } catch (err) {
+      console.error('[reshuffleBrandVideos] first load failed', brand.slug, err);
+    }
+  });
+
+  const plural = (count: number) => `${count} video${count === 1 ? '' : 's'}`;
+  const keptNote = kept > 0 ? ` ${plural(kept)} stayed because ${kept === 1 ? 'it is' : 'they are'} already posted or scheduled somewhere.` : '';
+  revalidatePath('/');
+  redirect(
+    `${back}?notice=${encodeURIComponent(
+      removed > 0
+        ? `Reshuffled — ${plural(removed)} set aside.${keptNote} New ones are loading now and appear here one by one. Nothing in your Drive was touched.`
+        : `Nothing was waiting to swap out.${keptNote} Loading videos for you now — they appear here one by one.`,
+    )}#review`,
+  );
+}
+
+/**
  * "It belongs — keep it" on a waiting clip the niche agent flagged. The
  * owner's word settles it: the flag is cleared, and the clip becomes an
  * example of what does belong, shown to the agent with every later clip.
@@ -1309,6 +1375,10 @@ export async function decideApproval(formData: FormData) {
           const source = await driveFileForItem(brand.id, rejected.rawAssetPath);
           if (source) await prisma.driveSourceClip.updateMany({ where: { brandId: brand.id, driveFileId: source.driveFileId }, data: { ownerSaidNo: true } });
         }
+        // Every reject is a lesson: once enough new ones have come in, the
+        // niche agent's note on what this brand uses is rewritten — before
+        // the next clip is judged for the free place.
+        await refreshClipTaste(brand.id);
         await topUpDriveLibrary(brand, { maxClips: 1 });
       } catch (err) {
         console.error('[decideApproval] clean-up after reject failed', brand.slug, id, err);

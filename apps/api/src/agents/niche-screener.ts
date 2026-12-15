@@ -16,7 +16,9 @@ import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js'
  * frames that do not show enough, or a real borderline — is set aside too,
  * marked as "not sure", so the owner can bring it in with one press. The
  * owner's own past rulings are shown to the agent and outrank its reading,
- * so it learns where this owner draws the line.
+ * so it learns where this owner draws the line — and so are the owner's
+ * approvals and rejects on the review list (clip-taste.ts), so it learns
+ * what kind of clip each brand really uses.
  */
 
 export type NicheVerdict = 'MATCH' | 'UNSURE' | 'NO_MATCH';
@@ -33,6 +35,11 @@ export interface NicheScreenInput {
   ownerSaidBelongs: string[];
   /** What clips looked like that the owner removed as off-niche. */
   ownerSaidNot: string[];
+  /** The owner's latest approvals and rejects on the review list — what the brand really uses, and what it turned down. */
+  ownerApproved?: Array<{ shows: string; note: string | null }>;
+  ownerRejected?: Array<{ shows: string; note: string | null }>;
+  /** What the agent has learned from all of this owner's decisions so far. */
+  taste?: { uses: string; avoids: string } | null;
 }
 
 export interface NicheScreenResult {
@@ -81,6 +88,15 @@ How to judge:
 - The filename is only a hint for when the frames are unclear.
 - If the owner's own past rulings are listed, they outrank your reading:
   rule the way the owner has ruled on similar clips.
+- You may also be shown what the owner approved and rejected on the review
+  list, and a short note on what this brand uses. Approvals show what the
+  brand really posts: a clip of the same kind belongs. A reject can be
+  about quality rather than subject, so one reject alone decides nothing.
+  But when several rejected clips are the same kind of thing as this clip,
+  and nothing like it was approved, the owner does not use that kind of
+  clip on this brand: answer "NO_MATCH", and say so plainly in the reason
+  ("You have rejected several clips like this one"). When the rejects and
+  approvals look alike, ignore the rejects and judge on the niche.
 - With no frames at all, answer "UNSURE".
 
 "sees" is one plain sentence saying what the clip shows. "reason" is one
@@ -100,6 +116,31 @@ export function parseNicheAnswer(text: string): Pick<NicheScreenResult, 'verdict
   return { verdict, sees: clean(raw.sees, 200), reason: clean(raw.reason, 240) };
 }
 
+const decisionLines = (entries: Array<{ shows: string; note: string | null }>) =>
+  entries.map((entry) => `- ${entry.shows}${entry.note ? ` — owner's note: ${entry.note}` : ''}`).join('\n');
+
+/** Everything the agent is told about the brand and its owner before it sees the frames. */
+export function buildNicheBrief(input: Omit<NicheScreenInput, 'frames'> & { frameCount: number }): string {
+  const approved = input.ownerApproved ?? [];
+  const rejected = input.ownerRejected ?? [];
+  return [
+    `Brand: ${input.brandName}`,
+    `Niche: ${input.niche}`,
+    `Audience: ${input.audience === 'MADE_FOR_KIDS' ? 'made for kids' : 'general'}`,
+    input.contentPillars.length ? `What the brand posts about: ${input.contentPillars.join('; ')}` : null,
+    `Clip filename: ${input.fileName}`,
+    input.ownerSaidBelongs.length ? `The owner brought these in after they were set aside — clips like these DO belong:\n${input.ownerSaidBelongs.map((line) => `- ${line}`).join('\n')}` : null,
+    input.ownerSaidNot.length ? `The owner removed these as off-niche — clips like these do NOT belong:\n${input.ownerSaidNot.map((line) => `- ${line}`).join('\n')}` : null,
+    input.taste?.uses ? `What you have learned about this brand from the owner's decisions so far — it uses: ${input.taste.uses}` : null,
+    input.taste?.avoids ? `…and it turns down: ${input.taste.avoids}` : null,
+    approved.length ? `The owner's latest APPROVED clips on this brand:\n${decisionLines(approved)}` : null,
+    rejected.length ? `The owner's latest REJECTED clips on this brand:\n${decisionLines(rejected)}` : null,
+    `Below are ${input.frameCount} still frames from the clip, in order.`,
+  ]
+    .filter((line): line is string => line !== null)
+    .join('\n');
+}
+
 export class AINicheScreener implements NicheScreener {
   constructor(private readonly apiKey: string) {}
 
@@ -107,18 +148,7 @@ export class AINicheScreener implements NicheScreener {
     if (input.frames.length === 0) {
       return { verdict: 'UNSURE', sees: '', reason: 'The clip could not be opened to look at, so it was not judged.', model: '' };
     }
-    const text = [
-      `Brand: ${input.brandName}`,
-      `Niche: ${input.niche}`,
-      `Audience: ${input.audience === 'MADE_FOR_KIDS' ? 'made for kids' : 'general'}`,
-      input.contentPillars.length ? `What the brand posts about: ${input.contentPillars.join('; ')}` : null,
-      `Clip filename: ${input.fileName}`,
-      input.ownerSaidBelongs.length ? `The owner brought these in after they were set aside — clips like these DO belong:\n${input.ownerSaidBelongs.map((line) => `- ${line}`).join('\n')}` : null,
-      input.ownerSaidNot.length ? `The owner removed these as off-niche — clips like these do NOT belong:\n${input.ownerSaidNot.map((line) => `- ${line}`).join('\n')}` : null,
-      `Below are ${input.frames.length} still frames from the clip, in order.`,
-    ]
-      .filter((line): line is string => line !== null)
-      .join('\n');
+    const text = buildNicheBrief({ ...input, frameCount: input.frames.length });
     const content: Array<Record<string, unknown>> = [{ type: 'text', text }];
     for (const frame of input.frames) {
       content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: frame.toString('base64') } });

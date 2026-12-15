@@ -88,6 +88,9 @@ export default async function BrandEnginePage({
 
   // Human Studio only: the clips the niche check kept out of the review queue.
   const offTopicClips = brand.contentMode === 'DRIVE_LIBRARY' ? await listOffTopicDriveClips(brand.id) : [];
+  // …and the ones a "Reshuffle" set aside, which come back once the folder has nothing newer.
+  const parkedClips =
+    brand.contentMode === 'DRIVE_LIBRARY' ? await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'SHUFFLED' } }) : 0;
 
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   // What the timing agent believes about this brand's accounts, and the
@@ -183,6 +186,7 @@ export default async function BrandEnginePage({
         moodboard={moodboard}
         driveFolders={driveFolders}
         offTopicClips={offTopicClips}
+        parkedClips={parkedClips}
       />
 
       <nav className="tabbar" aria-label="Sections of this brand">

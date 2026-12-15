@@ -2,13 +2,16 @@ import type { Audience } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
 import { canReadVideo, extractPreviewFrames } from '../render/drive-frame-extractor.js';
 import { buildNicheScreener, type NicheScreenResult, type NicheScreener } from './niche-screener.js';
+import { loadOwnerDecisions, parseClipTaste, type ClipTaste, type OwnerDecision } from './clip-taste.js';
 
 /**
  * Everything the niche agent needs to know about one brand before it looks
  * at a clip: the niche as the owner wrote it, what the brand posts about,
  * and — most important — how this owner has ruled before. A clip the owner
  * brought in after it was set aside, or removed as off-niche after it was
- * loaded, becomes an example shown with every later clip.
+ * loaded, becomes an example shown with every later clip. So do the
+ * owner's plain approvals and rejects on the review list, and the short
+ * note the agent keeps on what this brand uses (clip-taste.ts).
  */
 export interface NicheContext {
   brandId: string;
@@ -18,13 +21,18 @@ export interface NicheContext {
   contentPillars: string[];
   ownerSaidBelongs: string[];
   ownerSaidNot: string[];
+  /** The owner's latest approvals and rejects on the review list (clip-taste.ts). */
+  ownerApproved: OwnerDecision[];
+  ownerRejected: OwnerDecision[];
+  /** What the agent has learned from all of this owner's decisions so far, or null before there are enough. */
+  taste: ClipTaste | null;
 }
 
 const EXAMPLES_PER_SIDE = 6;
 
 export async function loadNicheContext(brandId: string): Promise<NicheContext | null> {
-  const [brand, moodboard, broughtIn, removed] = await Promise.all([
-    prisma.brand.findUnique({ where: { id: brandId }, select: { name: true, niche: true, audience: true } }),
+  const [brand, moodboard, broughtIn, removed, decisions] = await Promise.all([
+    prisma.brand.findUnique({ where: { id: brandId }, select: { name: true, niche: true, audience: true, clipTaste: true } }),
     prisma.moodboard.findUnique({ where: { brandId }, select: { contentPillars: true } }),
     prisma.driveSourceClip.findMany({
       where: { brandId, forceInclude: true, nicheSees: { not: null } },
@@ -38,6 +46,8 @@ export async function loadNicheContext(brandId: string): Promise<NicheContext | 
       take: EXAMPLES_PER_SIDE,
       select: { nicheSees: true },
     }),
+    // Learning is extra: if it cannot be read, the agent still judges on the niche.
+    loadOwnerDecisions(brandId).catch(() => null),
   ]);
   if (!brand) return null;
   let contentPillars: string[] = [];
@@ -55,6 +65,9 @@ export async function loadNicheContext(brandId: string): Promise<NicheContext | 
     contentPillars,
     ownerSaidBelongs: broughtIn.map((clip) => clip.nicheSees!).filter(Boolean),
     ownerSaidNot: removed.map((clip) => clip.nicheSees!).filter(Boolean),
+    ownerApproved: decisions?.approved ?? [],
+    ownerRejected: decisions?.rejected ?? [],
+    taste: parseClipTaste(brand.clipTaste),
   };
 }
 
@@ -85,6 +98,9 @@ export async function judgeClip(
       frames,
       ownerSaidBelongs: context.ownerSaidBelongs,
       ownerSaidNot: context.ownerSaidNot,
+      ownerApproved: context.ownerApproved,
+      ownerRejected: context.ownerRejected,
+      taste: context.taste,
     });
   } catch (err) {
     console.error('[niche-judge] screener threw', context.brandName, fileName, err);

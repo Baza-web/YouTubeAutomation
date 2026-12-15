@@ -15,6 +15,7 @@ import { logActivity } from '../activity/activity-log.service.js';
 import { judgeClip, loadNicheContext, type NicheContext } from './niche-judge.js';
 import { noteAgentRun } from './agent-run.js';
 import { ensureRulingsMatchNiche } from './niche-reset.js';
+import { refreshClipTaste } from './clip-taste.js';
 
 /**
  * The niche agent — Human Studio only. Every 15 minutes, for every brand
@@ -180,6 +181,9 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
   try {
     // Rulings made for a niche the brand no longer has are wiped first.
     await ensureRulingsMatchNiche(brand.id);
+    // Before looking at anything: take in what the owner has approved and
+    // rejected since the last round (a no-op unless there is enough new).
+    await refreshClipTaste(brand.id);
     const context = await loadNicheContext(brand.id);
     if (!context) return await finish('Brand not found.');
 

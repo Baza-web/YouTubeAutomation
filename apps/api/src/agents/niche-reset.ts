@@ -15,7 +15,8 @@ import { noteAgentRun } from './agent-run.js';
  * now, everything is wiped and judged again from scratch:
  *  - clips set aside (by the agent or by the owner) go back in line;
  *  - queued clips lose their verdict;
- *  - the owner's past examples are forgotten (they were about the old niche);
+ *  - the owner's past examples, and what the agent had learned from past
+ *    approvals and rejects, are forgotten (they were about the old niche);
  *  - clips waiting for approval are un-checked, so the agent looks at them
  *    again and flags what no longer fits. They stay on the list — taking a
  *    clip off it is still only ever the owner's press.
@@ -37,14 +38,24 @@ export async function ensureRulingsMatchNiche(brandId: string): Promise<boolean>
     }),
     prisma.driveSourceClip.updateMany({ where: { brandId, status: 'QUEUED', nicheVerdict: { not: null } }, data: cleared }),
     prisma.driveSourceClip.updateMany({
-      where: { brandId, status: { in: ['USED', 'REJECTED'] }, OR: [{ nicheCheckedAt: { not: null } }, { ownerSaidNo: true }, { nicheSees: { not: null } }] },
+      where: { brandId, status: { in: ['USED', 'REJECTED', 'SHUFFLED'] }, OR: [{ nicheCheckedAt: { not: null } }, { ownerSaidNo: true }, { nicheSees: { not: null } }] },
       data: cleared,
     }),
     prisma.contentItem.updateMany({
       where: { brandId, status: 'PENDING_APPROVAL', nicheCheckedAt: { not: null } },
       data: { nicheVerdict: null, nicheNote: null, nicheCheckedAt: null },
     }),
-    prisma.brand.update({ where: { id: brandId }, data: { nicheScreenedFor: brand.niche } }),
+    prisma.brand.update({
+      where: { id: brandId },
+      data: {
+        nicheScreenedFor: brand.niche,
+        // What the agent had learned from the owner's approvals and rejects
+        // (clip-taste.ts) was learned about the old niche: forgotten, and
+        // only decisions made from now on count. A brand seen for the first
+        // time keeps its history — its niche has not changed.
+        ...(brand.nicheScreenedFor !== null ? { clipTaste: null, clipTasteAt: null, clipTasteDecisions: 0, clipTasteSince: new Date() } : {}),
+      },
+    }),
   ]);
 
   const touched = backInLine.count + unjudged.count + recheck.count;

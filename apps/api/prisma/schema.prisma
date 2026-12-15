@@ -130,6 +130,22 @@ model Brand {
   // differs from `niche` the rulings are stale and are wiped — see
   // agents/niche-reset.ts.
   nicheScreenedFor  String?
+  // Human Studio "Reshuffle" (pipeline/drive-reshuffle.ts). When the owner
+  // last swapped the waiting videos for new ones, and until when the page
+  // keeps loading replacements by itself (null once the list is full again
+  // or the folder has nothing left to offer).
+  reshuffledAt        DateTime?
+  reshuffleFillUntil  DateTime?
+  // What the niche agent has learned from this owner's approvals and
+  // rejects (agents/clip-taste.ts): a short JSON note — what the brand
+  // uses, what it turns down — rewritten every few decisions and shown to
+  // the agent with every clip it looks at. `clipTasteDecisions` is how many
+  // decisions the note was written from; `clipTasteSince` is when the niche
+  // last changed (older decisions were about a different niche).
+  clipTaste           String?
+  clipTasteAt         DateTime?
+  clipTasteDecisions  Int       @default(0)
+  clipTasteSince      DateTime?
   postMeasurements  PostMeasurement[]
   agentRuns         AgentRun[]
 }
@@ -302,7 +318,9 @@ model DriveSourceClip {
   // QUEUED | USED | REJECTED (rejected by the owner in the app) | OFF_TOPIC
   // (set aside by the niche check — see drive-library-ingest.service.ts) |
   // DUPLICATE (another copy of a video this brand already has — see
-  // setAsideDuplicates in drive-source.ts).
+  // setAsideDuplicates in drive-source.ts) | SHUFFLED (the owner pressed
+  // Reshuffle while it was waiting: set aside, not rejected, and offered
+  // again only once the folder has nothing newer — drive-reshuffle.ts).
   // The Drive file itself is never touched in any of these states.
   status         String    @default("QUEUED")
   // What the file contains, as Drive reports it ("md5:<checksum>", or
@@ -330,6 +348,8 @@ model DriveSourceClip {
   // The owner removed this clip from the review list as off-niche. Shown to
   // the niche agent as an example of what does not belong on this brand.
   ownerSaidNo    Boolean   @default(false)
+  // When a Reshuffle set this clip aside (status SHUFFLED).
+  shuffledAt     DateTime?
   createdAt      DateTime  @default(now())
   usedAt         DateTime?
 

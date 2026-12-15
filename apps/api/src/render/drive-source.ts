@@ -51,8 +51,9 @@ const duplicateReason = (fileName: string) => `Another copy of a video this bran
  * alone, every copy is looked at, loaded and offered for approval — the
  * owner rejected one video three times over. Of each set of identical
  * files this keeps one and marks the rest DUPLICATE:
- *  - a copy already loaded, rejected by the owner or set aside stands for
- *    the whole set — the others are never queued behind it;
+ *  - a copy already loaded, rejected by the owner, set aside or skipped
+ *    with Reshuffle stands for the whole set — the others are never queued
+ *    behind it;
  *  - otherwise one queued copy is kept — one the agent has already matched
  *    if there is one, else the first.
  * A clip the owner asked for by hand ("Bring it in anyway") is never
@@ -70,7 +71,7 @@ export async function setAsideDuplicates(brandId: string): Promise<number> {
         AND o.id = (
           SELECT k.id FROM "DriveSourceClip" k
           WHERE k."brandId" = d."brandId" AND k."contentHash" = d."contentHash" AND k.status <> 'DUPLICATE'
-          ORDER BY CASE k.status WHEN 'USED' THEN 0 WHEN 'REJECTED' THEN 1 WHEN 'OFF_TOPIC' THEN 2 ELSE 3 END,
+          ORDER BY CASE k.status WHEN 'USED' THEN 0 WHEN 'REJECTED' THEN 1 WHEN 'OFF_TOPIC' THEN 2 WHEN 'SHUFFLED' THEN 3 ELSE 4 END,
                    k."forceInclude" DESC, CASE WHEN k."nicheVerdict" = 'MATCH' THEN 0 ELSE 1 END, k."createdAt", k.id
           LIMIT 1
         )
@@ -427,6 +428,11 @@ export async function markDriveClipOwnerRemoved(brandId: string, driveFileId: st
     .catch(() => undefined);
 }
 
+/** The Drive file id inside a stored original's address (".../<driveFileId>-raw.mp4"), or null. */
+export function driveFileIdFromAssetPath(rawAssetPath: string | null | undefined): string | null {
+  return rawAssetPath?.match(/\/([A-Za-z0-9_-]{10,})-raw\.mp4(?:[?#].*)?$/)?.[1] ?? null;
+}
+
 /**
  * Which Drive file a Human Studio item was made from. Not stored on the item
  * itself — the original footage is saved as ".../<driveFileId>-raw.mp4"
@@ -437,10 +443,10 @@ export async function driveFileForItem(
   brandId: string,
   rawAssetPath: string | null,
 ): Promise<{ driveFileId: string; fileName: string; forceInclude: boolean } | null> {
-  const match = rawAssetPath?.match(/\/([A-Za-z0-9_-]{10,})-raw\.mp4(?:[?#].*)?$/);
-  if (!match) return null;
+  const driveFileId = driveFileIdFromAssetPath(rawAssetPath);
+  if (!driveFileId) return null;
   const clip = await prisma.driveSourceClip.findUnique({
-    where: { brandId_driveFileId: { brandId, driveFileId: match[1]! } },
+    where: { brandId_driveFileId: { brandId, driveFileId } },
   });
   return clip ? { driveFileId: clip.driveFileId, fileName: clip.fileName, forceInclude: clip.forceInclude } : null;
 }
@@ -494,6 +500,49 @@ export async function requeueOffTopicDriveClip(brandId: string, clipId: string):
     data: { status: 'QUEUED', forceInclude: true, ownerSaidNo: false, usedAt: null, screeningSince: null },
   });
   return updated.count === 1 ? { fileName: clip.fileName } : null;
+}
+
+/** A clip set aside by Reshuffle stays out of sight at least this long, unless a later Reshuffle asks for it sooner. */
+export const SHUFFLE_REST_MS = 24 * 60 * 60_000;
+
+/**
+ * Brings clips that a Reshuffle set aside back into the queue — only ever
+ * called when the folder has nothing newer to offer (drive-top-up.ts), so a
+ * video the owner skipped comes round again after everything else has had
+ * its turn. Never the batch the latest Reshuffle just removed: those stay
+ * away until the owner reshuffles again or a day has passed. A REJECTED
+ * clip is never touched here — a reject is for good. A returning clip
+ * keeps the niche agent's ruling, so it is not looked at a second time.
+ */
+export async function recycleShuffledClips(brandId: string, want: number, now = new Date()): Promise<number> {
+  if (want <= 0) return 0;
+  try {
+    const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { reshuffledAt: true } });
+    const rested = new Date(now.getTime() - SHUFFLE_REST_MS);
+    const eligible = await prisma.driveSourceClip.findMany({
+      where: {
+        brandId,
+        status: 'SHUFFLED',
+        OR: [
+          { shuffledAt: null },
+          { shuffledAt: { lt: rested } },
+          ...(brand?.reshuffledAt ? [{ shuffledAt: { lt: brand.reshuffledAt } }] : []),
+        ],
+      },
+      orderBy: [{ shuffledAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
+      take: want,
+      select: { id: true },
+    });
+    if (eligible.length === 0) return 0;
+    const back = await prisma.driveSourceClip.updateMany({
+      where: { id: { in: eligible.map((clip) => clip.id) }, brandId, status: 'SHUFFLED' },
+      data: { status: 'QUEUED', usedAt: null, screeningSince: null },
+    });
+    return back.count;
+  } catch (err) {
+    console.error('[drive-source] recycleShuffledClips threw', brandId, err);
+    return 0;
+  }
 }
 
 /** Downloads one claimed clip's real bytes. */

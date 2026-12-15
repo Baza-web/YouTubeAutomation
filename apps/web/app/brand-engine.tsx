@@ -5,6 +5,8 @@ import {
   suggestPublishTime,
   toDatetimeLocalUtc,
   DRIVE_PULL_LIMIT,
+  TASTE_REFRESH_EVERY,
+  parseClipTaste,
   isAiVideoConfigured,
   aiVideoProviderName,
   MAX_CAPTION_CHARS,
@@ -105,6 +107,7 @@ import { TIKTOK_HAND_STATUSES, tiktokFileName, tiktokHandPostedAt } from './tikt
 import { parseClipEdit } from './clip-edit-types';
 import { Icon, PlatformMarks, type IconName } from './icons';
 import { SubmitButton, AutoRefresh, CopyLink } from './ui';
+import { ReshuffleButton, ReshuffleFill } from './reshuffle';
 import { BrandTabController } from './brand-tabs';
 
 /**
@@ -126,6 +129,7 @@ export function BrandEngine({
   suggestedTimes = {},
   timingAgent = null,
   nicheAgent = null,
+  parkedClips = 0,
   initialTab = 'review',
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
@@ -144,6 +148,8 @@ export function BrandEngine({
   /** What the two background agents last did for this brand (page.tsx loads them). */
   timingAgent?: AgentStatus | null;
   nicheAgent?: AgentStatus | null;
+  /** Human Studio: Drive clips set aside by "Reshuffle", waiting for their turn to come back (page.tsx counts them). */
+  parkedClips?: number;
   /** The tab shown when the address names none. */
   initialTab?: string;
 }) {
@@ -245,6 +251,23 @@ export function BrandEngine({
     .reduce((latest, item) => Math.max(latest, item.updatedAt.getTime()), 0);
   const refilling =
     isHumanStudio && !!brand.driveFolderId && pending.length < DRIVE_PULL_LIMIT && Date.now() - lastReject < REFILL_WINDOW_MS;
+  // After "Reshuffle" the replacements load a couple at a time; the page
+  // keeps asking for more while it is open (reshuffle.tsx).
+  const reshuffling =
+    isHumanStudio &&
+    !!brand.driveFolderId &&
+    pending.length < DRIVE_PULL_LIMIT &&
+    !!brand.reshuffleFillUntil &&
+    brand.reshuffleFillUntil.getTime() > Date.now();
+  // What the niche agent has learned from this owner's approvals and rejects
+  // (clip-taste.ts). One video is one decision, however many socials it went to.
+  const decidedSince = brand.clipTasteSince?.getTime() ?? 0;
+  const decided = isHumanStudio
+    ? brand.contentItems.filter((item) => !item.copyOfId && !!item.rawAssetPath && item.updatedAt.getTime() >= decidedSince)
+    : [];
+  const approvedSoFar = decided.filter((item) => item.status === 'APPROVED' || item.status === 'PUBLISHED' || item.status === 'FAILED').length;
+  const rejectedSoFar = decided.filter((item) => item.status === 'REJECTED').length;
+  const taste = isHumanStudio ? parseClipTaste(brand.clipTaste) : null;
 
   return (
     <div className="tabs-root" data-tab={initialTab} suppressHydrationWarning>
@@ -268,7 +291,8 @@ export function BrandEngine({
               {isHumanStudio ? (
                 <>
                   Up to {DRIVE_PULL_LIMIT} clips are loaded at a time. Approve one to schedule it. Reject one and it
-                  leaves this list and the next clip loads in its place — the file in your Drive is never touched.
+                  leaves this list for good and the next clip loads in its place. Reshuffle swaps the whole list for
+                  a new set. The files in your Drive are never touched.
                 </>
               ) : (
                 <>Nothing posts until you approve it here.</>
@@ -276,12 +300,15 @@ export function BrandEngine({
             </p>
           </div>
           {isHumanStudio && brand.driveFolderId && (
-            <form action={syncDriveNow}>
-              <input type="hidden" name="brandId" value={brand.id} />
-              <SubmitButton className="secondary" pendingLabel="Pulling from Drive… about a minute">
-                <Icon name="cloud-down" size={16} /> Pull from Drive
-              </SubmitButton>
-            </form>
+            <div className="review-actions">
+              <form action={syncDriveNow}>
+                <input type="hidden" name="brandId" value={brand.id} />
+                <SubmitButton className="secondary" pendingLabel="Pulling from Drive… about a minute">
+                  <Icon name="cloud-down" size={16} /> Pull from Drive
+                </SubmitButton>
+              </form>
+              <ReshuffleButton brandId={brand.id} waiting={visible.length} limit={DRIVE_PULL_LIMIT} parked={parkedClips} />
+            </div>
           )}
         </div>
 
@@ -300,6 +327,10 @@ export function BrandEngine({
         )}
 
         {isHumanStudio && (
+          <ReshuffleFill brandId={brand.id} active={reshuffling} waiting={pending.length} limit={DRIVE_PULL_LIMIT} parked={parkedClips} />
+        )}
+
+        {isHumanStudio && (
           <AgentStrip
             name="Niche agent"
             icon="gem"
@@ -308,6 +339,53 @@ export function BrandEngine({
             job={<>Only lets in clips about <strong>{brand.niche}</strong>.</>}
             idle={brand.driveFolderId ? 'Starts its first round within 15 minutes.' : 'Pick a Drive folder in Setup and it starts looking through it.'}
           />
+        )}
+
+        {isHumanStudio && (
+          <details className="taste-fold" id="learned">
+            <summary>
+              <Icon name="sparkles" size={15} />
+              <span>What the niche agent has learned about this brand</span>
+              <span className="taste-count">
+                {approvedSoFar} approved · {rejectedSoFar} rejected
+              </span>
+              <Icon name="chevron" size={14} className="taste-chevron" />
+            </summary>
+            <div className="taste-body">
+              {taste ? (
+                <>
+                  <p>
+                    <strong>This brand uses:</strong> {taste.uses}
+                  </p>
+                  {taste.avoids ? (
+                    <p>
+                      <strong>It turns down:</strong> {taste.avoids}
+                    </p>
+                  ) : (
+                    <p>
+                      <strong>It turns down:</strong> no clear pattern yet — your rejects so far look like the kind of video
+                      you also approve.
+                    </p>
+                  )}
+                  <p className="taste-note">
+                    Written from your own approvals and rejects on this brand{brand.clipTasteAt ? `, last updated ${ago(brand.clipTasteAt)}` : ''},
+                    and rewritten after every {TASTE_REFRESH_EVERY} new decisions. The agent reads it, and your latest
+                    decisions, before it lets a clip in.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  Still learning. The agent writes its first note on what this brand uses after {TASTE_REFRESH_EVERY} approvals or
+                  rejects — you have made {approvedSoFar + rejectedSoFar} so far. It already reads each decision you make
+                  before it lets the next clip in.
+                </p>
+              )}
+              <p className="taste-note">
+                A video you reject is never loaded on this brand again, and neither is a second copy of the same file. A
+                reshuffle teaches the agent nothing — only approving or rejecting does.
+              </p>
+            </div>
+          </details>
         )}
 
         {offNiche > 0 && (
@@ -338,14 +416,18 @@ export function BrandEngine({
           </div>
         )}
 
-        {pending.length === 0 && !refilling && (
+        {pending.length === 0 && !refilling && !reshuffling && (
           <div className="empty-state">
             <Icon name="check" size={22} />
             <div>
               <strong>You&apos;re all caught up.</strong>
               <span>
                 {isHumanStudio
-                  ? 'The niche agent checks your Drive folder every 15 minutes and loads matching clips here, or pull now.'
+                  ? `The niche agent checks your Drive folder every 15 minutes and loads matching clips here, or pull now.${
+                      parkedClips > 0
+                        ? ` ${parkedClips} video${parkedClips === 1 ? '' : 's'} you skipped with Reshuffle ${parkedClips === 1 ? 'is' : 'are'} set aside — press Reshuffle to bring ${parkedClips === 1 ? 'it' : 'them'} back.`
+                        : ''
+                    }`
                   : 'New videos land here as soon as they are rendered.'}
               </span>
             </div>
@@ -360,7 +442,7 @@ export function BrandEngine({
           </div>
         )}
 
-        {refilling && (
+        {(refilling || reshuffling) && (
           <div className="item skeleton-card" aria-live="polite">
             <div className="skeleton-media" />
             <div className="skeleton-body">

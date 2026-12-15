@@ -1714,3 +1714,51 @@ TikTok app and the site makes that quick.
   test used a stand-in. "Download video" is the fallback either way.
 - Later options, not built: a hosted posting service (for example Upload-Post,
   paid) for a true "log in and connect", or our own TikTok developer app.
+
+## Reshuffle, and what the niche agent learns (2026-12-15)
+
+Owner's ask: a Reshuffle button on the brand page that swaps the 20 waiting
+videos for 20 new ones, and an agent that gets smarter with every reject.
+
+- **Reshuffle** (Human Studio brands with a Drive folder). It is not a reject.
+  The up-to-20 waiting videos on screen leave the page, their Drive clips are
+  parked as `SHUFFLED`, and new ones load in their place. Only lone,
+  never-sent, Drive-sourced drafts are removed; a video that is a copy, has
+  copies, or was ever sent is kept. Nothing in the Drive is touched.
+  (`pipeline/drive-reshuffle.ts`, action `reshuffleBrandVideos`.)
+- **Where the new 20 come from.** Unseen files in the folder first. Only when
+  those run out do parked clips come back, oldest first — and only ones parked
+  before the latest reshuffle, or more than 24 hours ago
+  (`recycleShuffledClips` in `drive-source.ts`, called from
+  `topUpDriveLibrary`). So two reshuffles in a row never show the same set,
+  and a small folder eventually cycles.
+- **Loading.** The button's own request loads what fits in about 100 seconds;
+  the open page then keeps asking `/api/drive-library/refill` (2 clips a call)
+  and refreshes itself until the list is full, the folder runs out, or Drive
+  cannot be reached. With the page closed, the 15-minute and hourly jobs
+  finish the job more slowly. A clip takes about half a minute, so a full set
+  is roughly ten minutes.
+- **Rejected stays rejected.** A rejected clip was already never loaded on
+  that brand again; that is now covered by tests, including a re-uploaded copy
+  of the same file and the reshuffle/recycle paths.
+- **Learning** (`agents/clip-taste.ts`). The niche agent now sees the brand's
+  latest approved and rejected clips (what each showed, plus the reject note)
+  when it screens a new clip, and every 5 decisions it rewrites a short note —
+  "this brand uses … / turns down …" — stored on the brand (`clipTaste`) and
+  shown on the page under "What the niche agent has learned about this brand".
+  One reject decides nothing; several of the same kind with nothing like it
+  approved does. Per brand only. Changing the niche wipes the note and starts
+  the count again; rejected files stay rejected.
+- **Not on AI Studio or Auto Post.** AI Studio makes videos rather than
+  picking them, so 20 new ones means 20 renders (slow, and paid when AI video
+  is on); Auto Post has no waiting list. The button is not shown there and
+  the server refuses it.
+- Removed drafts leave their polished file in storage; it is overwritten when
+  the same clip is loaded again.
+- Database: `prisma/sql/2026-12-15-reshuffle-and-clip-taste.sql` (6 columns on
+  Brand, 1 on DriveSourceClip, additive).
+- Tests: `npm run test:reshuffle` in `apps/api` (12 checks). Checked in a
+  local browser at computer and phone width on a throwaway brand.
+- Not checked before going live: a real reshuffle against a real Drive folder
+  (it reuses the Pull-from-Drive loader), and the note written by the real AI
+  model (tests use a stand-in writer).
