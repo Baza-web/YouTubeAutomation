@@ -1887,6 +1887,20 @@ function ContentItemCard({
                           <small>{choice.off ?? choice.account ?? 'Connected'}</small>
                         </span>
                       </label>
+                      {!choice.off && choice.platform === 'YOUTUBE' && (
+                        <div className="destination-places">
+                          <div className="placement is-fixed">
+                            <Icon name="check" size={16} />
+                            <span>
+                              <strong>Short</strong>
+                              <small>
+                                A vertical clip up to 3 minutes goes out as a Short. YouTube decides that from the
+                                video itself, so there is nothing to tick.
+                              </small>
+                            </span>
+                          </div>
+                        </div>
+                      )}
                       {!choice.off && choice.options && (
                         <div className="destination-places">
                           {choice.options.map((option) => (

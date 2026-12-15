@@ -3867,6 +3867,12 @@ button.is-pending:disabled {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+.placement.is-fixed {
+  cursor: default;
+  border-color: var(--accent);
+  background: rgba(94, 242, 200, 0.08);
+  color: var(--accent);
+}
 /* Reel / Post / Story only matter once that social is ticked. */
 .destination:not(:has(.destination-pick input:checked)) .destination-places {
   display: none;
