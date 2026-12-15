@@ -33,45 +33,75 @@ const TABS = [
   { key: 'picked', label: 'Picked for ads' },
 ] as const;
 
-function PickButton({ back, brandId, sourceType, sourceRef, platform }: { back: string; brandId: string; sourceType: string; sourceRef: string; platform?: string }) {
+export type LinkTo = (params: Record<string, string | undefined>) => string;
+
+function PickButton({ back, brandId, sourceType, sourceRef, platform, then }: { back: string; brandId: string; sourceType: string; sourceRef: string; platform?: string; then?: string }) {
   return (
     <form action={pickAssetAction}>
       <Back value={back} />
+      {then && <input type="hidden" name="then" value={then} />}
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="sourceType" value={sourceType} />
       <input type="hidden" name="sourceRef" value={sourceRef} />
       {platform && <input type="hidden" name="platform" value={platform} />}
-      <SubmitButton className="secondary" pendingLabel="Adding…">
-        Use for ads
+      <SubmitButton className={then ? undefined : 'secondary'} pendingLabel="Adding…">
+        {then ? 'Use this' : 'Use for ads'}
       </SubmitButton>
     </form>
   );
 }
 
 export async function ContentSection({ actor, brandId, back, sp }: SectionProps & { brandId: string }) {
-  const tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as (typeof TABS)[number]['key']) : 'drive';
+  return <ContentPicker actor={actor} brandId={brandId} back={back} sp={sp} linkTo={(p) => adHref('content', { brand: brandId, ...p })} />;
+}
+
+/**
+ * Browse a brand's own Drive folders, Instagram and Facebook posts and
+ * Content Engine videos, and pick what to advertise. Used by the "All
+ * photos & videos" page and inside the Ad Studio (with `then` set, a pick
+ * goes straight on to writing the words).
+ */
+export async function ContentPicker({
+  actor,
+  brandId,
+  back,
+  sp,
+  linkTo,
+  then,
+  tabs = TABS.map((t) => t.key),
+}: {
+  actor: SectionProps['actor'];
+  brandId: string;
+  back: string;
+  sp: SectionProps['sp'];
+  linkTo: LinkTo;
+  then?: string;
+  tabs?: ReadonlyArray<(typeof TABS)[number]['key']>;
+}) {
+  const shown = TABS.filter((t) => tabs.includes(t.key));
+  const tab = shown.some((t) => t.key === sp.tab) ? (sp.tab as (typeof TABS)[number]['key']) : shown[0].key;
   const canPick = can(actor, 'creatives.edit');
   return (
     <>
       <nav className="ads-subtabs" aria-label="Content sources">
-        {TABS.map((t) => (
-          <a key={t.key} href={adHref('content', { brand: brandId, tab: t.key })} className={t.key === tab ? 'is-current' : undefined}>
+        {shown.map((t) => (
+          <a key={t.key} href={linkTo({ tab: t.key })} className={t.key === tab ? 'is-current' : undefined}>
             {t.label}
           </a>
         ))}
       </nav>
-      {tab === 'drive' && <DriveTab actor={actor} brandId={brandId} back={back} folder={sp.folder} canPick={canPick} />}
+      {tab === 'drive' && <DriveTab actor={actor} brandId={brandId} back={back} folder={sp.folder} canPick={canPick} linkTo={linkTo} then={then} />}
       {(tab === 'instagram' || tab === 'facebook') && (
-        <SocialTab actor={actor} brandId={brandId} back={back} platform={tab === 'instagram' ? 'INSTAGRAM' : 'FACEBOOK'} canPick={canPick} />
+        <SocialTab actor={actor} brandId={brandId} back={back} platform={tab === 'instagram' ? 'INSTAGRAM' : 'FACEBOOK'} canPick={canPick} then={then} />
       )}
       {tab === 'url' && <UrlTab actor={actor} brandId={brandId} back={back} />}
-      {tab === 'library' && <LibraryTab actor={actor} brandId={brandId} back={back} canPick={canPick} />}
+      {tab === 'library' && <LibraryTab actor={actor} brandId={brandId} back={back} canPick={canPick} then={then} />}
       {tab === 'picked' && <PickedTab actor={actor} brandId={brandId} />}
     </>
   );
 }
 
-async function DriveTab({ actor, brandId, back, folder, canPick }: { actor: SectionProps['actor']; brandId: string; back: string; folder?: string; canPick: boolean }) {
+async function DriveTab({ actor, brandId, back, folder, canPick, linkTo, then }: { actor: SectionProps['actor']; brandId: string; back: string; folder?: string; canPick: boolean; linkTo: LinkTo; then?: string }) {
   const sources = await listContentSources(actor, brandId);
   let browse: Awaited<ReturnType<typeof browseDriveFolder>> | null = null;
   let browseError: string | null = null;
@@ -96,7 +126,7 @@ async function DriveTab({ actor, brandId, back, folder, canPick }: { actor: Sect
           <ul className="ads-list">
             {sources.map((s) => (
               <li key={s.id} className="ads-li-row">
-                <a href={adHref('content', { brand: brandId, tab: 'drive', folder: s.externalId })}>{s.name}</a>
+                <a href={linkTo({ tab: 'drive', folder: s.externalId })}>{s.name}</a>
                 {s.category && <span className="tag">{s.category}</span>}
                 <StatusTag status={s.status === 'ACTIVE' ? 'VERIFIED' : s.status} label={s.status.toLowerCase()} />
                 {can(actor, 'sources.manage') && (
@@ -141,7 +171,7 @@ async function DriveTab({ actor, brandId, back, folder, canPick }: { actor: Sect
           <div className="ads-row-head">
             <h2>{browse.folder.name}</h2>
             {!browse.folder.isRoot && browse.folder.parentId && (
-              <a className="pill" href={adHref('content', { brand: brandId, tab: 'drive', folder: browse.folder.parentId })}>
+              <a className="pill" href={linkTo({ tab: 'drive', folder: browse.folder.parentId })}>
                 ↑ Up
               </a>
             )}
@@ -149,7 +179,7 @@ async function DriveTab({ actor, brandId, back, folder, canPick }: { actor: Sect
           {browse.folders.length > 0 && (
             <div className="ads-chips">
               {browse.folders.map((f) => (
-                <a key={f.id} className="pill" href={adHref('content', { brand: brandId, tab: 'drive', folder: f.id })}>
+                <a key={f.id} className="pill" href={linkTo({ tab: 'drive', folder: f.id })}>
                   {f.name}
                 </a>
               ))}
@@ -168,7 +198,7 @@ async function DriveTab({ actor, brandId, back, folder, canPick }: { actor: Sect
                     <div className="ads-tile-blank">{f.mimeType.startsWith('video/') ? 'Video' : 'Image'}</div>
                   )}
                   <figcaption>{f.name}</figcaption>
-                  {canPick && <PickButton back={back} brandId={brandId} sourceType="DRIVE" sourceRef={f.id} />}
+                  {canPick && <PickButton back={back} brandId={brandId} sourceType="DRIVE" sourceRef={f.id} then={then} />}
                 </figure>
               ))}
             </div>
@@ -179,7 +209,7 @@ async function DriveTab({ actor, brandId, back, folder, canPick }: { actor: Sect
   );
 }
 
-async function SocialTab({ actor, brandId, back, platform, canPick }: { actor: SectionProps['actor']; brandId: string; back: string; platform: 'INSTAGRAM' | 'FACEBOOK'; canPick: boolean }) {
+async function SocialTab({ actor, brandId, back, platform, canPick, then }: { actor: SectionProps['actor']; brandId: string; back: string; platform: 'INSTAGRAM' | 'FACEBOOK'; canPick: boolean; then?: string }) {
   const result = await listSocialPosts(actor, brandId, platform);
   return (
     <section className="card">
@@ -208,7 +238,7 @@ async function SocialTab({ actor, brandId, back, platform, canPick }: { actor: S
                   {p.likes !== null ? ` · ${p.likes} likes` : ''}
                 </span>
               </figcaption>
-              {canPick && <PickButton back={back} brandId={brandId} sourceType="SOCIAL_POST" sourceRef={p.id} platform={platform} />}
+              {canPick && <PickButton back={back} brandId={brandId} sourceType="SOCIAL_POST" sourceRef={p.id} platform={platform} then={then} />}
             </figure>
           ))}
         </div>
@@ -269,7 +299,7 @@ async function UrlTab({ actor, brandId, back }: { actor: SectionProps['actor']; 
   );
 }
 
-async function LibraryTab({ actor, brandId, back, canPick }: { actor: SectionProps['actor']; brandId: string; back: string; canPick: boolean }) {
+async function LibraryTab({ actor, brandId, back, canPick, then }: { actor: SectionProps['actor']; brandId: string; back: string; canPick: boolean; then?: string }) {
   const items = await listMediaLibrary(actor, brandId);
   return (
     <section className="card">
@@ -284,7 +314,7 @@ async function LibraryTab({ actor, brandId, back, canPick }: { actor: SectionPro
               <span className="ads-ellipsis">{i.topic}</span>
               <StatusTag status={i.status} />
               <span className="ads-muted">{day(i.createdAt)}</span>
-              {canPick && <PickButton back={back} brandId={brandId} sourceType="MEDIA_LIBRARY" sourceRef={i.id} />}
+              {canPick && <PickButton back={back} brandId={brandId} sourceType="MEDIA_LIBRARY" sourceRef={i.id} then={then} />}
             </li>
           ))}
         </ul>

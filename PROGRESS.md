@@ -1621,3 +1621,13 @@ keep the ads performing; it has built-in checks that work without AI. Four addit
 10/10 agents, 11/11 Facebook login. Local screenshots: `backups/screenshots/2026-12-14/ads-running-local-*.png`.
 Needs a brand's Facebook login and a linked ad account before any real numbers appear.
 
+
+## Advertisements, Ad Studio (2026-12-15)
+
+Advertisements now opens on a brand-first **Ad Studio**: searchable brand cards with filters and one next-step button
+each, and a studio page per brand that mirrors Human Studio with seven guided steps — sign in with Facebook, choose the
+ad account, pick a photo or video (Drive, Instagram, Facebook or Content Engine; Drive is never changed), write the
+words with AI suggestions and a Feed/Story/Reel preview, set budget and dates, send for approval (budget requests raised
+together when there is no room), and see it live. The maker can never approve their own ad. Creating the ad on Meta
+after approval is the next part and is not built; nothing here sends to Meta or spends. No database change.
+Tests: 8/8 new, 15/15 ads, 10/10 agents, 11/11 Facebook login, 16/16 running ads.

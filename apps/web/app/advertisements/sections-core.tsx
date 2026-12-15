@@ -147,7 +147,7 @@ export async function OverviewSection({ actor, brands, brandId, sp }: SectionPro
               {o.brands.map((b) => (
                 <tr key={b.brandId}>
                   <td>
-                    <a href={adHref('brands', { brand: b.brandId })}>{b.brandName}</a>
+                    <a href={adHref('studio', { brand: b.brandId })}>{b.brandName}</a>
                   </td>
                   <td>{b.adAccounts.total || '–'}</td>
                   <td>{Object.values(b.campaigns).reduce((n, c) => n + c, 0) || '–'}</td>

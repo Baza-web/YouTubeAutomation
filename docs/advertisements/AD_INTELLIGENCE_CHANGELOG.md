@@ -1,5 +1,33 @@
 # Advertisements — changelog
 
+## 2026-12-15 — Ad Studio: brand-first, step by step
+
+- **Advertisements now opens on the Ad Studio**: one card per brand with a search box and filters (All / Needs you /
+  Live / Not set up), so it keeps working as brands and ad accounts are added. Each card shows the brand's ad accounts,
+  what is waiting and one "next step" button. A brand-limited person only sees their brands; another business's brands
+  are never shown.
+- **Each brand has its own studio page** (`/advertisements/studio?brand=…`), mirroring Human Studio: a strip of seven
+  steps (Facebook → Ad account → Photo or video → Words → Budget → Approval → Live), each marked done or next, with the
+  brand's other areas as tabs (Running ads, AI tips, Campaigns, Budget, Ad accounts, Leads, and More).
+  1. **Sign in with Facebook** on Facebook's own page (or send a sign-in link to whoever owns the ad account). Coming
+     back lands on step 2.
+  2. **Choose the ad account** from the list that login returns ("Use this"); ids are never typed.
+  3. **Pick a photo or video** from the brand's Drive folders, Instagram or Facebook posts, or the Content Engine.
+     Nothing in Drive is moved, changed or deleted; videos are used as they are (trim in Human Studio first).
+  4. **Write the words** — main text, headline, button, website link — with a live Feed / Story / Reel preview.
+     "Suggest words with AI" offers three options to pick from; the AI is told never to invent prices, offers or facts,
+     and nothing is saved until the person saves.
+  5. **Set budget and dates**: a plain goal, daily spend, days, start day, countries and age. Below the minimum, past
+     start days, no country or over 90 days are refused with a plain reason.
+  6. **Send for approval**. If the budget has no room, the needed business, brand and platform budget requests are
+     raised for approval at the same time and the ad is saved; once the budgets are approved it can be sent. The person
+     who made an ad can never approve it.
+  7. **Live**: what runs on Meta, synced read-only.
+- Creating the ad on Meta (paused, for a last check) after approval is **not built yet**: nothing in the studio sends
+  anything to Meta or spends money.
+- No database change. 8 new tests (`npm run test:ad-studio -w @baza/api`); ads 15/15, agents 10/10, Facebook login
+  11/11, running ads 16/16 still pass.
+
 ## 2026-12-14 — Running ads (synced from Meta) and the Performance coach
 
 - New **Running ads** section: every campaign and ad on each brand's Meta ad accounts, whether it was made in Meta Ads

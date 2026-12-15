@@ -19,7 +19,8 @@
     "test:ads": "node --import tsx/esm --test src/advertisements/advertisements.test.ts",
     "test:ad-agents": "node --import tsx/esm --test src/advertisements/agents/ad-agents.test.ts",
     "test:meta-login": "node --import tsx/esm --test src/advertisements/meta-login.test.ts",
-    "test:ad-sync": "node --import tsx/esm --test src/advertisements/remote-sync.test.ts"
+    "test:ad-sync": "node --import tsx/esm --test src/advertisements/remote-sync.test.ts",
+    "test:ad-studio": "node --import tsx/esm --test src/advertisements/studio.test.ts"
   },
   "dependencies": {
     "@baza/shared": "*",

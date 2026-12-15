@@ -33,6 +33,12 @@ export async function GET(request: NextRequest) {
     }
     const callbackUrl = `${origin}/api/connections/callback?brandSlug=${encodeURIComponent(brandSlug)}&platform=${platform}${toAds ? '&return=ads' : ''}`;
     const redirectUrl = await socialConnectionService.startConnection(brand, platform, callbackUrl);
+    if (asLink && toAds) {
+      // From the Ad Studio: show the link on that brand's Facebook step.
+      return NextResponse.redirect(
+        `${origin}/advertisements/studio?brand=${encodeURIComponent(brand.id)}&connectLink=${encodeURIComponent(redirectUrl)}#step-facebook`,
+      );
+    }
     if (asLink) {
       return NextResponse.redirect(
         `${brandPage}?connectLink=${encodeURIComponent(redirectUrl)}&connectPlatform=${platform}#accounts`,

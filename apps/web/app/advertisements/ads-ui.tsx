@@ -4,15 +4,16 @@ import { SiteNav } from '../site-nav';
 import { tenantLogout } from '../login/actions';
 import { ownerLogout } from '../admin/login/actions';
 
-/** The Advertisements sections, in the order they appear. `later` ones are honest placeholders for later phases. */
+/**
+ * The "All brands" sections, in the order they appear. `later` ones are
+ * honest placeholders for later phases. The Advertisements home itself is
+ * the Ad Studio list of brands; each brand then has its own tabs.
+ */
 export const AD_SECTIONS = [
   { key: 'overview', label: 'Overview' },
   { key: 'running', label: 'Running ads' },
   { key: 'agents', label: 'AI agents' },
-  { key: 'brands', label: 'Brand workspaces' },
   { key: 'accounts', label: 'Ad accounts' },
-  { key: 'content', label: 'Content library' },
-  { key: 'creatives', label: 'Creative studio' },
   { key: 'campaigns', label: 'Campaigns' },
   { key: 'approvals', label: 'Approvals' },
   { key: 'budgets', label: 'Budgets' },
@@ -24,7 +25,39 @@ export const AD_SECTIONS = [
   { key: 'automation', label: 'Automation', later: 'Phase 6' },
   { key: 'settings', label: 'Settings' },
 ] as const;
-export type AdSectionKey = (typeof AD_SECTIONS)[number]['key'];
+
+/** Pages that are not in the All-brands menu but are still real addresses. */
+export const OTHER_KEYS = ['home', 'studio', 'brands', 'content', 'creatives'] as const;
+export type AdSectionKey = (typeof AD_SECTIONS)[number]['key'] | (typeof OTHER_KEYS)[number];
+export const AD_KEYS: readonly string[] = [...AD_SECTIONS.map((s) => s.key), ...OTHER_KEYS];
+
+/** One brand's tabs, in the order a new person needs them. */
+export const BRAND_TABS: { key: AdSectionKey; label: string }[] = [
+  { key: 'studio', label: 'Ad Studio' },
+  { key: 'running', label: 'Running ads' },
+  { key: 'agents', label: 'AI tips' },
+  { key: 'campaigns', label: 'Campaigns' },
+  { key: 'budgets', label: 'Budget' },
+  { key: 'accounts', label: 'Ad accounts' },
+  { key: 'leads', label: 'Leads' },
+];
+/** Less used pages for one brand, behind "More". */
+export const BRAND_MORE: { key: AdSectionKey; label: string }[] = [
+  { key: 'approvals', label: 'Approvals' },
+  { key: 'content', label: 'All photos & videos' },
+  { key: 'creatives', label: 'Saved ads' },
+  { key: 'billing', label: 'Billing & spend' },
+  { key: 'recommendations', label: 'Recommendations' },
+];
+
+export const SECTION_TITLE: Record<string, string> = {
+  home: 'Ad Studio',
+  studio: 'Ad Studio',
+  brands: 'Brands',
+  content: 'All photos & videos',
+  creatives: 'Saved ads',
+  ...Object.fromEntries(AD_SECTIONS.map((s) => [s.key, s.label])),
+};
 
 export type BrandLite = { id: string; name: string; slug: string };
 
@@ -43,7 +76,7 @@ export function adHref(section: AdSectionKey, params: Record<string, string | nu
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
   const s = q.toString();
-  return `/advertisements${section === 'overview' ? '' : `/${section}`}${s ? `?${s}` : ''}`;
+  return `/advertisements${section === 'home' ? '' : `/${section}`}${s ? `?${s}` : ''}`;
 }
 
 const TONE: Record<string, 'good' | 'warn' | 'crit' | 'muted'> = {
@@ -122,8 +155,9 @@ export function AdsShell({
   children: ReactNode;
   pendingApprovals: number;
 }) {
-  const current = AD_SECTIONS.find((s) => s.key === section)!;
   const brand = brands.find((b) => b.id === brandId) ?? null;
+  const mode: 'home' | 'brand' | 'all' = brand ? 'brand' : section === 'home' ? 'home' : 'all';
+  const title = SECTION_TITLE[section] ?? 'Advertisements';
   return (
     <div className="wrap ads-wrap">
       <SiteNav
@@ -142,41 +176,92 @@ export function AdsShell({
           </form>
         }
       />
-      <header className="ads-head">
-        <div className="eyebrow">Advertisements{brand ? ` · ${brand.name}` : ' · all brands'}</div>
-        <h1>{current.label}</h1>
-        <p>
-          Nothing here spends money or changes a live campaign by itself. Every campaign and every budget increase waits for
-          a person other than the one who prepared it.
-        </p>
-      </header>
 
-      <nav className="ads-sections" aria-label="Advertisements sections">
-        {AD_SECTIONS.map((s) => (
-          <a
-            key={s.key}
-            href={adHref(s.key, { brand: brandId })}
-            className={s.key === section ? 'is-current' : undefined}
-            aria-current={s.key === section ? 'page' : undefined}
-          >
-            {s.label}
-            {s.key === 'approvals' && pendingApprovals > 0 && <span className="site-count">{pendingApprovals}</span>}
-            {'later' in s && <span className="ads-later">{s.later}</span>}
-          </a>
-        ))}
-      </nav>
-
-      <div className="ads-brands" role="group" aria-label="Brand">
-        <span className="ads-brands-label">Brand</span>
-        <a href={adHref(section)} className={!brandId ? 'is-current' : undefined}>
+      <nav className="ads-top" aria-label="Advertisements">
+        <a href="/advertisements" className={mode !== 'all' ? 'is-current' : undefined} aria-current={mode === 'home' ? 'page' : undefined}>
+          Ad Studio
+        </a>
+        <a href={adHref('overview')} className={mode === 'all' ? 'is-current' : undefined}>
           All brands
         </a>
-        {brands.map((b) => (
-          <a key={b.id} href={adHref(section, { brand: b.id })} className={b.id === brandId ? 'is-current' : undefined}>
-            {b.name}
-          </a>
-        ))}
-      </div>
+        <a href={adHref('approvals')} className={mode === 'all' && section === 'approvals' ? 'is-current' : undefined}>
+          Approvals{pendingApprovals > 0 && <span className="site-count">{pendingApprovals}</span>}
+        </a>
+        <a href={adHref('settings')}>Settings</a>
+        {brands.length > 1 && (
+          <form method="GET" action={mode === 'brand' && BRAND_TABS.concat(BRAND_MORE).some((t) => t.key === section) ? `/advertisements/${section}` : '/advertisements/studio'} className="ads-jump">
+            <label className="sr-only" htmlFor="ads-jump">
+              Open a brand
+            </label>
+            <select id="ads-jump" name="brand" defaultValue={brandId ?? ''} required>
+              <option value="" disabled>
+                Open a brand…
+              </option>
+              {brands.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            <button type="submit" className="secondary">
+              Open
+            </button>
+          </form>
+        )}
+      </nav>
+
+      {mode === 'brand' && brand ? (
+        <>
+          <header className="ads-head">
+            <div className="eyebrow">
+              <a href="/advertisements">← All brands</a>
+            </div>
+            <h1>{brand.name}</h1>
+            <p>Nothing here spends money or changes a live ad by itself. Every ad and every budget is approved by a second person.</p>
+          </header>
+          <nav className="ads-sections ads-brand-tabs" aria-label={`${brand.name} tabs`}>
+            {BRAND_TABS.map((t) => (
+              <a key={t.key} href={adHref(t.key, { brand: brand.id })} className={t.key === section ? 'is-current' : undefined} aria-current={t.key === section ? 'page' : undefined}>
+                {t.label}
+                {t.key === 'approvals' && pendingApprovals > 0 && <span className="site-count">{pendingApprovals}</span>}
+              </a>
+            ))}
+            <details className={`ads-more-tabs${BRAND_MORE.some((t) => t.key === section) ? ' is-current' : ''}`}>
+              <summary>More</summary>
+              <div>
+                {BRAND_MORE.map((t) => (
+                  <a key={t.key} href={adHref(t.key, { brand: brand.id })} className={t.key === section ? 'is-current' : undefined}>
+                    {t.label}
+                  </a>
+                ))}
+              </div>
+            </details>
+          </nav>
+        </>
+      ) : mode === 'home' ? (
+        <header className="ads-head">
+          <div className="eyebrow">Advertisements</div>
+          <h1>Ad Studio</h1>
+          <p>Pick a brand to sign in with Facebook, choose its ad account and make an ad. Nothing spends money or goes live without a second person approving it.</p>
+        </header>
+      ) : (
+        <>
+          <header className="ads-head">
+            <div className="eyebrow">Advertisements · all brands</div>
+            <h1>{title}</h1>
+            <p>Every brand together. To work on one brand, open it from the Ad Studio.</p>
+          </header>
+          <nav className="ads-sections" aria-label="All brands sections">
+            {AD_SECTIONS.map((s) => (
+              <a key={s.key} href={adHref(s.key)} className={s.key === section ? 'is-current' : undefined} aria-current={s.key === section ? 'page' : undefined}>
+                {s.label}
+                {s.key === 'approvals' && pendingApprovals > 0 && <span className="site-count">{pendingApprovals}</span>}
+                {'later' in s && <span className="ads-later">{s.later}</span>}
+              </a>
+            ))}
+          </nav>
+        </>
+      )}
 
       {err && (
         <div className="error-banner" role="alert">

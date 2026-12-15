@@ -2,13 +2,14 @@ import { notFound } from 'next/navigation';
 import { prisma } from '@baza/api';
 import { listApprovals, visibleBrands } from '@baza/api/advertisements';
 import { requireAdActor } from '../../../lib/ad-actor';
-import { AD_SECTIONS, AdsShell, PickBrand, type AdSectionKey } from '../ads-ui';
+import { AD_KEYS, AdsShell, PickBrand, type AdSectionKey } from '../ads-ui';
 import { AccountsSection, BrandsSection, LaterSection, OverviewSection, SettingsSection, type SectionProps } from '../sections-core';
 import { ContentSection, CreativesSection } from '../sections-content';
 import { ApprovalsSection, CampaignsSection } from '../sections-campaigns';
 import { BillingSection, BudgetsSection, LeadsSection, RecommendationsSection } from '../sections-money';
 import { AgentsSection } from '../sections-agents';
 import { RunningSection } from '../sections-running';
+import { StudioBrand, StudioHome } from '../sections-studio';
 
 export const dynamic = 'force-dynamic';
 // "Run now" on a web-searching agent can take about two minutes.
@@ -34,23 +35,31 @@ export default async function AdvertisementsPage({
   const raw = await searchParams;
   const sp: Record<string, string | undefined> = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
 
-  const key = (parts?.[0] ?? 'overview') as AdSectionKey;
-  if ((parts?.length ?? 0) > 1 || !AD_SECTIONS.some((s) => s.key === key)) notFound();
+  const asked = (parts?.[0] ?? 'home') as AdSectionKey;
+  if ((parts?.length ?? 0) > 1 || !AD_KEYS.includes(asked)) notFound();
 
   const brands = (await visibleBrands(actor)).map((b) => ({ id: b.id, name: b.name, slug: b.slug }));
   // An unknown or someone else's brand id is simply ignored as a filter.
   const brandId = sp.brand && brands.some((b) => b.id === sp.brand) ? sp.brand : null;
+  // The home with a brand is that brand's Ad Studio; the Ad Studio without one is the home.
+  const key: AdSectionKey = asked === 'home' && brandId ? 'studio' : asked === 'studio' && !brandId ? 'home' : asked;
   const pending = (await listApprovals(actor, { status: 'PENDING' })).length;
   const tenant = actor.id.startsWith('account:');
   const account = tenant ? await prisma.account.findUnique({ where: { id: actor.accountId }, select: { name: true } }) : null;
 
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) if (v && k !== 'ok' && k !== 'err') query.set(k, v);
-  const back = `/advertisements${key === 'overview' ? '' : `/${key}`}${query.size ? `?${query}` : ''}`;
+  const back = `/advertisements${key === 'home' ? '' : `/${key}`}${query.size ? `?${query}` : ''}`;
   const props: SectionProps = { actor, brands, brandId, back, sp };
 
   let body: React.ReactNode;
   switch (key) {
+    case 'home':
+      body = <StudioHome {...props} />;
+      break;
+    case 'studio':
+      body = <StudioBrand {...props} brandId={brandId!} />;
+      break;
     case 'overview':
       body = <OverviewSection {...props} />;
       break;

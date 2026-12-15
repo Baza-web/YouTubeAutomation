@@ -35,10 +35,13 @@ import {
   verifyAdAccount,
   linkMetaAdAccount,
   syncBrandAdsNow,
+  startAdFromStudio,
+  suggestAdWords,
   brandFor,
   type AdActor,
   type BudgetLevel,
   type CampaignInput,
+  type AdWords,
 } from '@baza/api/advertisements';
 import { requireAdActor } from '../../lib/ad-actor';
 import { socialConnectionService } from '@baza/api';
@@ -190,7 +193,11 @@ export async function pickAssetAction(fd: FormData) {
   await act(fd, 'Added to this brand’s ad content.', async (actor) => {
     const sourceType = str(fd, 'sourceType') as 'DRIVE' | 'SOCIAL_POST' | 'MEDIA_LIBRARY';
     const platform = (opt(fd, 'platform') ?? undefined) as 'INSTAGRAM' | 'FACEBOOK' | undefined;
-    await pickAsset(actor, str(fd, 'brandId'), { sourceType, sourceRef: str(fd, 'sourceRef'), platform });
+    const row = await pickAsset(actor, str(fd, 'brandId'), { sourceType, sourceRef: str(fd, 'sourceRef'), platform });
+    // From the Ad Studio, a pick goes straight on to writing the words.
+    if (str(fd, 'then') === 'words') {
+      return { ok: 'Picked. Now write the words for the ad.', back: `/advertisements/studio?brand=${encodeURIComponent(row.brandId)}&asset=${encodeURIComponent(row.id)}#step-words` };
+    }
   });
 }
 
@@ -212,7 +219,7 @@ export async function createCreativeAction(fd: FormData) {
   await act(fd, 'Creative saved.', async (actor) => {
     const source = str(fd, 'source'); // "asset:<id>" or "post:<id>"
     const [kind, id] = source.split(':');
-    await createCreative(actor, str(fd, 'brandId'), {
+    const row = await createCreative(actor, str(fd, 'brandId'), {
       platform: str(fd, 'platform'),
       name: str(fd, 'name'),
       assetRefId: kind === 'asset' ? id : null,
@@ -225,6 +232,9 @@ export async function createCreativeAction(fd: FormData) {
       utm: { utm_source: str(fd, 'utm_source'), utm_medium: str(fd, 'utm_medium'), utm_campaign: str(fd, 'utm_campaign') },
       placements: list(fd, 'placements'),
     });
+    if (str(fd, 'then') === 'budget') {
+      return { ok: 'Ad saved. Now set the budget and dates.', back: `/advertisements/studio?brand=${encodeURIComponent(row.brandId)}&ad=${encodeURIComponent(row.id)}#step-budget` };
+    }
   });
 }
 
@@ -427,4 +437,48 @@ export async function syncBrandAdsAction(fd: FormData) {
     const problem = results.find((r) => r.status !== 'DONE');
     throw Object.assign(new Error(`${done.length} of ${results.length} ad account${results.length === 1 ? '' : 's'} synced. ${problem?.note ?? ''}`.trim()), { name: 'AdRuleError' });
   });
+}
+
+// ── Ad Studio ───────────────────────────────────────────────────────────
+export async function startAdAction(fd: FormData) {
+  await act(fd, '', async (actor) => {
+    const brandId = str(fd, 'brandId');
+    const countries = [...list(fd, 'country'), ...str(fd, 'otherCountries').split(/[\s,]+/)].filter(Boolean);
+    const result = await startAdFromStudio(actor, brandId, {
+      creativeId: str(fd, 'creativeId'),
+      adAccountId: str(fd, 'adAccountId'),
+      objective: str(fd, 'objective'),
+      dailyCents: money(fd, 'daily', 'Daily amount'),
+      days: Number(str(fd, 'days')) || 0,
+      countries,
+      ageMin: Number(str(fd, 'ageMin')) || undefined,
+      ageMax: Number(str(fd, 'ageMax')) || undefined,
+      startDay: opt(fd, 'startDay') ?? undefined,
+    });
+    const back = `/advertisements/studio?brand=${encodeURIComponent(brandId)}#step-approval`;
+    if (result.problems.length) {
+      throw Object.assign(new Error(`Saved, but not sent yet: ${result.problems.join(' ')}`), { name: 'AdRuleError' });
+    }
+    if (result.sent) return { ok: 'Sent for approval. Someone other than you approves it next.', back };
+    return {
+      ok: result.budgetAsked
+        ? 'Saved. This month’s budget was asked for too. Once someone else approves the budget, press “Send for approval” below.'
+        : 'Saved. Press “Send for approval” below when the budget is ready.',
+      back,
+    };
+  });
+}
+
+/** Three AI suggestions for the ad words. Nothing is saved: the person picks one, edits it and saves. */
+export async function suggestAdWordsAction(brandId: string, assetId: string | null, note: string): Promise<{ options?: AdWords[]; error?: string }> {
+  const actor = await requireAdActor();
+  try {
+    const result = await suggestAdWords(actor, brandId, { assetId, note });
+    if (!result) return { error: 'AI suggestions are not available right now. Write the words yourself, or try again in a minute.' };
+    return { options: result.options };
+  } catch (err) {
+    const e = err as Error;
+    if (e.name === 'AdRuleError') return { error: e.message };
+    return { error: 'Not found, or not allowed for your sign-in.' };
+  }
 }

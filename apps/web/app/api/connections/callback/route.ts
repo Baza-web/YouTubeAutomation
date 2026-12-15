@@ -35,16 +35,16 @@ export async function GET(request: NextRequest) {
       // connection itself the next time its owner opens it.
       return NextResponse.redirect(`${origin}/connected?platform=${platform}`);
     }
-    if (toAds) brandPage = `${origin}/advertisements/accounts?brand=${encodeURIComponent(brand.id)}`;
+    if (toAds) brandPage = `${origin}/advertisements/studio?brand=${encodeURIComponent(brand.id)}`;
     const connection = await socialConnectionService.confirmConnection(brand.id, platform);
     if (toAds) {
       const ok = connection.status === 'CONNECTED';
       const text = ok
-        ? 'Facebook is connected for this brand. Pick its ad accounts below.'
+        ? 'Facebook is connected for this brand. Now choose its ad account below.'
         : connection.status === 'FAILED'
-          ? 'Facebook did not connect: the sign-in was cancelled or refused. Press Connect to try again.'
+          ? 'Facebook did not connect: the sign-in was cancelled or refused. Press “Sign in with Facebook” to try again.'
           : 'The Facebook sign-in is not finished yet. If you completed it, reload this page in a moment.';
-      return NextResponse.redirect(`${brandPage}&${ok ? 'ok' : 'err'}=${encodeURIComponent(text)}#facebook-login`);
+      return NextResponse.redirect(`${brandPage}&${ok ? 'ok' : 'err'}=${encodeURIComponent(text)}${ok ? '#step-account' : '#step-facebook'}`);
     }
     if (connection.status === 'CONNECTED') {
       return NextResponse.redirect(`${brandPage}?notice=${encodeURIComponent(`${name} is connected.`)}#accounts`);
@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${brandPage}?error=${encodeURIComponent(message)}#accounts`);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (brandPage.includes('/advertisements/')) return NextResponse.redirect(`${brandPage}&err=${encodeURIComponent(message)}#facebook-login`);
+    if (brandPage.includes('/advertisements/')) return NextResponse.redirect(`${brandPage}&err=${encodeURIComponent(message)}#step-facebook`);
     return NextResponse.redirect(`${brandPage}?error=${encodeURIComponent(message)}#accounts`);
   }
 }

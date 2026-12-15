@@ -29,3 +29,4 @@ export * from './agents/ad-agents.service.js';
 export type { InsightDraft, Source as InsightSource } from './agents/agent-specs.js';
 export { runningAds, syncBrandAdsNow, runAdSyncPass, setAdSyncGateway, summarise, parseCampaigns, parseAds, parseDailyInsights, SYNC_DAYS } from './remote-sync.js';
 export type { AdSyncGateway, MetricSummary, RemoteAd, RemoteCampaign, RemoteDaily, RunningAccountView, RunningBrandView, RunningCampaignView, SyncResult } from './remote-sync.js';
+export * from './studio.service.js';
