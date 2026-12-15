@@ -373,6 +373,12 @@ export function BrandEngine({
                     decisions, before it lets a clip in.
                   </p>
                 </>
+              ) : approvedSoFar + rejectedSoFar >= TASTE_REFRESH_EVERY ? (
+                <p>
+                  The agent is writing its first note on what this brand uses, from the {approvedSoFar + rejectedSoFar}{' '}
+                  decisions you have made so far. It appears here after its next round, within about 15 minutes. It already
+                  reads your latest decisions before it lets the next clip in.
+                </p>
               ) : (
                 <p>
                   Still learning. The agent writes its first note on what this brand uses after {TASTE_REFRESH_EVERY} approvals or
