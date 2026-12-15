@@ -1812,6 +1812,12 @@ have it too. Auto Post still does not (see above).
   itself, the route stopped at 20, the 5-minute job made one more with the
   page closed, the paid tick box was enforced by the server, forged forms for
   another business and for Auto Post were refused.
+- Live, look-only (nothing pressed): the button, the new hint and the
+  "What the studio has learned" panel show on both AI Studio brands at phone
+  and computer width; Human Studio pages are unchanged; Auto Post has no
+  button. The page sent no making-requests by itself, the new 5-minute job
+  answers 401 without its secret, and a read-only check of every brand's
+  counts before and after showed no change.
 - Not checked: a real reshuffle on a live AI Studio brand (real renders, and
   the new idea rules against the real AI model) — pressing it is the owner's
   call. Time per video on live is an estimate (a minute or two); locally a
