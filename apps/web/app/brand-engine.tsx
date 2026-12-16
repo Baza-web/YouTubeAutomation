@@ -1027,7 +1027,13 @@ function DriveLibrarySection({
             <div className="section-hint" data-drive-scan>
               {driveScan ? (
                 <>
-                  Looking through <strong>{driveScan.folders.toLocaleString('en-US')}</strong> folder{driveScan.folders === 1 ? '' : 's'} inside it.{' '}
+                  {driveScan.folders === 0 ? (
+                    <>This folder has no folders inside it, so its own videos are used. </>
+                  ) : (
+                    <>
+                      Looking through <strong>{driveScan.folders.toLocaleString('en-US')}</strong> folder{driveScan.folders === 1 ? '' : 's'} inside it.{' '}
+                    </>
+                  )}
                   <strong>{driveScan.found.toLocaleString('en-US')}</strong> video{driveScan.found === 1 ? '' : 's'} found so far
                   {driveScan.notOfferedYet > 0 ? <>, {driveScan.notOfferedYet.toLocaleString('en-US')} not shown to you yet</> : null}.{' '}
                   {driveScan.finished
