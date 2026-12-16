@@ -138,6 +138,14 @@ function pickBestFile(hit: PixabayHit): PixabayRendition | null {
   return usable(videos.small) ?? usable(videos.tiny) ?? medium ?? usable(videos.large);
 }
 
+/** Owner-only diagnostics (render-check route): what Pixabay returns for a phrase — ids, tags, lengths. Nothing is downloaded. */
+export async function peekStockSearch(query: string): Promise<Array<{ id: unknown; tags: string; seconds: number }> | null> {
+  const apiKey = process.env.PIXABAY_API_KEY;
+  if (!apiKey) return null;
+  const hits = await searchPixabay(query, apiKey);
+  return hits.map((h) => ({ id: h.id, tags: (h as { tags?: string }).tags ?? '', seconds: h.duration ?? 0 }));
+}
+
 async function searchPixabay(query: string, apiKey: string): Promise<PixabayHit[]> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);

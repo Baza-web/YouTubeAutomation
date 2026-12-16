@@ -47,6 +47,7 @@ export { SKILL_PACKS } from './skills/skill-packs.js';
 export type { SkillPack } from './skills/skill-packs.js';
 export { synthesizeEdgeTtsWavs } from './render/edge-tts-speech.js';
 export { renderStudioSample, isRenderCheckSample } from './render/render-check.js';
+export { peekStockSearch } from './render/pixabay-footage.js';
 export type { RenderCheckSample } from './render/render-check.js';
 export {
   syncDriveQueue,
