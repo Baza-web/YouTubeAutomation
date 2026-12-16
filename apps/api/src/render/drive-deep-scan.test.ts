@@ -138,20 +138,56 @@ test('Videos are found in subfolders several levels down, newest first', async (
 
 test('A product folder with many takes gives only a few; the rest wait', async () => {
   const brand = await makeBrand('cap');
+  const drive = new PretendDrive(10).folder('GB111', 'MAIN').folder('BZ123', 'MAIN'); // 10 files per page
+  for (let i = 0; i < 15; i++) drive.video('GB111', 100 + i, { name: `gb111-${i}.mov` });
+  for (let i = 0; i < 12; i++) drive.video('BZ123', 50 + i, { name: `bz123-${i}.mov` });
+  for (let i = 0; i < 120; i++) drive.video('ELSEWHERE', i % 40, { name: `other-business-${i}.mov` });
+
+  // The search is still working back through an older part of the Drive.
+  // There are 16 free places and only two product folders found so far —
+  // each still gives just its four newest. The free places stay free.
+  await run(brand, drive);
+  assert.equal((await driveScanProgress(brand.id))?.finished, false);
+  assert.deepEqual(
+    (await queuedNames(brand.id)).sort(),
+    ['bz123-10.mov', 'bz123-11.mov', 'bz123-8.mov', 'bz123-9.mov', 'gb111-11.mov', 'gb111-12.mov', 'gb111-13.mov', 'gb111-14.mov'],
+  );
+  assert.equal((await clipsOf(brand.id, 'HELD')).length, 19, 'the other takes of the same two products wait');
+
+  // Another run while the search is still going: still no more from those two folders.
+  await run(brand, drive);
+  assert.equal((await driveScanProgress(brand.id))?.finished, false);
+  assert.equal((await clipsOf(brand.id, 'QUEUED')).length, 8);
+});
+
+test('Only when the whole search has finished and every folder has had its turn does a folder give more', async () => {
+  const brand = await makeBrand('round');
   const drive = new PretendDrive().folder('GB111', 'MAIN').folder('BZ123', 'MAIN');
   for (let i = 0; i < 15; i++) drive.video('GB111', 100 + i, { name: `gb111-${i}.mov` });
   for (let i = 0; i < 12; i++) drive.video('BZ123', 50 + i, { name: `bz123-${i}.mov` });
-  drive.video('MAIN', 1, { name: 'loose.mov' });
 
-  // First run: 4 newest from each product folder + the loose one, then — because
-  // nothing else is on offer — the free places go to the two folders in turn.
+  // A small Drive: one run reaches the oldest video, so it is known there are
+  // only these two folders. The free places are then shared between them.
   await run(brand, drive);
+  assert.equal((await driveScanProgress(brand.id))?.finished, true);
   const queued = await clipsOf(brand.id, 'QUEUED');
   assert.equal(queued.length, DRIVE_PULL_LIMIT);
-  const first9 = ['gb111-14.mov', 'gb111-13.mov', 'gb111-12.mov', 'gb111-11.mov', 'bz123-11.mov', 'bz123-10.mov', 'bz123-9.mov', 'bz123-8.mov', 'loose.mov'];
-  for (const name of first9) assert.ok(queued.some((clip) => clip.fileName === name), `${name} should be in line`);
   const perFolder = (id: string) => queued.filter((clip) => clip.folderId === id).length;
   assert.ok(Math.abs(perFolder('GB111') - perFolder('BZ123')) <= 1, 'the extra places are shared out evenly');
+});
+
+test('Videos sitting directly in the main folder are not limited to a few', async () => {
+  const brand = await makeBrand('flat');
+  const drive = new PretendDrive(10).folder('GB111', 'MAIN'); // 10 files per page
+  for (let i = 0; i < 12; i++) drive.video('MAIN', 200 + i, { name: `loose-${i}.mov` });
+  for (let i = 0; i < 9; i++) drive.video('GB111', 100 + i, { name: `gb111-${i}.mov` });
+  for (let i = 0; i < 40; i++) drive.video('ELSEWHERE', i);
+
+  await run(brand, drive);
+  assert.equal((await driveScanProgress(brand.id))?.finished, false);
+  const queued = await clipsOf(brand.id, 'QUEUED');
+  assert.equal(queued.filter((clip) => clip.folderId === 'MAIN').length, 12, 'all twelve loose videos');
+  assert.equal(queued.filter((clip) => clip.folderId === 'GB111').length, PER_FOLDER_LIMIT, 'four from the product folder');
 });
 
 test('With plenty of folders to choose from, no folder gives more than its share', async () => {
@@ -196,6 +232,8 @@ test('A rejected clip still counts towards its folder; one the agent set aside d
   assert.deepEqual(chooseFromHeld(held, new Map(), 1, false), ['a5']);
   // No room, nothing chosen.
   assert.deepEqual(chooseFromHeld(held, new Map(), 0, true), []);
+  // The main folder itself is never "full".
+  assert.deepEqual(chooseFromHeld(held, new Map([['A', 9]]), 1, false, 'A'), ['a5']);
 });
 
 test('A new video added later is picked up ahead of older ones still waiting', async () => {

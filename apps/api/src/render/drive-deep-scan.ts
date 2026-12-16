@@ -33,7 +33,7 @@ import { contentFingerprint, duplicateReason, type DriveListedFile, type DriveLi
  * Nothing here changes anything in Drive: listing only.
  */
 
-/** Most files taken from one folder before every other folder has had its turn. */
+/** Most files taken from one folder inside the main folder before every other folder has had its turn. */
 export const PER_FOLDER_LIMIT = 4;
 /** A file bigger than this is passed over: it cannot be fetched and prepared inside one request. */
 export const MAX_DEEP_VIDEO_BYTES = 200 * 1024 * 1024;
@@ -112,19 +112,29 @@ interface HeldRow {
 
 /**
  * Which HELD clips go into the queue next. Newest first, skipping any
- * folder that has already given PER_FOLDER_LIMIT. With `goRoundAgain`, the
- * places still free after that are filled from the folders that have given
- * the fewest, one at a time, so no folder runs ahead of the others.
+ * folder that has already given PER_FOLDER_LIMIT. Videos sitting directly in
+ * the main folder (`openFolderId`) are not limited: the main folder is not a
+ * product folder. With `goRoundAgain` — only once the whole search has
+ * finished, so no folder is still waiting to be found — the places still
+ * free after that are filled from the folders that have given the fewest,
+ * one at a time, so no folder runs ahead of the others.
  */
-export function chooseFromHeld(held: HeldRow[], takenByFolder: Map<string, number>, room: number, goRoundAgain: boolean): string[] {
+export function chooseFromHeld(
+  held: HeldRow[],
+  takenByFolder: Map<string, number>,
+  room: number,
+  goRoundAgain: boolean,
+  openFolderId: string | null = null,
+): string[] {
   if (room <= 0) return [];
   const taken = new Map(takenByFolder);
   const key = (row: HeldRow) => row.folderId ?? '';
+  const open = (row: HeldRow) => openFolderId !== null && row.folderId === openFolderId;
   const picks: string[] = [];
   const rest: HeldRow[] = [];
   for (const row of held) {
     const count = taken.get(key(row)) ?? 0;
-    if (picks.length < room && count < PER_FOLDER_LIMIT) {
+    if (picks.length < room && (open(row) || count < PER_FOLDER_LIMIT)) {
       picks.push(row.id);
       taken.set(key(row), count + 1);
     } else {
@@ -149,7 +159,7 @@ export function chooseFromHeld(held: HeldRow[], takenByFolder: Map<string, numbe
   return picks;
 }
 
-async function planPicks(brandId: string, limit: number, goRoundAgain: boolean): Promise<{ picks: string[]; room: number }> {
+async function planPicks(brandId: string, rootId: string, limit: number, goRoundAgain: boolean): Promise<{ picks: string[]; room: number }> {
   const [queued, takenRows, held] = await Promise.all([
     prisma.driveSourceClip.count({ where: { brandId, status: 'QUEUED' } }),
     prisma.driveSourceClip.groupBy({ by: ['folderId'], where: { brandId, status: { in: TAKEN }, folderId: { not: null } }, _count: { _all: true } }),
@@ -161,7 +171,7 @@ async function planPicks(brandId: string, limit: number, goRoundAgain: boolean):
   ]);
   const room = limit - queued;
   const taken = new Map(takenRows.map((row) => [row.folderId ?? '', row._count._all]));
-  return { picks: chooseFromHeld(held, taken, room, goRoundAgain), room };
+  return { picks: chooseFromHeld(held, taken, room, goRoundAgain, rootId), room };
 }
 
 /**
@@ -326,7 +336,7 @@ export async function syncDeepDriveQueue(
   // that have not had their share yet.
   for (let page = 0; !doneAt && page < BACKLOG_PAGES_PER_RUN && Date.now() < deadline; page++) {
     if (page > 0) {
-      const plan = await planPicks(brand.id, opts.limit, false);
+      const plan = await planPicks(brand.id, rootId, opts.limit, false);
       if (plan.picks.length >= plan.room) break;
     }
     const result = await lister.list({
@@ -349,8 +359,10 @@ export async function syncDeepDriveQueue(
     await save();
   }
 
-  // 5. Move the chosen clips into the queue.
-  const { picks } = await planPicks(brand.id, opts.limit, true);
+  // 5. Move the chosen clips into the queue. A folder gives more than its
+  // share only when the search has reached the oldest video: until then
+  // there may be folders not found yet, and they come first.
+  const { picks } = await planPicks(brand.id, rootId, opts.limit, doneAt !== null);
   if (picks.length === 0) return 0;
   const moved = await prisma.driveSourceClip.updateMany({
     where: { id: { in: picks }, brandId: brand.id, status: 'HELD' },
