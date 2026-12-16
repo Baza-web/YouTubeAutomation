@@ -30,8 +30,10 @@ FOOTAGE is never spoken or shown: it only chooses the free stock clips
 that play behind the voice, one after another. Give exactly five plain
 English phrases of one to three words each, in the order the script
 mentions things, each naming something a camera can simply film (for
-example: blue sapphire ring, jeweler workbench, ocean waves). No brand
-names, no people's names, no abstract ideas, no text or logos.`;
+example: blue sapphire ring, gemstone closeup, ocean waves). Use
+everyday words a stock library would label a clip with, and name the
+video's main subject in most phrases. No brand names, no people's
+names, no abstract ideas, no text or logos.`;
 
 const KIDS_SAFETY_ADDENDUM = `This content is MADE FOR KIDS (COPPA — under-13 audience). Hard
 constraints, not suggestions: nothing frightening, violent, or sexual;

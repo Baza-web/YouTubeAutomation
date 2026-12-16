@@ -37,6 +37,8 @@ interface PixabayRendition {
 interface PixabayHit {
   id?: number;
   duration?: number;
+  /** Comma-separated words the uploader described the clip with — the only honest sign of what is in it. */
+  tags?: string;
   videos: {
     medium?: PixabayRendition;
     small?: PixabayRendition;
@@ -50,6 +52,8 @@ export interface FootageClip {
   bytes: Buffer;
   seconds: number;
   query: string;
+  /** The clip's own description words, kept so a check can show what was picked and why. */
+  tags: string;
 }
 
 /** `clipForQuery[i]` is the index in `clips` to show while query i's part of the script is spoken. */
@@ -129,6 +133,49 @@ export function footageQueries(cards: Array<{ text: string; kind?: string }>, to
   return cards.map((card) => (card.kind === 'cta' ? topicQuery : keywordsFrom(card.text) || topicQuery));
 }
 
+/** Plain lowercase words of a phrase or tag list ("breaking-wave, Sea Foam" -> breaking, wave, sea, foam). */
+function wordsOf(text: string): string[] {
+  return text.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3);
+}
+
+/** "sapphires" ~ "sapphire", "jeweler" ~ "jewelry", "roll" ~ "rolling" — but not "waves" ~ "waving". */
+function sameWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  // Only endings may differ (s, es, ing, ry): "blue" is not "blueprint", "hand" is not "handwashing".
+  if (long.length - short.length > 3) return false;
+  const need = short.length <= 4 ? short.length : Math.max(5, short.length - 2);
+  return short.slice(0, need) === long.slice(0, need);
+}
+
+function countMatches(words: string[], tagWords: string[]): number {
+  return words.filter((w) => tagWords.some((t) => sameWord(w, t))).length;
+}
+
+/**
+ * How well a clip fits one phrase of this video. Pixabay's search returns
+ * anything matching ANY word (seen live: "raw gemstone" -> a pasta
+ * machine, "jeweler workbench" -> a model aeroplane, "waves roll" -> a
+ * cartoon pig with cinnamon rolls), so its ranking cannot be trusted.
+ * The clip's own tags can: a word of the phrase found there counts 3, and
+ * every other word this video is about (its topic and its other phrases)
+ * counts 1 — which is what lets a ring clip beat the aeroplane for
+ * "jeweler workbench". Below the bar the phrase gets no clip of its own
+ * and keeps showing its neighbour's, which is always better than a cut
+ * to something unrelated.
+ */
+export function clipFit(tags: string, phrase: string, videoWords: string[]): { score: number; ok: boolean } {
+  const tagWords = wordsOf(tags);
+  const own = wordsOf(phrase).filter((w) => !FILLER_WORDS.has(w));
+  const ownHits = countMatches(own, tagWords);
+  const others = videoWords.filter((w) => !own.some((o) => sameWord(o, w)));
+  const otherHits = countMatches(others, tagWords);
+  const generated = /\bai[- ]generated\b/i.test(tags) ? 1 : 0;
+  const score = ownHits * 3 + otherHits - generated;
+  const ok = own.length > 0 && (ownHits === own.length || (ownHits >= 1 && score >= 4) || otherHits >= 3);
+  return { score, ok };
+}
+
 /** Sharpest rendition that is still quick to download: 1280x720 if small enough, else the smaller ones. */
 function pickBestFile(hit: PixabayHit): PixabayRendition | null {
   const { videos } = hit;
@@ -151,7 +198,7 @@ async function searchPixabay(query: string, apiKey: string): Promise<PixabayHit[
   const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
   try {
     const res = await fetch(
-      `https://pixabay.com/api/videos/?key=${encodeURIComponent(apiKey)}&q=${encodeURIComponent(query)}&safesearch=true&per_page=10`,
+      `https://pixabay.com/api/videos/?key=${encodeURIComponent(apiKey)}&q=${encodeURIComponent(query)}&safesearch=true&per_page=20`,
       { signal: controller.signal },
     );
     if (!res.ok) return [];
@@ -189,9 +236,9 @@ async function downloadClip(url: string): Promise<Buffer | null> {
  * free: Pixabay's API costs nothing.
  *
  * Best-effort like the single-clip version was: no key, no results or a
- * slow network gives fewer clips or null, never a failed render. A
- * phrase that finds nothing borrows a clip found for the video's topic,
- * and the same clip is never picked twice. Searches run together and so
+ * slow network gives fewer clips or null, never a failed render. Clips
+ * are chosen by their own tags (see clipFit), never by search order
+ * alone, and the same clip is never picked twice. Searches run together and so
  * do downloads, so the whole step stays around 15 s at worst.
  */
 export async function fetchStockFootageSet(queries: string[], topic: string): Promise<FootageSet | null> {
@@ -209,18 +256,47 @@ export async function fetchStockFootageSet(queries: string[], topic: string): Pr
 
     const [topicHits, ...perQuery] = await Promise.all([searchPixabay(topicQuery, apiKey), ...unique.map((q) => searchPixabay(q, apiKey))]);
 
-    const usedIds = new Set<number | string>();
-    const pick = (hits: PixabayHit[]): { file: PixabayRendition; seconds: number } | null => {
-      for (const hit of hits) {
+    // Every clip any of the searches found is a candidate for every
+    // phrase: the best clip for "jeweler workbench" is often one that
+    // turned up under "diamond ring".
+    interface Candidate { id: number | string; file: PixabayRendition; seconds: number; tags: string; from: number; rank: number }
+    const pool = new Map<number | string, Candidate>();
+    [...perQuery, topicHits].forEach((hits, from) => {
+      hits.forEach((hit, rank) => {
         const file = pickBestFile(hit);
         const id = hit.id ?? file?.url;
-        if (!file || id === undefined || usedIds.has(id)) continue;
-        usedIds.add(id);
-        return { file, seconds: typeof hit.duration === 'number' && hit.duration > 0 ? hit.duration : 0 };
+        if (!file || id === undefined || pool.has(id)) return;
+        pool.set(id, { id, file, seconds: typeof hit.duration === 'number' && hit.duration > 0 ? hit.duration : 0, tags: hit.tags ?? '', from, rank });
+      });
+    });
+    const videoWords = [...new Set([...wordsOf(topic), ...unique.flatMap(wordsOf)].filter((w) => !FILLER_WORDS.has(w)))];
+
+    const usedIds = new Set<number | string>();
+    const candidates = [...pool.values()];
+    const chosen: Array<Candidate | null> = [];
+    unique.forEach((phrase, i) => {
+      let best: Candidate | null = null;
+      let bestValue = -Infinity;
+      for (const c of candidates) {
+        if (usedIds.has(c.id)) continue;
+        const fit = clipFit(c.tags, phrase, videoWords);
+        if (!fit.ok) continue;
+        // Ties go to a clip found by this phrase's own search, then to Pixabay's order.
+        const value = fit.score + (c.from === i ? 0.5 : 0) - c.rank / 1000;
+        if (value > bestValue) {
+          best = c;
+          bestValue = value;
+        }
       }
-      return null;
-    };
-    const chosen = unique.map((_, i) => pick(perQuery[i]) ?? pick(topicHits));
+      if (best) usedIds.add((best as Candidate).id);
+      chosen.push(best);
+    });
+    // Tags that say nothing at all (or a search that found only unrelated
+    // clips): one plain topic clip, as before, is still better than none.
+    if (!chosen.some((c) => c !== null)) {
+      const first = candidates.find((c) => c.from === unique.length) ?? candidates[0];
+      if (first) chosen[0] = first;
+    }
 
     const downloaded = await Promise.all(chosen.map((c) => (c ? downloadClip(c.file.url) : Promise.resolve(null))));
 
@@ -230,15 +306,16 @@ export async function fetchStockFootageSet(queries: string[], topic: string): Pr
       const bytes = downloaded[i];
       if (bytes && chosen[i]) {
         clipOfUnique[i] = clips.length;
-        clips.push({ bytes, seconds: chosen[i]!.seconds, query });
+        clips.push({ bytes, seconds: chosen[i]!.seconds, query, tags: chosen[i]!.tags });
       } else {
         clipOfUnique[i] = -1;
       }
     });
     if (clips.length === 0) return null;
 
-    // A phrase whose clip is missing shows the nearest earlier clip (or
-    // the first one there is), so every part of the video has a picture.
+    // A phrase with no clip of its own (nothing fitting, or a failed
+    // download) shows the nearest earlier clip, or the first one there is,
+    // so every part of the video has a picture.
     let last = clipOfUnique.find((c) => c >= 0) ?? 0;
     const filled = clipOfUnique.map((c) => {
       if (c >= 0) last = c;

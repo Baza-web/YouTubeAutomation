@@ -253,6 +253,8 @@ export interface RenderInfo {
   clips: number;
   segments: number;
   queries: string[];
+  /** For each stock clip used: the phrase it was picked for and the clip's own tags. */
+  picked: Array<{ phrase: string; tags: string }>;
 }
 
 /**
@@ -449,6 +451,7 @@ export class FfmpegVideoRenderer implements VideoRenderer {
           clips: footagePaths.length,
           segments: segments.length,
           queries,
+          picked: (footage?.clips ?? []).map((c) => ({ phrase: c.query, tags: c.tags.slice(0, 160) })),
         },
       };
     } finally {

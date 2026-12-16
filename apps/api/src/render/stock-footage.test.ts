@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FfmpegVideoRenderer, planSegments } from './ffmpeg-video-renderer.js';
-import { fetchStockFootageSet, footageQueries, keywordsFrom, parseFootageLine } from './pixabay-footage.js';
+import { clipFit, fetchStockFootageSet, footageQueries, keywordsFrom, parseFootageLine } from './pixabay-footage.js';
 
 const run = promisify(execFile);
 
@@ -18,6 +18,7 @@ let dir = '';
 let searches: string[] = [];
 let failDownloads = new Set<string>();
 let emptySearches = new Set<string>();
+let extraTags: Record<string, string> = {};
 const realFetch = globalThis.fetch;
 
 function colourOf(query: string): string {
@@ -44,6 +45,7 @@ before(async () => {
       const hits = [1, 2].map((n) => ({
         id: `${name}-${n}`,
         duration: 4,
+        tags: extraTags[q] ?? `${q.toLowerCase().split(' ').join(', ')}, test`,
         videos: { medium: { url: `https://cdn.pixabay.com/test/${name}.mp4?n=${n}`, width: 1280, height: 720, size: clipBytes[name].length } },
       }));
       return new Response(JSON.stringify({ hits }), { status: 200 });
@@ -67,6 +69,7 @@ function reset() {
   searches = [];
   failDownloads = new Set();
   emptySearches = new Set();
+  extraTags = {};
   process.env.PIXABAY_API_KEY = 'test-key';
 }
 
@@ -125,13 +128,65 @@ test('a different clip for each phrase; repeated phrases share one', async () =>
   assert.deepEqual(set.clips.map((c) => c.seconds), [4, 4, 4]);
 });
 
-test('a phrase that finds nothing borrows a clip found for the topic', async () => {
+// Tags copied from what the live library really returned on 2026-12-16.
+const GEM_VIDEO = ['sapphires', 'blue', 'sapphire', 'ring', 'jeweler', 'workbench', 'raw', 'gemstone', 'colorful', 'gemstones', 'diamond', 'hand'];
+const PASTA = 'cook, meal, food, carbohydrates, raw, nourishment, dough, flour, baked goods, pasta, pasta machine';
+const GEM = 'diamond, gemstone, jewel, precious stone, falling, floating, tumbling, rotation, sparkle, brilliance, luxury, wealth';
+const PLANE = 'scale model, Arado Ar 196, seaplane, floatplane, aircraft, model airplane, aviation, hobby, modelmaking, workbench, blueprint';
+const RING = 'ring, jewelry, hand, finger, try-on, blue gemstone, gemstone, luxury, jewelry store, display, gold, silver, engagement ring';
+const PIG = 'pig, piglet, cartoon, 3D-animation, animal, pink, waving, basket, bread, pastry, croissant, cinnamon-roll, bakery';
+const WAVE = 'wave, sea, ocean, rock, shoreline, coast, splash, seafoam, surf, sunset, golden-hour, seascape, water, breaking-wave, rolling-wave';
+
+test('clips are judged by their own tags: the pasta, the model aeroplane and the cartoon pig are turned down', () => {
+  assert.equal(clipFit(PASTA, 'raw gemstone', GEM_VIDEO).ok, false);
+  assert.equal(clipFit(GEM, 'raw gemstone', GEM_VIDEO).ok, true);
+  assert.equal(clipFit(PLANE, 'jeweler workbench', GEM_VIDEO).ok, false);
+  assert.equal(clipFit(RING, 'jeweler workbench', GEM_VIDEO).ok, true);
+  assert.ok(clipFit(RING, 'jeweler workbench', GEM_VIDEO).score > clipFit(PLANE, 'jeweler workbench', GEM_VIDEO).score);
+  const ocean = ['ocean', 'waves', 'sunrise', 'wakes', 'roll', 'sunlight', 'spills', 'awake'];
+  assert.equal(clipFit(PIG, 'waves roll', ocean).ok, false);
+  assert.equal(clipFit(WAVE, 'waves roll', ocean).ok, true);
+});
+
+test('a search that returns only unrelated clips gives that phrase no clip of its own', async () => {
+  reset();
+  extraTags['jeweler workbench'] = PLANE;
+  const set = await fetchStockFootageSet(['sapphire ring', 'jeweler workbench', 'raw gemstone'], 'topic');
+  assert.ok(set);
+  assert.equal(set.clips.length, 2);
+  assert.ok(set.clips.every((c) => !c.tags.includes('aircraft')));
+  // Its part of the video keeps showing the clip before it.
+  assert.deepEqual(set.clipForQuery, [0, 0, 1]);
+});
+
+test('a phrase whose own search is poor takes a fitting clip another phrase found', async () => {
+  reset();
+  extraTags['jeweler workbench'] = PLANE;
+  extraTags['diamond ring hand'] = RING;
+  const set = await fetchStockFootageSet(['jeweler workbench', 'diamond ring hand'], 'topic');
+  assert.ok(set);
+  assert.equal(set.clips.length, 2);
+  assert.ok(set.clips[0].tags.startsWith('ring, jewelry'), set.clips[0].tags);
+  assert.equal(set.clips[0].query, 'jeweler workbench');
+});
+
+test('a phrase that finds nothing keeps showing the clip before it', async () => {
   reset();
   emptySearches.add('nothing here');
   const set = await fetchStockFootageSet(['sapphire', 'nothing here'], 'topic');
   assert.ok(set);
-  assert.equal(set.clips.length, 2);
-  assert.ok(set.clips[1].bytes.equals(clipBytes.topic));
+  assert.equal(set.clips.length, 1);
+  assert.deepEqual(set.clipForQuery, [0, 0]);
+});
+
+test('if no clip fits any phrase, one plain topic clip is still used', async () => {
+  reset();
+  extraTags['sapphire'] = PASTA;
+  extraTags['workbench'] = PIG;
+  const set = await fetchStockFootageSet(['sapphire', 'workbench'], 'topic');
+  assert.ok(set);
+  assert.equal(set.clips.length, 1);
+  assert.ok(set.clips[0].bytes.equals(clipBytes.topic));
 });
 
 test('a failed download is skipped and its part shows the clip before it', async () => {
