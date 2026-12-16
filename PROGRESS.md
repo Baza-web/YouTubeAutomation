@@ -1822,3 +1822,27 @@ have it too. Auto Post still does not (see above).
   the new idea rules against the real AI model) — pressing it is the owner's
   call. Time per video on live is an estimate (a minute or two); locally a
   render took 2–11 seconds with the stand-in voice and no stock footage.
+
+## AI Studio videos: several matching clips per video (2026-12-16)
+
+Asked: look at MoneyPrinterTurbo (github.com/harry0703/MoneyPrinterTurbo, MIT) and, if it helps, use it so AI Studio makes videos for free.
+
+What it is: a Python desktop/server app that turns a topic into a short video (AI script, free Edge voice, free Pexels/Pixabay clips, subtitles, music). AI Studio already used the same free recipe (built on 2026-12-04 from the original MoneyPrinter request).
+
+Not installed as an app, on purpose:
+- It needs an always-on computer (Python, 4 CPU cores / 4 GB). The site runs on Vercel functions, which cannot host it; it would mean a separate server (nothing is installed on the VPS without approval).
+- Its bundled music is, in its own README's words, "from YouTube videos" with possible copyright issues. Not safe for real channels.
+- It has its own publish buttons, which would go around the approval step. Posting must stay behind approval.
+- Most of its newer features are paid third-party video services.
+
+What was taken (idea only, written fresh, no code copied): the background now changes with the script instead of one clip looping for the whole video.
+- `render/pixabay-footage.ts`: `footageQueries` gives one search phrase per spoken card, `fetchStockFootageSet` finds and downloads up to 6 different clips together (safe search on, never the same clip twice, a phrase with no result borrows a topic clip, a failed download is skipped). Prefers the 1280x720 file when it is under 12 MB (was 960x540).
+- `render/ffmpeg-video-renderer.ts`: `planSegments` cuts the background to the voice — the picture changes when the next card starts, no shot longer than 5 s, a reused clip carries on from where it stopped. `renderToBytes` makes the file without storing it; `render` stores it as before. Order of backgrounds is unchanged: the brand's own Drive clip, then the paid AI image (only if the brand turned it on), then free stock clips, then the plain animated background.
+- `render/ai-script-writer.ts`: scripts written from now on end with a `FOOTAGE:` line (five plain search phrases in script order; child-friendly subjects only for kids brands). It is never spoken or shown. Scripts already in the backlog have no such line, so phrases are picked from their spoken words.
+- Still free: Pixabay's API and the Edge voice cost nothing. No new keys, no database change.
+
+Fix found on the way (Reshuffle, shipped 2026-12-15): the two routes that make follow-up videos after a Reshuffle (`/api/drive-library/refill`, `/api/cron/reshuffle-fill`) were not in `next.config.mjs`'s file-tracing list, so on the live server they had no ffmpeg and no speech data. The first new video (made in the brand page's own function) would have worked; the following ones would have come out as placeholder entries with no playable file, and Human Studio clips loaded there would have had no music or hook text. Local tests could not see this because the test machine has its own ffmpeg. Both routes now carry the files (checked in the build's trace files). Nobody had pressed Reshuffle on live before the fix.
+
+Owner-only check: `GET /api/render-check?check=1&sample=gems|kids|plain` makes one sample video on the live server from fixed text and returns the file. It reads and writes no brand, video or storage. Anyone but the signed-in owner gets 404.
+
+Tests: `npm run test:footage` (14) — phrase picking, the FOOTAGE line, shot planning, clip selection and failures against a stand-in for Pixabay, and three real ffmpeg renders (several clips, no key, Drive clip). All other suites still pass.

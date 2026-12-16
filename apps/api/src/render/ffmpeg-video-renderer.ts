@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { VideoRenderer } from './renderer.interface.js';
 import { synthesizeVoiceTrack, type CardTiming } from './speech.js';
-import { fetchStockFootage } from './pixabay-footage.js';
+import { fetchStockFootageSet, footageQueries } from './pixabay-footage.js';
 import { generateAiBackgroundImage } from './gemini-image-background.js';
 import { resolveFfmpegPath } from './ffmpeg-path.js';
 
@@ -44,6 +44,9 @@ const FPS = 30;
 const MAX_TOTAL_SECONDS = 48;
 export const OUTRO_PAD_SECONDS = 1.2;
 const WRAP_COLUMNS = 22;
+/** Longest stretch one stock clip stays on screen before the picture changes. */
+const MAX_SEGMENT_SECONDS = 5;
+const MIN_SEGMENT_SECONDS = 0.8;
 
 // A small fixed palette, picked per brand from a hash of its slug so the
 // same brand always renders in the same color but different brands don't
@@ -198,6 +201,60 @@ export async function synthesizeWithinBudget(cards: Card[]): Promise<{ cards: Ca
   return { cards: working, track };
 }
 
+/** One stretch of the background: which stock clip, where in it to start, and for how long. */
+export interface BackgroundSegment {
+  clip: number;
+  offset: number;
+  seconds: number;
+}
+
+/**
+ * Cuts the background into short stretches that follow the voice: the
+ * picture changes when the next card starts, and a card that runs long is
+ * split so no single shot sits for more than a few seconds. A clip used
+ * again continues from where it stopped instead of replaying its opening.
+ * `clipSeconds[i]` is clip i's real length (0 if unknown).
+ */
+export function planSegments(
+  timings: CardTiming[],
+  totalSeconds: number,
+  clipForCard: number[],
+  clipSeconds: number[],
+): BackgroundSegment[] {
+  const segments: BackgroundSegment[] = [];
+  const playhead = clipSeconds.map(() => 0);
+  for (let i = 0; i < timings.length; i++) {
+    const start = i === 0 ? 0 : timings[i].start;
+    const end = i === timings.length - 1 ? totalSeconds : timings[i + 1].start;
+    const length = end - start;
+    if (length <= 0) continue;
+    if (length < MIN_SEGMENT_SECONDS && segments.length > 0) {
+      segments[segments.length - 1].seconds += length;
+      continue;
+    }
+    const clip = Math.max(0, Math.min(clipSeconds.length - 1, clipForCard[i] ?? 0));
+    const parts = Math.ceil(length / MAX_SEGMENT_SECONDS);
+    const partSeconds = length / parts;
+    for (let p = 0; p < parts; p++) {
+      const known = clipSeconds[clip] > 0 ? clipSeconds[clip] : 0;
+      let offset = playhead[clip];
+      if (known && offset + partSeconds > known) offset = 0;
+      segments.push({ clip, offset, seconds: partSeconds });
+      playhead[clip] = offset + partSeconds;
+    }
+  }
+  return segments;
+}
+
+/** What a finished render was actually made from — for logs and the owner-only check. */
+export interface RenderInfo {
+  seconds: number;
+  background: 'drive-clip' | 'ai-image' | 'stock-clips' | 'gradient';
+  clips: number;
+  segments: number;
+  queries: string[];
+}
+
 /**
  * Real, free VideoRenderer: no headless browser, no per-video API cost.
  * Turns the AI script-writer's lemo-opuscar beat sheet (HOOK/SETUP/TURN/
@@ -238,6 +295,34 @@ export class FfmpegVideoRenderer implements VideoRenderer {
     useAiBackground?: boolean,
     driveClipBuffer?: Buffer | null,
   ): Promise<string> {
+    const { bytes, info } = await this.renderToBytes(scriptText, brandSlug, renderStyle, topic, useAiBackground, driveClipBuffer);
+    console.log(`[render] ${brandSlug}/${contentItemId}: ${info.seconds}s, background ${info.background}, ${info.clips} clip(s) in ${info.segments} shot(s)`);
+
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      const { put } = await import('@vercel/blob');
+      const blob = await put(`renders/${brandSlug}/${contentItemId}.mp4`, bytes, {
+        access: 'public',
+        contentType: 'video/mp4',
+        addRandomSuffix: false,
+      });
+      return blob.url;
+    }
+
+    const assetPath = join(this.outputRoot, brandSlug, `${contentItemId}.mp4`);
+    await mkdir(dirname(assetPath), { recursive: true });
+    await writeFile(assetPath, bytes);
+    return assetPath;
+  }
+
+  /** Makes the video and hands back the file itself — nothing is stored anywhere. */
+  async renderToBytes(
+    scriptText: string,
+    brandSlug: string,
+    renderStyle: string | null,
+    topic?: string,
+    useAiBackground?: boolean,
+    driveClipBuffer?: Buffer | null,
+  ): Promise<{ bytes: Buffer; info: RenderInfo }> {
     const parsedCards = parseBeats(scriptText);
     const { cards, track } = await synthesizeWithinBudget(parsedCards);
     const totalSeconds = Math.ceil(track.totalSeconds + OUTRO_PAD_SECONDS);
@@ -275,27 +360,58 @@ export class FfmpegVideoRenderer implements VideoRenderer {
         await writeFile(aiImagePath, aiBytes);
       }
     }
-    const footage = driveClipPath || aiImagePath ? null : await fetchStockFootage(topic ?? brandSlug);
-    const footagePath = footage ? join(workDir, 'footage.mp4') : null;
-    if (footage && footagePath) await writeFile(footagePath, footage);
-    // Drive clip and Pixabay footage are both full-motion video, so they
-    // get identical ffmpeg treatment (loop if short, trim if long) —
-    // only which file feeds it differs.
-    const videoBackgroundPath = driveClipPath ?? footagePath;
+    // Stock footage is several short clips, one per part of the script,
+    // cut together so the picture changes with the voice (planSegments).
+    const queries = driveClipPath || aiImagePath ? [] : footageQueries(cards, topic ?? brandSlug, scriptText);
+    const footage = queries.length > 0 ? await fetchStockFootageSet(queries, topic ?? brandSlug) : null;
+    const footagePaths: string[] = [];
+    if (footage) {
+      for (let i = 0; i < footage.clips.length; i++) {
+        const clipPath = join(workDir, `footage-${i}.mp4`);
+        await writeFile(clipPath, footage.clips[i].bytes);
+        footagePaths.push(clipPath);
+      }
+    }
+    const segments = footage
+      ? planSegments(track.timings, totalSeconds, footage.clipForQuery, footage.clips.map((c) => c.seconds))
+      : [];
+    // A Drive clip is one full-motion video: loop if short, trim if long.
+    const videoBackgroundPath = driveClipPath;
 
     try {
       const ffmpegPath = await resolveFfmpegPath();
       const musicFadeOutStart = Math.max(0, totalSeconds - 2);
-      const backgroundInputArgs = aiImagePath
-        ? ['-loop', '1', '-i', aiImagePath]
-        : videoBackgroundPath
-          ? ['-stream_loop', '-1', '-i', videoBackgroundPath]
-          : ['-f', 'lavfi', '-i', `gradients=s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${totalSeconds}:c0=${primaryColor}:c1=${secondaryColor}:speed=0.02`];
-      const backgroundFilter = aiImagePath
-        ? `[0:v]scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS}`
-        : videoBackgroundPath
-          ? `[0:v]scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,trim=duration=${totalSeconds},fps=${FPS}`
-          : `[0:v]zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS}`;
+      const fill = `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1`;
+      let backgroundInputArgs: string[];
+      let backgroundFilter: string;
+      if (aiImagePath) {
+        backgroundInputArgs = ['-loop', '1', '-i', aiImagePath];
+        backgroundFilter = `[0:v]${fill},zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS}`;
+      } else if (videoBackgroundPath) {
+        backgroundInputArgs = ['-stream_loop', '-1', '-i', videoBackgroundPath];
+        backgroundFilter = `[0:v]${fill},trim=duration=${totalSeconds},fps=${FPS}`;
+      } else if (segments.length > 0) {
+        // One input per shot: each reads its clip from its own start point
+        // (looping only if the clip is too short), is cropped to fill the
+        // vertical frame, then the shots are joined end to end with plain
+        // cuts. The last frame is held briefly so the picture can never
+        // end before the voice does.
+        backgroundInputArgs = segments.flatMap((seg) => {
+          const known = footage!.clips[seg.clip].seconds;
+          const loop = !known || seg.offset + seg.seconds + 0.5 > known ? ['-stream_loop', '-1'] : [];
+          return [...loop, '-ss', seg.offset.toFixed(2), '-t', (seg.seconds + 1).toFixed(2), '-i', footagePaths[seg.clip]];
+        });
+        const shots = segments
+          .map((seg, k) => `[${k}:v]${fill},fps=${FPS},trim=duration=${seg.seconds.toFixed(3)},setpts=PTS-STARTPTS[s${k}]`)
+          .join(';');
+        const joined = segments.map((_, k) => `[s${k}]`).join('');
+        backgroundFilter = `${shots};${joined}concat=n=${segments.length}:v=1:a=0,tpad=stop_mode=clone:stop_duration=2`;
+      } else {
+        backgroundInputArgs = ['-f', 'lavfi', '-i', `gradients=s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${totalSeconds}:c0=${primaryColor}:c1=${secondaryColor}:speed=0.02`];
+        backgroundFilter = `[0:v]zoompan=z='min(zoom+0.0008,1.15)':d=1:s=${WIDTH}x${HEIGHT}:fps=${FPS}`;
+      }
+      // Audio inputs come after however many picture inputs there are.
+      const a = segments.length > 0 && !aiImagePath && !videoBackgroundPath ? segments.length : 1;
       await execFileAsync(
         ffmpegPath,
         [
@@ -307,8 +423,8 @@ export class FfmpegVideoRenderer implements VideoRenderer {
           '-f', 'lavfi', '-i', `sine=frequency=${f3}:duration=${totalSeconds}`,
           '-filter_complex',
           `${backgroundFilter},subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout];` +
-            `[2:a][3:a][4:a]amix=inputs=3:duration=longest:dropout_transition=0,volume=0.12,afade=t=in:d=1.5,afade=t=out:st=${musicFadeOutStart}:d=2[music];` +
-            `[1:a][music]amix=inputs=2:duration=longest:dropout_transition=0:weights='1 1'[aout]`,
+            `[${a + 1}:a][${a + 2}:a][${a + 3}:a]amix=inputs=3:duration=longest:dropout_transition=0,volume=0.12,afade=t=in:d=1.5,afade=t=out:st=${musicFadeOutStart}:d=2[music];` +
+            `[${a}:a][music]amix=inputs=2:duration=longest:dropout_transition=0:weights='1 1'[aout]`,
           '-map', '[vout]', '-map', '[aout]',
           '-t', String(totalSeconds),
           '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
@@ -325,21 +441,16 @@ export class FfmpegVideoRenderer implements VideoRenderer {
       );
 
       const bytes = await readFile(outPath);
-
-      if (process.env.BLOB_READ_WRITE_TOKEN) {
-        const { put } = await import('@vercel/blob');
-        const blob = await put(`renders/${brandSlug}/${contentItemId}.mp4`, bytes, {
-          access: 'public',
-          contentType: 'video/mp4',
-          addRandomSuffix: false,
-        });
-        return blob.url;
-      }
-
-      const assetPath = join(this.outputRoot, brandSlug, `${contentItemId}.mp4`);
-      await mkdir(dirname(assetPath), { recursive: true });
-      await writeFile(assetPath, bytes);
-      return assetPath;
+      return {
+        bytes,
+        info: {
+          seconds: totalSeconds,
+          background: aiImagePath ? 'ai-image' : videoBackgroundPath ? 'drive-clip' : segments.length > 0 ? 'stock-clips' : 'gradient',
+          clips: footagePaths.length,
+          segments: segments.length,
+          queries,
+        },
+      };
     } finally {
       await rm(workDir, { recursive: true, force: true });
     }

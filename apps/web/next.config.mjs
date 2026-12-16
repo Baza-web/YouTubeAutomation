@@ -69,6 +69,31 @@ const nextConfig = {
       '../../node_modules/@ffprobe-installer/linux-x64/**',
       '../api/assets/motion-fonts/**',
     ],
+    // AI Studio's Reshuffle makes its follow-up videos in these two routes
+    // (app/api/drive-library/refill and app/api/cron/reshuffle-fill), and
+    // Human Studio's refill polishes clips there. Both were missing from
+    // this map when Reshuffle shipped, so their functions had no ffmpeg
+    // binary and no speech data: a video made there would have come out
+    // as the mock renderer's placeholder path instead of a real file.
+    '/api/drive-library/refill': [
+      '../../node_modules/ffmpeg-static/**',
+      '../../node_modules/@vercel/blob/**',
+      '../../node_modules/text2wav/**',
+      '../api/assets/fonts/**',
+    ],
+    '/api/cron/reshuffle-fill': [
+      '../../node_modules/ffmpeg-static/**',
+      '../../node_modules/@vercel/blob/**',
+      '../../node_modules/text2wav/**',
+      '../api/assets/fonts/**',
+    ],
+    // Owner-only render check (app/api/render-check/route.ts): makes one
+    // sample AI Studio video and returns the file, storing nothing.
+    '/api/render-check': [
+      '../../node_modules/ffmpeg-static/**',
+      '../../node_modules/text2wav/**',
+      '../api/assets/fonts/**',
+    ],
     '/api/cron/niche-agent': [
       '../../node_modules/ffmpeg-static/**',
       '../../node_modules/@vercel/blob/**',

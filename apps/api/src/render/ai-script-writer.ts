@@ -14,6 +14,7 @@ TURN: the one thing that changes — the whole reason this film exists.
 ENDING: echoes the opening image or line; land, don't trail off.
 SOUND: name the ambience bed, the foley, and when music drops out before the turn.
 CTA: like/follow/subscribe, brand-appropriate.
+FOOTAGE: five stock-video search phrases, separated by commas.
 
 Write the actual content for each beat (not the instructions above) in
 one or two concrete sentences per beat — specific images and lines, not
@@ -23,14 +24,22 @@ apart from every other script for this brand.
 
 HOOK and CTA are also shown as large on-screen text, so keep them
 readable at a glance: HOOK is one sentence of 12 words or fewer, CTA is
-8 words or fewer.`;
+8 words or fewer.
+
+FOOTAGE is never spoken or shown: it only chooses the free stock clips
+that play behind the voice, one after another. Give exactly five plain
+English phrases of one to three words each, in the order the script
+mentions things, each naming something a camera can simply film (for
+example: blue sapphire ring, jeweler workbench, ocean waves). No brand
+names, no people's names, no abstract ideas, no text or logos.`;
 
 const KIDS_SAFETY_ADDENDUM = `This content is MADE FOR KIDS (COPPA — under-13 audience). Hard
 constraints, not suggestions: nothing frightening, violent, or sexual;
 no calls to action aimed at adults (no "comment below", no external
 links); no imitation of a real child's voice; no personalized-ad-style
 language. Keep the CTA simple and brand-appropriate for a kids channel
-(e.g. "sing along next time").`;
+(e.g. "sing along next time"). FOOTAGE phrases must be gentle,
+child-friendly subjects only: animals, nature, toys, colours, food.`;
 
 export interface AIScriptWriterOptions {
   apiKey: string;
@@ -64,7 +73,7 @@ export class AIScriptWriter implements ScriptWriter {
       },
       body: JSON.stringify({
         model: this.opts.model ?? 'claude-sonnet-5-5',
-        max_tokens: 700,
+        max_tokens: 800,
         // See ai-idea-generator.ts: this model thinks by default, which
         // otherwise consumes the whole max_tokens budget before writing
         // the actual script.
