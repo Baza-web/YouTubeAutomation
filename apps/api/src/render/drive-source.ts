@@ -265,6 +265,49 @@ export async function listDriveFolderChildren(
 }
 
 /**
+ * Names of particular Drive folders, looked up by id — for folders a brand
+ * uses that the short folder list (listDriveFolders) did not reach, so the
+ * brand page can show a name instead of an id. Read-only; best-effort: a
+ * folder that cannot be looked up is simply left out.
+ */
+export async function driveFolderNamesById(
+  brandSlug: string,
+  connectedAccountId: string,
+  folderIds: string[],
+): Promise<{ id: string; name: string }[]> {
+  const apiKey = process.env.COMPOSIO_API_KEY;
+  const ids = [...new Set(folderIds.filter((id) => id && id !== 'root'))].slice(0, 10);
+  if (!apiKey || ids.length === 0) return [];
+  try {
+    const composio = new Composio({ apiKey });
+    const session = await composio.create(brandSlug, {
+      toolkits: ['googledrive'],
+      connectedAccounts: { googledrive: connectedAccountId },
+    });
+    const found = await Promise.all(
+      ids.map(async (id) => {
+        try {
+          const result = await withTimeout(
+            session.execute('GOOGLEDRIVE_GET_FILE_METADATA', { fileId: id, fields: 'id,name' }),
+            8_000,
+            'Drive folder name',
+          );
+          if (result.resultType !== 'completed') return null;
+          const name = (result.data as { name?: unknown } | undefined)?.name;
+          return typeof name === 'string' && name ? { id, name } : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return found.filter((f): f is { id: string; name: string } => f !== null);
+  } catch (err) {
+    console.error('[drive-source] driveFolderNamesById threw', brandSlug, err);
+    return [];
+  }
+}
+
+/**
  * Lists the connected Drive account's folders (any depth, not just root) so
  * the brand edit form can offer a real picker instead of asking the operator
  * to copy a folder ID out of a Drive URL. Best-effort like everything else

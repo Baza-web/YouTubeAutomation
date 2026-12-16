@@ -56,6 +56,7 @@ export type { DriveFolderRef } from './render/drive-folders.js';
 export {
   syncDriveQueue,
   listDriveFolders,
+  driveFolderNamesById,
   listDriveFolderChildren,
   listOffTopicDriveClips,
   requeueOffTopicDriveClip,

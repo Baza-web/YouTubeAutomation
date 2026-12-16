@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { prisma, socialConnectionService, moodboardService, listDriveFolders, listOffTopicDriveClips, bestTimeService, agentStatus, driveScanProgress } from '@baza/api';
+import { prisma, socialConnectionService, moodboardService, listDriveFolders, driveFolderNamesById, brandDriveFolders, listOffTopicDriveClips, bestTimeService, agentStatus, driveScanProgress } from '@baza/api';
 import type { FacebookPageOption } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { BrandEngine } from '../../brand-engine';
@@ -85,6 +85,11 @@ export default async function BrandEnginePage({
   const driveFolders = driveConnection
     ? await listDriveFolders(brand.slug, driveConnection.composioConnectedAccountId)
     : [];
+  // Folders the brand uses whose names are neither saved nor in that short list: looked up one by one, so the page shows names, not ids.
+  const unnamed = brandDriveFolders(brand).filter((f) => !f.name && f.id !== 'root' && !driveFolders.some((d) => d.id === f.id));
+  if (driveConnection && unnamed.length > 0) {
+    driveFolders.push(...(await driveFolderNamesById(brand.slug, driveConnection.composioConnectedAccountId, unnamed.map((f) => f.id))));
+  }
 
   // Human Studio only: the clips the niche check kept out of the review queue.
   const offTopicClips = brand.contentMode === 'DRIVE_LIBRARY' ? await listOffTopicDriveClips(brand.id) : [];

@@ -135,7 +135,8 @@ export function DriveFolderBrowser({
               {currentFolders.map((folder) => (
                 <li key={folder.id}>
                   <span className="drive-picker-inuse-name">
-                    <span aria-hidden="true">📁</span> {folder.name || 'Folder'}
+                    <span aria-hidden="true">📁</span>{' '}
+                    {folder.name || folders.find((f) => f.id === folder.id)?.name || (folder.id === 'root' ? 'My Drive' : 'Folder')}
                   </span>
                   {currentFolders.length > 1 && pickForm(folder, 'Remove', 'secondary', 'remove')}
                 </li>

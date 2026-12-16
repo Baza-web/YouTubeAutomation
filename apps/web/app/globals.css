@@ -5766,7 +5766,7 @@ dialog.drive-picker::backdrop { background: rgba(4, 6, 12, 0.72); -webkit-backdr
   padding: 0;
   cursor: pointer;
 }
-.drive-picker .drive-browser-breadcrumb { margin: 0; }
+.drive-picker .drive-browser-breadcrumb { margin: 0; flex: 0 0 auto; }
 .drive-picker-search { width: 100%; }
 .drive-picker-body { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; }
 .drive-picker .drive-browser-list { max-height: none; overflow: visible; margin: 0; }
@@ -5799,7 +5799,7 @@ dialog.drive-picker::backdrop { background: rgba(4, 6, 12, 0.72); -webkit-backdr
 }
 .drive-picker .drive-browser-row form { flex: 0 0 auto; }
 .drive-picker-foot { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 0.75rem; }
-.drive-picker-inuse { border: 1px solid var(--line); border-radius: 12px; padding: 0.55rem 0.7rem; background: rgba(255, 255, 255, 0.03); max-height: 34dvh; overflow-y: auto; }
+.drive-picker-inuse { flex: 0 0 auto; border: 1px solid var(--line); border-radius: 12px; padding: 0.55rem 0.7rem; background: rgba(255, 255, 255, 0.03); max-height: 34dvh; overflow-y: auto; }
 .drive-picker-inuse-title { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin-bottom: 0.3rem; }
 .drive-picker-inuse ul { list-style: none; margin: 0 0 0.35rem; padding: 0; display: grid; gap: 0.3rem; }
 .drive-picker-inuse li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
