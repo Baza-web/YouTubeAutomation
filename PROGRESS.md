@@ -1914,3 +1914,10 @@ Owner's request (with phone screenshots of the "Change Drive folder" window): "I
 - Database: `apps/api/prisma/sql/2026-12-16-several-drive-folders.sql` (two add-only columns), applied to live before deploy.
 - Folder names: brands set up before today have no saved name, and the short folder list on the page (100 folders by name) does not reach "1. BAZA GEMS" etc. The page now looks up the name of any folder in use it cannot name (`driveFolderNamesById`, GOOGLEDRIVE_GET_FILE_METADATA, read-only). First live picture also showed the "In use" box squashed flat inside the window; fixed (`flex: 0 0 auto`).
 - Tests: `npm run test:drive-folders` (3) and `test:deep-search` (now 20, 4 new: two main folders, adding, removing, loose videos in any main folder). Other suites still pass: test 2, multi-post 12, footage 18, reshuffle 12, reshuffle-ai 15, erasure 7, fb-story 8. Web build passes.
+
+## Fix: "Application error" right after approving with a schedule (2026-12-16)
+
+- Cause: the Quick look row. The Stories viewer library rewrites the inside of its box, but React also kept its stand-in bubbles in the same box. When an approval added a new bubble ("Scheduled", which sits before "Published"), React tried to insert it next to a bubble the library had already removed → `insertBefore … not a child of this node` → whole page replaced by "Application error". The approval itself had already been saved, which is why posts went out fine.
+- Reproduced locally on a pretend brand (Waiting + Published bubbles, then approve) and fixed: the library now gets an empty box of its own; stand-in bubbles live beside it until the viewer has drawn. Re-tested twice: no crash, row shows Waiting / Scheduled / Published.
+- Added `app/error.tsx`: if part of a page ever fails to draw, a short "Anything you just saved has gone through — Reload" screen shows instead of the blank error.
+- Live: commit 4044c07, deployment READY.
