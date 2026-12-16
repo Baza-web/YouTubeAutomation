@@ -1523,7 +1523,7 @@ function VideoRow({
       .filter(Boolean)
       .join(' · ');
   } else if (item.status === 'PUBLISHED') detail = `${platformName} · published ${ago(item.updatedAt)}`;
-  else if (item.status === 'FAILED') detail = `${platformName} · ${failure ? failure.slice(0, 80) : 'did not go out'}`;
+  else if (item.status === 'FAILED') detail = `${platformName} · ${failure ? plainPublishFailure(failure, 80, true) : 'did not go out'}`;
   else if (item.status === 'REJECTED') detail = `${platformName} · rejected ${ago(item.updatedAt)}`;
   else detail = `${platformName} · created ${ago(item.createdAt)}`;
 
@@ -1685,6 +1685,25 @@ function ScheduleView({ items, posting }: { items: ContentItemWithTrail[]; posti
   );
 }
 
+/**
+ * Why a publish failed, in plain words where the reason is known. `short`
+ * is the one-line version for a list row; otherwise the full explanation
+ * shown on the opened card.
+ */
+function plainPublishFailure(detail: string, maxChars: number, short = false): string {
+  if (detail.includes('videoFile.s3key')) {
+    return short
+      ? 'a fault on our side, since fixed — safe to try again'
+      : "the video file never reached YouTube — a fault on our side, since fixed. It's safe to try again.";
+  }
+  if (isYouTubeDailyLimit(detail)) {
+    return short
+      ? "YouTube's daily upload limit was used up — safe to try again"
+      : "YouTube's daily upload limit for this channel was used up that day. Nothing is wrong with the video. Try again: if the limit is used up again, it now waits and goes out by itself after the limit resets.";
+  }
+  return detail.slice(0, maxChars);
+}
+
 /** The History tab: what went out, what failed and what was turned down — with a filter. */
 function HistoryView({ items, posting }: { items: ContentItemWithTrail[]; posting: PostingContext }) {
   const count = (status: string) => items.filter((item) => item.status === status).length;
@@ -1759,13 +1778,7 @@ function ContentItemCard({
   const lastFailure = item.activityLog
     .filter((entry) => entry.action === 'Publish failed' || entry.action === 'Uploaded, but needs attention')
     .reduce<ActivityLogEntry | null>((latest, entry) => (!latest || entry.createdAt > latest.createdAt ? entry : latest), null);
-  const lastPublishError = lastFailure?.detail
-    ? lastFailure.detail.includes('videoFile.s3key')
-      ? "the video file never reached YouTube — a fault on our side, since fixed. It's safe to try again."
-      : isYouTubeDailyLimit(lastFailure.detail)
-        ? "YouTube's daily upload limit for this channel was used up that day. Nothing is wrong with the video. Try again: if the limit is used up again, it now waits and goes out by itself after the limit resets."
-        : lastFailure.detail.slice(0, 220)
-    : null;
+  const lastPublishError = lastFailure?.detail ? plainPublishFailure(lastFailure.detail, 220) : null;
   const canEditInPage = isPending && !!item.rawAssetPath && /^https?:\/\//.test(item.rawAssetPath);
   const cameFromDrive = fromDrive && !!item.rawAssetPath;
   // Instagram / Facebook: where this video goes, and what of that is already out.
