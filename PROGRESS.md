@@ -1836,13 +1836,22 @@ Not installed as an app, on purpose:
 - Most of its newer features are paid third-party video services.
 
 What was taken (idea only, written fresh, no code copied): the background now changes with the script instead of one clip looping for the whole video.
-- `render/pixabay-footage.ts`: `footageQueries` gives one search phrase per spoken card, `fetchStockFootageSet` finds and downloads up to 6 different clips together (safe search on, never the same clip twice, a phrase with no result borrows a topic clip, a failed download is skipped). Prefers the 1280x720 file when it is under 12 MB (was 960x540).
+- `render/pixabay-footage.ts`: `footageQueries` gives one search phrase per spoken card, `fetchStockFootageSet` finds and downloads up to 6 different clips together (safe search on, never the same clip twice, a failed download is skipped). Prefers the 1280x720 file when it is under 12 MB (was 960x540).
+- Clips are chosen by their own labels, not by search order. The first live samples showed why: Pixabay matches any single word of a phrase, so "raw gemstone" returned a pasta machine, "jeweler workbench" a model aeroplane and "waves roll" a cartoon pig with cinnamon rolls. Now every search result is pooled and each phrase takes the best unused clip whose labels match it (`clipFit`: a word of the phrase in the labels counts 3, another word of the video counts 1, "AI-generated" loses 1; a clip is only used if it clearly fits). A phrase with no fitting clip keeps showing the clip next to it. If nothing fits at all, one plain topic clip is used, as before this change.
 - `render/ffmpeg-video-renderer.ts`: `planSegments` cuts the background to the voice — the picture changes when the next card starts, no shot longer than 5 s, a reused clip carries on from where it stopped. `renderToBytes` makes the file without storing it; `render` stores it as before. Order of backgrounds is unchanged: the brand's own Drive clip, then the paid AI image (only if the brand turned it on), then free stock clips, then the plain animated background.
 - `render/ai-script-writer.ts`: scripts written from now on end with a `FOOTAGE:` line (five plain search phrases in script order; child-friendly subjects only for kids brands). It is never spoken or shown. Scripts already in the backlog have no such line, so phrases are picked from their spoken words.
 - Still free: Pixabay's API and the Edge voice cost nothing. No new keys, no database change.
 
 Fix found on the way (Reshuffle, shipped 2026-12-15): the two routes that make follow-up videos after a Reshuffle (`/api/drive-library/refill`, `/api/cron/reshuffle-fill`) were not in `next.config.mjs`'s file-tracing list, so on the live server they had no ffmpeg and no speech data. The first new video (made in the brand page's own function) would have worked; the following ones would have come out as placeholder entries with no playable file, and Human Studio clips loaded there would have had no music or hook text. Local tests could not see this because the test machine has its own ffmpeg. Both routes now carry the files (checked in the build's trace files). Nobody had pressed Reshuffle on live before the fix.
 
-Owner-only check: `GET /api/render-check?check=1&sample=gems|kids|plain` makes one sample video on the live server from fixed text and returns the file. It reads and writes no brand, video or storage. Anyone but the signed-in owner gets 404.
+Owner-only check: `GET /api/render-check?check=1&sample=gems|kids|plain` makes one sample video on the live server from fixed text and returns the file. It reads and writes no brand, video or storage. Anyone but the signed-in owner gets 404. `?check=1&search=a|b|c` lists what Pixabay returns for those phrases (labels and length only, no video).
 
-Tests: `npm run test:footage` (14) — phrase picking, the FOOTAGE line, shot planning, clip selection and failures against a stand-in for Pixabay, and three real ffmpeg renders (several clips, no key, Drive clip). All other suites still pass.
+Tests: `npm run test:footage` (18) — phrase picking, the FOOTAGE line, shot planning, clip selection and failures against a stand-in for Pixabay, and three real ffmpeg renders (several clips, no key, Drive clip). All other suites still pass.
+
+Checked on live (2026-12-16, look-only, through the owner-only check; signed out gets 404; no brand or video touched):
+- Gem sample: 24 s video, 5 different clips in 7 shots, made in 43 s. Rings, a blue gemstone, coloured gemstones, a diamond ring.
+- Kids sample: 21 s, 5 clips in 6 shots, made in 46 s. Ducks on a pond, then a green hill.
+- No-FOOTAGE-line sample: 20 s, 4 clips in 6 shots, made in 43 s. Ship's wake, rolling waves, sunrise on the sea, a sailing ship at sunrise.
+- All 720x1280 with voice, music and captions. Picture strips: `backups/screenshots/2026-12-16/ai-studio-footage-samples.png`.
+
+Not checked yet: a real AI Studio video made through the normal flow with the new footage; the AI writer's new FOOTAGE line in a real script; a full-length (about 48 s) video's making time on live (the 20-24 s samples took 43-46 s; the limit is 150 s); a real Reshuffle press on live.
