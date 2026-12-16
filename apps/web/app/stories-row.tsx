@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import 'zuck.js/css';
 
 export interface StoryClip {
@@ -62,6 +62,8 @@ const escapeHtml = (text: string) =>
  */
 export function StoriesRow({ id, groups }: { id: string; groups: StoryGroup[] }) {
   const host = useRef<HTMLDivElement>(null);
+  // Once the viewer has drawn its own bubbles, React's stand-in bubbles go.
+  const [drawn, setDrawn] = useState(false);
   const signature = JSON.stringify(groups.map((group) => [group.id, group.clips.map((clip) => clip.id)]));
 
   useEffect(() => {
@@ -118,6 +120,7 @@ export function StoriesRow({ id, groups }: { id: string; groups: StoryGroup[] })
         localStorage: true,
         stories,
       });
+      setDrawn(true);
     });
 
     // "Open" in the viewer: close it and go to that video's card, in this tab.
@@ -146,25 +149,35 @@ export function StoriesRow({ id, groups }: { id: string; groups: StoryGroup[] })
   }, [signature]);
 
   if (groups.length === 0) return null;
+  // The viewer library writes its own markup into the host box and wipes
+  // whatever was there. React must therefore never own anything inside
+  // that box: when a bubble appears or goes (approving a video adds
+  // "Scheduled"), React would try to insert it next to bubbles the library
+  // already removed, and the whole page crashed ("insertBefore … not a
+  // child of this node"). So the host stays empty as far as React knows,
+  // and the stand-in bubbles shown before the viewer loads live in a box of
+  // their own beside it.
   return (
     <section className="quick-look" aria-label="Quick look — watch this brand's videos like Stories">
       <div className="quick-look-label">Quick look</div>
-      {/* Bubbles before the viewer loads, so the row never jumps. */}
-      <div id={id} ref={host} className="stories carousel baza" suppressHydrationWarning>
-        {groups.map((group) => (
-          <div className="story" key={group.id}>
-            <span className="item-link">
-              <span className="item-preview">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={group.photo} alt="" />
+      <div id={id} ref={host} className="stories carousel baza" hidden={!drawn} />
+      {!drawn && (
+        <div className="stories carousel baza" aria-hidden="true">
+          {groups.map((group) => (
+            <div className="story" key={group.id}>
+              <span className="item-link">
+                <span className="item-preview">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={group.photo} alt="" />
+                </span>
+                <span className="info">
+                  <strong className="name">{group.name}</strong>
+                </span>
               </span>
-              <span className="info">
-                <strong className="name">{group.name}</strong>
-              </span>
-            </span>
-          </div>
-        ))}
-      </div>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
