@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { prisma, socialConnectionService, moodboardService, listDriveFolders, listOffTopicDriveClips, bestTimeService, agentStatus } from '@baza/api';
+import { prisma, socialConnectionService, moodboardService, listDriveFolders, listOffTopicDriveClips, bestTimeService, agentStatus, driveScanProgress } from '@baza/api';
 import type { FacebookPageOption } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { BrandEngine } from '../../brand-engine';
@@ -91,6 +91,12 @@ export default async function BrandEnginePage({
   // …and the ones a "Reshuffle" set aside, which come back once the folder has nothing newer.
   const parkedClips =
     brand.contentMode === 'DRIVE_LIBRARY' ? await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'SHUFFLED' } }) : 0;
+
+  // …and how far the search through the folders inside the brand's main Drive folder has got.
+  const driveScan =
+    brand.contentMode === 'DRIVE_LIBRARY' && brand.driveFolderId && brand.driveFolderId !== 'root'
+      ? await driveScanProgress(brand.id).catch(() => null)
+      : null;
 
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   // What the timing agent believes about this brand's accounts, and the
@@ -187,6 +193,7 @@ export default async function BrandEnginePage({
         driveFolders={driveFolders}
         offTopicClips={offTopicClips}
         parkedClips={parkedClips}
+        driveScan={driveScan}
       />
 
       <nav className="tabbar" aria-label="Sections of this brand">

@@ -33,6 +33,7 @@ import {
   MAX_CAPTION_CHARS,
   MAX_CAPTION_NOTES_CHARS,
   DRIVE_PULL_LIMIT,
+  driveScanProgress,
   CONNECTABLE_PLATFORMS,
   SKILL_PACKS,
   bestTimeService,
@@ -288,6 +289,9 @@ export async function syncDriveNow(formData: FormData) {
     const { loaded, setAside, waiting, full } = result!;
     const stillQueued = await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED' } });
     const plural = (n: number) => `${n} video${n === 1 ? '' : 's'}`;
+    // A big Drive is searched a part at a time (drive-deep-scan.ts): "nothing found" may only mean "not reached yet".
+    const scan = await driveScanProgress(brand.id).catch(() => null);
+    const stillSearching = !!scan && !scan.finished;
     // Clips the niche check kept out of the queue this pull (drive-library-ingest.service.ts).
     const asideNote = setAside > 0 ? ` ${plural(setAside)} set aside as not on topic — see "Not on topic" in the Studio section.` : '';
     const message =
@@ -301,7 +305,9 @@ export async function syncDriveNow(formData: FormData) {
             ? `Nothing loaded this time.${asideNote}${stillQueued > 0 ? ' Pull again to check more.' : ''}`
             : stillQueued > 0
               ? `Found ${plural(stillQueued)} — still processing, check back in a moment.`
-              : 'No new videos found in that Drive folder (already loaded, or none there yet).';
+              : stillSearching
+                ? 'Nothing new to load yet. The search through the folders inside your main folder is still going — it carries on by itself every hour, or pull again in a minute.'
+                : 'No new videos found in that Drive folder or the folders inside it (already loaded, or none there yet).';
     revalidatePath('/');
     redirect(`/brands/${brand.slug}?notice=${encodeURIComponent(message)}#review`);
   }

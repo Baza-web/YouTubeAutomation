@@ -3,6 +3,12 @@ import type { Audience, Platform } from '@baza/shared';
 export interface DriveCaptionInput {
   /** The Drive file's own name — a hint, but previewFrames (when present) is the real source of truth. */
   fileName: string;
+  /**
+   * The name of the Drive folder the file sits in, when known (deep search).
+   * The owner names product folders after the piece ("BZ1412 Yellow Sapphire
+   * 16.09 Carats"), so it often says what the clip shows. A hint only.
+   */
+  folderName?: string | null;
   niche: string;
   audience: Audience;
   toneNotes: string | null;

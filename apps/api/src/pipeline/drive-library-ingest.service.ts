@@ -96,6 +96,7 @@ export class DriveLibraryIngestService {
 
     const draft = await this.captionWriter.write({
       fileName: claimed.fileName,
+      folderName: claimed.folderName,
       niche: this.brandNiche,
       audience: this.brandAudience,
       toneNotes,
@@ -125,7 +126,7 @@ export class DriveLibraryIngestService {
       'Content Creator',
       'Wrote the title, caption and on-screen hook',
       previewFrames.length > 0
-        ? `looked at ${previewFrames.length} real frames from your clip "${claimed.fileName}"`
+        ? `looked at ${previewFrames.length} real frames from your clip "${claimed.fileName}"${claimed.folderName ? ` (Drive folder "${claimed.folderName}")` : ''}`
         : `no preview frames available — went off the filename "${claimed.fileName}" only`,
     );
     await logActivity(
@@ -158,6 +159,7 @@ export class DriveLibraryIngestService {
       );
       const revised = await this.captionWriter.write({
         fileName: claimed.fileName,
+        folderName: claimed.folderName,
         niche: this.brandNiche,
         audience: this.brandAudience,
         toneNotes,

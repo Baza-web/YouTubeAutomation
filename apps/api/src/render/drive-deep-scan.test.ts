@@ -1,0 +1,356 @@
+import { test, after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { prisma } from '../prisma/client.js';
+import { setDriveListerForTests, type DriveListedFile, type DriveLister } from './drive-listing.js';
+import { PER_FOLDER_LIMIT, MAX_DEEP_VIDEO_BYTES, chooseFromHeld, driveScanProgress, foldersInside, syncDeepDriveQueue } from './drive-deep-scan.js';
+import { DRIVE_PULL_LIMIT, claimNextDriveClip, syncDriveQueue } from './drive-source.js';
+
+// The deep search of a Human Studio brand's main Drive folder. Runs against
+// the local test database only. Nothing here talks to Google Drive: a small
+// pretend Drive (folders and videos held in memory) answers the listings.
+
+before(() => {
+  const url = process.env.DATABASE_URL ?? '';
+  assert.ok(/localhost|127\.0\.0\.1/.test(url), 'drive-deep-scan.test.ts only runs against a local database');
+});
+
+const made: { accounts: string[]; brands: string[] } = { accounts: [], brands: [] };
+
+after(async () => {
+  setDriveListerForTests(null);
+  await prisma.driveSourceClip.deleteMany({ where: { brandId: { in: made.brands } } });
+  await prisma.driveScanState.deleteMany({ where: { brandId: { in: made.brands } } });
+  await prisma.brand.deleteMany({ where: { id: { in: made.brands } } });
+  await prisma.account.deleteMany({ where: { id: { in: made.accounts } } });
+  await prisma.$disconnect();
+});
+
+let counter = 0;
+const unique = (label: string) => `deep-test-${label}-${Date.now()}-${++counter}`;
+
+async function makeBrand(label: string, overrides: Record<string, unknown> = {}) {
+  const account = await prisma.account.create({ data: { name: unique(label), email: `${unique(label)}@example.com`, passwordHash: 'not-a-real-hash' } });
+  made.accounts.push(account.id);
+  const brand = await prisma.brand.create({
+    data: {
+      accountId: account.id,
+      slug: unique(label),
+      name: `Test ${label}`,
+      niche: 'sapphire jewellery',
+      nicheScreenedFor: 'sapphire jewellery',
+      contentMode: 'DRIVE_LIBRARY',
+      driveFolderId: 'MAIN',
+      enabledPlatforms: JSON.stringify(['YOUTUBE']),
+      ...overrides,
+    },
+  });
+  made.brands.push(brand.id);
+  return { id: brand.id, slug: brand.slug, driveFolderId: brand.driveFolderId! };
+}
+
+/** A pretend Drive. Listings behave like the real one: newest first, a page at a time, filtered by the dates in the query. */
+class PretendDrive implements DriveLister {
+  folders: Array<DriveListedFile & { createdTime: string }> = [];
+  videos: DriveListedFile[] = [];
+  calls = { folders: 0, videos: 0 };
+  failVideos = false;
+  private n = 0;
+  constructor(private readonly pageSize = 50) {}
+
+  folder(id: string, parent: string, name = id, createdTime = '2020-01-01T00:00:00.000Z') {
+    this.folders.push({ id, name, parents: [parent], createdTime });
+    return this;
+  }
+  /** `day` is a day number: a bigger number is a newer file. */
+  video(folderId: string, day: number, opts: { name?: string; md5?: string; size?: number; id?: string } = {}) {
+    const n = ++this.n;
+    const id = opts.id ?? `vid${n}`;
+    this.videos.push({
+      id,
+      name: opts.name ?? `${id}.mov`,
+      parents: [folderId],
+      createdTime: new Date(Date.UTC(2026, 0, 1) + day * 86_400_000 + n).toISOString(),
+      size: String(opts.size ?? 1_000_000),
+      md5Checksum: opts.md5 ?? `md5-${id}`,
+    });
+    return id;
+  }
+
+  async list(args: { q: string; pageToken?: string }) {
+    const isFolders = args.q.includes('google-apps.folder');
+    if (isFolders) this.calls.folders++;
+    else this.calls.videos++;
+    if (!isFolders && this.failVideos) return null;
+    const bound = (op: string) => {
+      const match = args.q.match(new RegExp(`createdTime ${op} '([^']+)'`));
+      return match ? new Date(match[1]!).getTime() : null;
+    };
+    const after = bound('>');
+    const from = bound('>=');
+    const upTo = bound('<=');
+    let files = (isFolders ? this.folders : this.videos).filter((file) => {
+      const t = new Date(file.createdTime!).getTime();
+      return (after === null || t > after) && (from === null || t >= from) && (upTo === null || t <= upTo);
+    });
+    files = [...files].sort((a, b) => (a.createdTime! < b.createdTime! ? 1 : -1));
+    const start = Number(args.pageToken ?? 0);
+    const page = files.slice(start, start + this.pageSize);
+    return { files: page, nextPageToken: start + this.pageSize < files.length ? String(start + this.pageSize) : undefined };
+  }
+}
+
+const clipsOf = (brandId: string, status?: string) =>
+  prisma.driveSourceClip.findMany({ where: { brandId, ...(status ? { status } : {}) }, orderBy: { driveCreatedAt: 'desc' } });
+const queuedNames = async (brandId: string) => (await clipsOf(brandId, 'QUEUED')).map((clip) => clip.fileName);
+/** Marks everything in line as loaded onto the review list, the way a pull does. */
+const loadAllQueued = (brandId: string) =>
+  prisma.driveSourceClip.updateMany({ where: { brandId, status: 'QUEUED' }, data: { status: 'USED', usedAt: new Date() } });
+const run = (brand: { id: string; slug: string; driveFolderId: string }, drive: DriveLister, now?: Date) =>
+  syncDeepDriveQueue(brand, drive, { limit: DRIVE_PULL_LIMIT, now });
+
+test('Folders inside folders are found, however deep — and nothing outside the main folder', () => {
+  const map = foldersInside('MAIN', [
+    { id: 'A', name: 'Rings', parents: ['MAIN'] },
+    { id: 'A1', name: 'BZ1415', parents: ['A'] },
+    { id: 'A1x', name: 'Edited', parents: ['A1'] },
+    { id: 'OTHER', name: 'Another business', parents: ['root'] },
+    { id: 'O1', name: 'BZ1415', parents: ['OTHER'] },
+  ]);
+  assert.deepEqual(Object.keys(map).sort(), ['A', 'A1', 'A1x', 'MAIN']);
+  assert.deepEqual(map.A1x, ['Edited', 'A1']);
+});
+
+test('Videos are found in subfolders several levels down, newest first', async () => {
+  const brand = await makeBrand('deep');
+  const drive = new PretendDrive().folder('A', 'MAIN').folder('B', 'A').folder('C', 'B', 'GB111').folder('X', 'ELSEWHERE');
+  drive.video('MAIN', 1, { name: 'top-level.mov' });
+  drive.video('B', 2, { name: 'two-down.mov' });
+  drive.video('C', 3, { name: 'three-down.mov' });
+  drive.video('X', 9, { name: 'other-business.mov' });
+  assert.equal(await run(brand, drive), 3);
+  assert.deepEqual(await queuedNames(brand.id), ['three-down.mov', 'two-down.mov', 'top-level.mov']);
+  const deepest = (await clipsOf(brand.id)).find((clip) => clip.fileName === 'three-down.mov')!;
+  assert.equal(deepest.folderId, 'C');
+  assert.equal(deepest.folderName, 'GB111');
+  // The newest one is handed out first.
+  assert.equal((await claimNextDriveClip(brand.id))?.fileName, 'three-down.mov');
+});
+
+test('A product folder with many takes gives only a few; the rest wait', async () => {
+  const brand = await makeBrand('cap');
+  const drive = new PretendDrive().folder('GB111', 'MAIN').folder('BZ123', 'MAIN');
+  for (let i = 0; i < 15; i++) drive.video('GB111', 100 + i, { name: `gb111-${i}.mov` });
+  for (let i = 0; i < 12; i++) drive.video('BZ123', 50 + i, { name: `bz123-${i}.mov` });
+  drive.video('MAIN', 1, { name: 'loose.mov' });
+
+  // First run: 4 newest from each product folder + the loose one, then — because
+  // nothing else is on offer — the free places go to the two folders in turn.
+  await run(brand, drive);
+  const queued = await clipsOf(brand.id, 'QUEUED');
+  assert.equal(queued.length, DRIVE_PULL_LIMIT);
+  const first9 = ['gb111-14.mov', 'gb111-13.mov', 'gb111-12.mov', 'gb111-11.mov', 'bz123-11.mov', 'bz123-10.mov', 'bz123-9.mov', 'bz123-8.mov', 'loose.mov'];
+  for (const name of first9) assert.ok(queued.some((clip) => clip.fileName === name), `${name} should be in line`);
+  const perFolder = (id: string) => queued.filter((clip) => clip.folderId === id).length;
+  assert.ok(Math.abs(perFolder('GB111') - perFolder('BZ123')) <= 1, 'the extra places are shared out evenly');
+});
+
+test('With plenty of folders to choose from, no folder gives more than its share', async () => {
+  const brand = await makeBrand('many');
+  const drive = new PretendDrive();
+  for (let f = 0; f < 10; f++) {
+    drive.folder(`P${f}`, 'MAIN', `BZ${1400 + f}`);
+    for (let i = 0; i < 12; i++) drive.video(`P${f}`, f * 20 + i, { name: `p${f}-${i}.mov` });
+  }
+  await run(brand, drive);
+  const queued = await clipsOf(brand.id, 'QUEUED');
+  assert.equal(queued.length, DRIVE_PULL_LIMIT);
+  const counts = new Map<string, number>();
+  for (const clip of queued) counts.set(clip.folderId!, (counts.get(clip.folderId!) ?? 0) + 1);
+  assert.ok([...counts.values()].every((count) => count <= PER_FOLDER_LIMIT), 'at most 4 from one folder');
+  // Newest folders first: P9 … P5 give four each.
+  assert.deepEqual([...counts.keys()].sort(), ['P5', 'P6', 'P7', 'P8', 'P9']);
+
+  // Those 20 go onto the review list; the next run takes the next folders, not more of the same.
+  await loadAllQueued(brand.id);
+  await run(brand, drive);
+  const next = await clipsOf(brand.id, 'QUEUED');
+  assert.deepEqual([...new Set(next.map((clip) => clip.folderId))].sort(), ['P0', 'P1', 'P2', 'P3', 'P4']);
+  // Only when every folder has given four does a folder give a fifth.
+  await loadAllQueued(brand.id);
+  await run(brand, drive);
+  const round2 = await clipsOf(brand.id, 'QUEUED');
+  assert.equal(round2.length, DRIVE_PULL_LIMIT);
+  const again = new Map<string, number>();
+  for (const clip of round2) again.set(clip.folderId!, (again.get(clip.folderId!) ?? 0) + 1);
+  assert.ok([...again.values()].every((count) => count === 2), 'second round: two more from each of the ten folders');
+});
+
+test('A rejected clip still counts towards its folder; one the agent set aside does not', () => {
+  const held = [
+    { id: 'a5', folderId: 'A' },
+    { id: 'b1', folderId: 'B' },
+  ];
+  // Folder A has four that were shown (some rejected) — it waits. Folder B gives.
+  assert.deepEqual(chooseFromHeld(held, new Map([['A', 4]]), 1, false), ['b1']);
+  // Nothing counted against A (its earlier clips were set aside as off topic): A gives.
+  assert.deepEqual(chooseFromHeld(held, new Map(), 1, false), ['a5']);
+  // No room, nothing chosen.
+  assert.deepEqual(chooseFromHeld(held, new Map(), 0, true), []);
+});
+
+test('A new video added later is picked up ahead of older ones still waiting', async () => {
+  const brand = await makeBrand('new');
+  const drive = new PretendDrive().folder('OLD', 'MAIN');
+  for (let i = 0; i < 30; i++) drive.video('OLD', i, { name: `old-${i}.mov` });
+  await run(brand, drive);
+  await loadAllQueued(brand.id);
+
+  // A new product folder is made and filmed today.
+  drive.folder('NEW', 'MAIN', 'GGB099', new Date().toISOString());
+  drive.video('NEW', 400, { name: 'brand-new.mov' });
+  await run(brand, drive);
+  const queued = await queuedNames(brand.id);
+  assert.equal(queued[0], 'brand-new.mov');
+  assert.equal((await claimNextDriveClip(brand.id))?.fileName, 'brand-new.mov');
+});
+
+test('A big Drive is worked through a few pages at a time and remembered between runs', async () => {
+  const brand = await makeBrand('pages');
+  const drive = new PretendDrive(10); // 10 files per page
+  for (let f = 0; f < 30; f++) {
+    drive.folder(`F${f}`, 'MAIN');
+    for (let i = 0; i < 4; i++) drive.video(`F${f}`, f * 10 + i);
+  }
+  // 120 videos = 12 pages. One run reads only as far as it needs to fill 20 places.
+  await run(brand, drive);
+  const afterFirst = drive.calls.videos;
+  assert.ok(afterFirst <= 4, `first run read ${afterFirst} pages`);
+  let progress = await driveScanProgress(brand.id);
+  assert.equal(progress?.finished, false);
+  assert.equal(progress?.folders, 30);
+  assert.ok(progress!.found >= 20 && progress!.found <= 40);
+
+  // Later runs carry on from where the last one stopped until the oldest file is reached.
+  for (let i = 0; i < 20 && !(await driveScanProgress(brand.id))?.finished; i++) {
+    await loadAllQueued(brand.id);
+    await run(brand, drive);
+  }
+  progress = await driveScanProgress(brand.id);
+  assert.equal(progress?.finished, true);
+  assert.equal(progress?.found, 120);
+  assert.equal(new Set((await clipsOf(brand.id)).map((clip) => clip.driveFileId)).size, 120, 'every video recorded exactly once');
+});
+
+test('The same video stored twice is offered once; a file too big to fetch is passed over', async () => {
+  const brand = await makeBrand('copies');
+  const drive = new PretendDrive().folder('A', 'MAIN').folder('B', 'MAIN');
+  drive.video('A', 5, { name: 'ring.mov', md5: 'same' });
+  drive.video('B', 4, { name: 'ring copy.mov', md5: 'same' });
+  drive.video('A', 3, { name: 'huge-raw-shoot.mov', size: MAX_DEEP_VIDEO_BYTES + 1 });
+  assert.equal(await run(brand, drive), 1);
+  const all = await clipsOf(brand.id);
+  assert.equal(all.find((clip) => clip.fileName === 'ring.mov')?.status, 'QUEUED');
+  assert.equal(all.find((clip) => clip.fileName === 'ring copy.mov')?.status, 'DUPLICATE');
+  assert.equal(all.some((clip) => clip.fileName === 'huge-raw-shoot.mov'), false);
+});
+
+test('Clips the brand already had are kept, not offered twice, and count towards their folder', async () => {
+  const brand = await makeBrand('legacy');
+  const drive = new PretendDrive().folder('A', 'MAIN').folder('B', 'MAIN');
+  const seen: string[] = [];
+  for (let i = 0; i < 4; i++) seen.push(drive.video('A', 10 + i, { name: `a-shown-${i}.mov` }));
+  drive.video('A', 20, { name: 'a-new.mov' });
+  drive.video('B', 5, { name: 'b-new.mov' });
+  // Pulled before the deep search existed: no folder on record. One was rejected.
+  for (const [i, id] of seen.entries()) {
+    await prisma.driveSourceClip.create({ data: { brandId: brand.id, driveFileId: id, fileName: `a-shown-${i}.mov`, status: i === 0 ? 'REJECTED' : 'USED' } });
+  }
+  const added = await syncDeepDriveQueue(brand, drive, { limit: 1 });
+  assert.equal(added, 1);
+  // Folder A has already given four (one rejected), so B's video goes first even though A's is newer.
+  assert.deepEqual(await queuedNames(brand.id), ['b-new.mov']);
+  const old = await prisma.driveSourceClip.findMany({ where: { brandId: brand.id, driveFileId: { in: seen } } });
+  assert.ok(old.every((clip) => clip.folderId === 'A' && clip.driveCreatedAt !== null));
+  assert.equal(old.find((clip) => clip.fileName === 'a-shown-0.mov')?.status, 'REJECTED', 'a reject stays a reject');
+  assert.equal(await prisma.driveSourceClip.count({ where: { brandId: brand.id } }), 6);
+});
+
+test('Pointing the brand at a different folder starts afresh; clips already shown are kept', async () => {
+  const brand = await makeBrand('move');
+  const drive = new PretendDrive().folder('A', 'MAIN').folder('Z1', 'SECOND');
+  for (let i = 0; i < 30; i++) drive.video('A', i, { name: `main-${i}.mov` });
+  drive.video('Z1', 99, { name: 'second-folder.mov' });
+  await run(brand, drive);
+  await loadAllQueued(brand.id);
+  assert.ok((await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'HELD' } })) > 0);
+
+  await prisma.brand.update({ where: { id: brand.id }, data: { driveFolderId: 'SECOND' } });
+  await run({ ...brand, driveFolderId: 'SECOND' }, drive);
+  assert.deepEqual(await queuedNames(brand.id), ['second-folder.mov']);
+  assert.equal(await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'HELD' } }), 0, 'unshown clips from the old folder are forgotten');
+  assert.equal(await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'USED' } }), DRIVE_PULL_LIMIT, 'clips already shown stay on record');
+  assert.equal((await prisma.driveScanState.findUnique({ where: { brandId: brand.id } }))?.rootFolderId, 'SECOND');
+});
+
+test('Two brands on the same Drive each see only their own main folder', async () => {
+  const gems = await makeBrand('gems', { driveFolderId: 'GEMS' });
+  const silver = await makeBrand('silver', { driveFolderId: 'SILVER' });
+  const drive = new PretendDrive().folder('G1', 'GEMS').folder('S1', 'SILVER');
+  drive.video('G1', 3, { name: 'sapphire.mov' });
+  drive.video('S1', 2, { name: 'silver-ring.mov' });
+  await run(gems, drive);
+  await run(silver, drive);
+  assert.deepEqual(await queuedNames(gems.id), ['sapphire.mov']);
+  assert.deepEqual(await queuedNames(silver.id), ['silver-ring.mov']);
+});
+
+test('A Drive that does not answer loses nothing: the next run carries on', async () => {
+  const brand = await makeBrand('down');
+  const drive = new PretendDrive().folder('A', 'MAIN');
+  drive.video('A', 1, { name: 'one.mov' });
+  drive.failVideos = true;
+  assert.equal(await run(brand, drive), 0);
+  drive.failVideos = false;
+  assert.equal(await run(brand, drive), 1);
+  assert.deepEqual(await queuedNames(brand.id), ['one.mov']);
+});
+
+test('Files moved into the folders later are found when the sweep starts over', async () => {
+  const brand = await makeBrand('rescan');
+  const drive = new PretendDrive().folder('A', 'MAIN');
+  drive.video('A', 10, { name: 'first.mov' });
+  const start = new Date('2026-12-01T00:00:00Z');
+  await run(brand, drive, start);
+  await loadAllQueued(brand.id);
+  assert.equal((await driveScanProgress(brand.id))?.finished, true);
+
+  // An old video (filmed long ago) is moved into a new subfolder.
+  drive.folder('ARCHIVE', 'A', 'Old shoots', '2026-12-02T00:00:00.000Z');
+  drive.video('ARCHIVE', -500, { name: 'moved-in-old.mov' });
+  // Next day: not found yet — it is older than anything new, and the sweep is finished.
+  assert.equal(await run(brand, drive, new Date('2026-12-02T12:00:00Z')), 0);
+  // A few days on the sweep starts over and finds it.
+  assert.equal(await run(brand, drive, new Date('2026-12-05T12:00:00Z')), 1);
+  assert.deepEqual(await queuedNames(brand.id), ['moved-in-old.mov']);
+});
+
+test('Only Human Studio brands with a real folder use the deep search', async () => {
+  const drive = new PretendDrive().folder('A', 'MAIN');
+  drive.video('A', 1, { name: 'in-subfolder.mov' });
+  setDriveListerForTests(drive);
+
+  const human = await makeBrand('human');
+  assert.equal(await syncDriveQueue(human, 'not-a-real-connection'), 1);
+  assert.deepEqual(await queuedNames(human.id), ['in-subfolder.mov']);
+
+  // Auto Post publishes without approval, so it never reaches into subfolders;
+  // and a brand pointed at the whole of "My Drive" keeps its old behaviour.
+  const before = drive.calls.videos + drive.calls.folders;
+  const auto = await makeBrand('auto', { contentMode: 'DRIVE_AUTO_POST' });
+  const wholeDrive = await makeBrand('root', { driveFolderId: 'root' });
+  await syncDriveQueue(auto, 'not-a-real-connection');
+  await syncDriveQueue(wholeDrive, 'not-a-real-connection');
+  assert.equal(drive.calls.videos + drive.calls.folders, before, 'the deep search was not used');
+  assert.equal(await prisma.driveScanState.count({ where: { brandId: { in: [auto.id, wholeDrive.id] } } }), 0);
+  setDriveListerForTests(null);
+});

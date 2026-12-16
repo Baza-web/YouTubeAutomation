@@ -1855,3 +1855,29 @@ Checked on live (2026-12-16, look-only, through the owner-only check; signed out
 - All 720x1280 with voice, music and captions. Picture strips: `backups/screenshots/2026-12-16/ai-studio-footage-samples.png`.
 
 Not checked yet: a real AI Studio video made through the normal flow with the new footage; the AI writer's new FOOTAGE line in a real script; a full-length (about 48 s) video's making time on live (the 20-24 s samples took 43-46 s; the limit is 150 s); a real Reshuffle press on live.
+
+## Human Studio: search every folder inside the main folder (2026-12-16)
+
+Asked for: the owner's Drive keeps each business in one main folder ("1. BAZA GEMS", "2. Maison Do'r", "3. SILVER BOUTIQUE", "4. BAZA BOUTIQUE") with thousands of folders inside, one per product (for example "BZ1415 - PR Bluff - 12.64 Cts Cab"), each holding 10-20 videos and photos of the same piece. They do not want to copy files into a special folder. They want to point a brand at the main folder and have the engine go in, take the newest material first, and offer only a few from each product folder for approval.
+
+What the real Drive looks like (measured look-only, nothing changed): 7,799 folders and 13,491 videos in all. "1. BAZA GEMS" alone has 3,629 folders up to 9 levels deep, 7,385 videos in 2,190 of them, 1,727 named with a stock code. Listing everything takes about 25 s for folders and 108 s for videos, so one full walk per check is not possible on the server (60 s limit). That shaped the design.
+
+How it works now (`apps/api/src/render/drive-deep-scan.ts`, `drive-listing.ts`):
+- Only for Human Studio brands whose Drive folder is a real folder. Auto Post, AI Studio and a brand set to the whole of My Drive (`root`) work as before (top level only).
+- Folder map: every folder inside the brand's main folder, kept in the new `DriveScanState` table. Rebuilt in full once a day; in between, each check adds folders created since the last look.
+- Video search: one newest-first list of videos, kept only where the video sits inside the brand's folders. Each check first reads anything uploaded since last time, then carries on backwards from where it stopped (up to 4 pages of about 460 videos). The place it reached is remembered, so the search of a large Drive finishes over several checks instead of starting again. When it reaches the oldest video it rests for 3 days, then goes round again (this catches files moved in from elsewhere).
+- Every video found is remembered as "held" (`DriveSourceClip.status = HELD`) with its folder and its Drive date. Held videos are not shown and nothing is downloaded for them.
+- Choosing what to offer (`chooseFromHeld`): newest first, and no more than 4 from one folder (`PER_FOLDER_LIMIT`). Waiting, used, reshuffled-away and rejected videos count towards a folder's 4; ones the niche agent set aside, and duplicates, do not. Only when places are still free and no folder is under its 4 does a folder give more, starting with the folders that have given least.
+- Same file twice is caught (by content fingerprint) and set aside. Files over 200 MB are skipped (the server cannot process them in time).
+- Changing a brand's folder clears the held list and starts the search again for the new folder. Videos already waiting, approved or published stay.
+- The queue now hands the newest Drive video to the pipeline first. The folder name is given to the caption writer as a hint, with a rule never to put a stock code in the title, caption or hook.
+- Nothing in Drive is moved, renamed or deleted. All Drive calls are read-only lists and downloads.
+- Deleting an account also removes its `DriveScanState` rows.
+
+On screen: the Human Studio card now says to pick the main folder and explains the newest-first and 4-per-folder rule, and shows a progress line ("Looking through N folders inside it. M videos found so far, K not shown to you yet. Still working back through older videos — reached March 2026"). "Pull from Drive" says when the search is still going.
+
+Database (additive, `prisma/sql/2026-12-16-drive-deep-search.sql`, run on live 2026-12-16 before the deploy): `DriveSourceClip.folderId`, `folderName`, `driveCreatedAt` (all optional) and an index; new empty table `DriveScanState` with row level security on. No existing row was changed.
+
+Tests: `npm run test:deep-search` (14, against a pretend Drive) — deep folders, newest first, the per-folder limit, sharing spare places evenly, new uploads jump ahead, the search is remembered between checks, duplicates and oversized files, older rows get their folder filled in and count towards the limit, folder change starts afresh, two brands never see each other's files, a Drive failure loses nothing, a re-search finds moved-in files, and only Human Studio brands with a real folder use it. All other suites still pass.
+
+Not done: photos. The request also named photos; only videos are searched so far. Not decided yet whether photos become short slideshow videos or photo posts.

@@ -1,5 +1,7 @@
 import { Composio } from '@composio/core';
 import { prisma } from '../prisma/client.js';
+import { composioDriveLister, contentFingerprint, driveListerForTests, duplicateReason, withTimeout, type DriveListedFile } from './drive-listing.js';
+import { syncDeepDriveQueue } from './drive-deep-scan.js';
 
 /**
  * The owner's cap (2026-12-06): a brand never has more than this many Drive
@@ -13,37 +15,6 @@ const LIST_PAGE_SIZE = 100;
 /** Stops a very large folder from being walked forever in one pull. */
 const MAX_LIST_PAGES = 10;
 const DOWNLOAD_TIMEOUT_MS = 20_000;
-
-async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: NodeJS.Timeout;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer!);
-  }
-}
-
-interface DriveListedFile {
-  id: string;
-  name: string;
-  md5Checksum?: string;
-  size?: string;
-}
-
-/**
- * What a Drive file contains, as Drive itself reports it. The same video
- * uploaded twice has the same checksum whatever it is called; name + size
- * stands in for the rare file Drive gives no checksum for.
- */
-function contentFingerprint(file: DriveListedFile): string {
-  if (file.md5Checksum) return `md5:${file.md5Checksum}`;
-  return file.size ? `size:${file.size}:${file.name}` : '';
-}
-
-const duplicateReason = (fileName: string) => `Another copy of a video this brand already has (${fileName}).`;
 
 /**
  * A Drive often holds the same video two or three times (seen live,
@@ -109,6 +80,26 @@ export async function syncDriveQueue(
   brand: { id: string; slug: string; driveFolderId: string },
   connectedAccountId: string,
 ): Promise<number> {
+  // Human Studio brands look through every folder inside the chosen one,
+  // newest first, a few per folder (drive-deep-scan.ts). The whole of
+  // "My Drive" ('root') is left as it was: looking through everything in
+  // the account would mix every business into one brand.
+  if (brand.driveFolderId !== 'root') {
+    try {
+      const mode = await prisma.brand.findUnique({ where: { id: brand.id }, select: { contentMode: true } });
+      if (mode?.contentMode === 'DRIVE_LIBRARY') {
+        const lister = driveListerForTests() ?? (await composioDriveLister(brand.slug, connectedAccountId));
+        if (!lister) return 0;
+        const added = await syncDeepDriveQueue(brand, lister, { limit: DRIVE_PULL_LIMIT });
+        await setAsideDuplicates(brand.id);
+        return added;
+      }
+    } catch (err) {
+      console.error('[drive-source] deep search threw', brand.slug, err);
+      return 0;
+    }
+  }
+
   const apiKey = process.env.COMPOSIO_API_KEY;
   if (!apiKey) return 0;
   try {
@@ -310,14 +301,20 @@ export async function listDriveFolders(
  */
 export async function claimNextDriveClip(
   brandId: string,
-): Promise<{ driveFileId: string; fileName: string; forceInclude: boolean; nicheVerdict: string | null } | null> {
+): Promise<{ driveFileId: string; fileName: string; folderName: string | null; forceInclude: boolean; nicheVerdict: string | null } | null> {
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
       const next = await prisma.driveSourceClip.findFirst({
         where: { brandId, status: 'QUEUED', OR: [{ screeningSince: null }, { screeningSince: { lt: new Date(Date.now() - SCREENING_CLAIM_MS) } }] },
         // A clip the owner asked for by hand ("Bring it in anyway") goes
         // first, then clips the niche agent has already passed, then the rest.
-        orderBy: [{ forceInclude: 'desc' }, { nicheCheckedAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
+        // Among the rest, the file added to Drive most recently (deep search) comes first.
+        orderBy: [
+          { forceInclude: 'desc' },
+          { nicheCheckedAt: { sort: 'asc', nulls: 'last' } },
+          { driveCreatedAt: { sort: 'desc', nulls: 'last' } },
+          { createdAt: 'asc' },
+        ],
       });
       if (!next) return null;
       const claimed = await prisma.driveSourceClip.updateMany({
@@ -325,7 +322,7 @@ export async function claimNextDriveClip(
         data: { status: 'USED', usedAt: new Date(), screeningSince: null },
       });
       if (claimed.count === 1) {
-        return { driveFileId: next.driveFileId, fileName: next.fileName, forceInclude: next.forceInclude, nicheVerdict: next.nicheVerdict };
+        return { driveFileId: next.driveFileId, fileName: next.fileName, folderName: next.folderName, forceInclude: next.forceInclude, nicheVerdict: next.nicheVerdict };
       }
     }
     return null;
@@ -357,7 +354,7 @@ export async function claimClipForScreening(brandId: string): Promise<{ id: stri
         // A clip that was taken before and never judged (its download
         // failed) goes behind the ones not tried yet, so it cannot hold
         // up the line.
-        orderBy: [{ screeningSince: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
+        orderBy: [{ screeningSince: { sort: 'asc', nulls: 'first' } }, { driveCreatedAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'asc' }],
       });
       if (!next) return null;
       const claimed = await prisma.driveSourceClip.updateMany({

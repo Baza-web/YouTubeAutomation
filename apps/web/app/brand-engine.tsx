@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import type { AgentStatus, BestTimeView, ConnectablePlatform, FacebookPageOption, SocialConnectionView } from '@baza/api';
+import type { AgentStatus, BestTimeView, ConnectablePlatform, DriveScanProgress, FacebookPageOption, SocialConnectionView } from '@baza/api';
 import {
   SKILL_PACKS,
   suggestPublishTime,
   toDatetimeLocalUtc,
   DRIVE_PULL_LIMIT,
+  PER_FOLDER_LIMIT,
   TASTE_REFRESH_EVERY,
   parseClipTaste,
   parseSkippedTopics,
@@ -131,6 +132,7 @@ export function BrandEngine({
   timingAgent = null,
   nicheAgent = null,
   parkedClips = 0,
+  driveScan = null,
   initialTab = 'review',
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
@@ -151,6 +153,8 @@ export function BrandEngine({
   nicheAgent?: AgentStatus | null;
   /** Human Studio: Drive clips set aside by "Reshuffle", waiting for their turn to come back (page.tsx counts them). */
   parkedClips?: number;
+  /** How far the search through the folders inside the main Drive folder has got (Human Studio). */
+  driveScan?: DriveScanProgress | null;
   /** The tab shown when the address names none. */
   initialTab?: string;
 }) {
@@ -563,6 +567,7 @@ export function BrandEngine({
             driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
             driveFolderName={currentDriveFolderName}
             offTopicClips={offTopicClips}
+            driveScan={driveScan}
           />
         ) : brand.contentMode === 'DRIVE_AUTO_POST' ? (
           <AutoPostSection
@@ -946,12 +951,14 @@ function DriveLibrarySection({
   driveConnected,
   driveFolderName = null,
   offTopicClips,
+  driveScan = null,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
   pending: number;
   driveConnected: boolean;
   driveFolderName?: string | null;
   offTopicClips: OffTopicClip[];
+  driveScan?: DriveScanProgress | null;
 }) {
   const approved = brand.contentItems.filter((item) => item.status === 'APPROVED').length;
   const published = brand.contentItems.filter((item) => item.status === 'PUBLISHED').length;
@@ -962,8 +969,10 @@ function DriveLibrarySection({
         <Icon name="film" /> Human Studio
       </h2>
       <p className="section-hint">
-        This brand posts your own real footage. The niche agent looks at every clip in the Drive folder you pick in
-        Setup and only lets in the ones about <strong>{brand.niche}</strong>. Those get a title, a caption
+        This brand posts your own real footage. Pick the business&apos;s main Drive folder and the engine looks through
+        every folder inside it — newest videos first, and at most {PER_FOLDER_LIMIT} from one folder before the other
+        folders have had their turn, so you never get twenty takes of the same piece. The niche agent only lets in
+        the ones about <strong>{brand.niche}</strong>. Those get a title, a caption
         and a short on-screen line written for them, are checked by an AI Manager, and then wait in the
         Review tab — never more than {DRIVE_PULL_LIMIT} at a time. Your clip keeps its own sound; add music in the
         editor if you want it. Open &quot;Who did what&quot; on any clip to see every step.
@@ -1005,9 +1014,33 @@ function DriveLibrarySection({
             {brand.driveFolderId ? (
               <>Currently pulling from {driveFolderName ? <strong>{driveFolderName}</strong> : <>folder ID <code>{brand.driveFolderId}</code></>}.</>
             ) : (
-              'No folder picked yet.'
+              'No folder picked yet. Pick the main folder for this business — there is no need to copy videos anywhere.'
             )}
           </div>
+          {brand.driveFolderId === 'root' && (
+            <div className="section-hint">
+              The whole of My Drive is picked, so only videos sitting at the very top are used. Pick the business&apos;s own
+              main folder to have everything inside it looked through.
+            </div>
+          )}
+          {brand.driveFolderId && brand.driveFolderId !== 'root' && (
+            <div className="section-hint" data-drive-scan>
+              {driveScan ? (
+                <>
+                  Looking through <strong>{driveScan.folders.toLocaleString('en-US')}</strong> folder{driveScan.folders === 1 ? '' : 's'} inside it.{' '}
+                  <strong>{driveScan.found.toLocaleString('en-US')}</strong> video{driveScan.found === 1 ? '' : 's'} found so far
+                  {driveScan.notOfferedYet > 0 ? <>, {driveScan.notOfferedYet.toLocaleString('en-US')} not shown to you yet</> : null}.{' '}
+                  {driveScan.finished
+                    ? 'Every folder has been looked through; new videos are picked up within the hour.'
+                    : driveScan.reachedBackTo
+                      ? `Still working back through older videos — reached ${new Date(driveScan.reachedBackTo).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}. It carries on by itself.`
+                      : 'The search has just started.'}
+                </>
+              ) : (
+                'The folders inside it have not been looked through yet — that starts with the next check, within the hour, or press the button below.'
+              )}
+            </div>
+          )}
           <div className="drive-picker-launch">
             <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
           </div>

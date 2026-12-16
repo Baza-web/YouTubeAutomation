@@ -125,6 +125,7 @@ model Brand {
   socialConnections SocialConnection[]
   moodboard         Moodboard?
   driveSourceClips  DriveSourceClip[]
+  driveScanState      DriveScanState?
   bestTimeProfiles  BestTimeProfile[]
   // The niche text the niche agent's stored rulings were made for. When it
   // differs from `niche` the rulings are stale and are wiped — see
@@ -357,12 +358,42 @@ model DriveSourceClip {
   ownerSaidNo    Boolean   @default(false)
   // When a Reshuffle set this clip aside (status SHUFFLED).
   shuffledAt     DateTime?
+  // Deep search (Human Studio, drive-deep-scan.ts): the folder the file sits
+  // in and when it was added to Drive. A file found in the brand's folder
+  // tree is first stored as HELD — known, but not in line yet — and moved
+  // to QUEUED when its turn comes: newest first, at most a few from one
+  // folder before the others have had theirs.
+  folderId       String?
+  folderName     String?
+  driveCreatedAt DateTime?
   createdAt      DateTime  @default(now())
   usedAt         DateTime?
 
   @@unique([brandId, driveFileId])
   @@index([brandId, status])
   @@index([brandId, contentHash])
+  @@index([brandId, folderId])
+}
+
+// Where the deep search of a Human Studio brand's Drive folder has got to
+// (drive-deep-scan.ts). One row per brand. Holds no file contents: the list
+// of folders inside the brand's main folder, and two dates marking how far
+// the newest-first sweep through the Drive has reached.
+model DriveScanState {
+  brandId            String    @id
+  brand              Brand     @relation(fields: [brandId], references: [id])
+  // The folder this record was built for. A different folder on the brand starts it afresh.
+  rootFolderId       String
+  // JSON: { "<folderId>": ["<folder name>", "<parent folder id or null>"] } for the main folder and every folder inside it.
+  folders            String
+  foldersFullAt      DateTime?
+  foldersRefreshedAt DateTime?
+  // Added-to-Drive time of the newest and the oldest file the sweep has passed.
+  newestSeen         DateTime?
+  oldestSeen         DateTime?
+  // Set once the sweep has reached the oldest file; it starts over a few days later to catch files moved in since.
+  backlogDoneAt      DateTime?
+  updatedAt          DateTime  @updatedAt
 }
 
 model ContentItem {

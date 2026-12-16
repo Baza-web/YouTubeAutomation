@@ -69,6 +69,7 @@ export const ERASE_PLAN: ReadonlyArray<readonly [Prisma.ModelName, WhereBuilder]
   ['Moodboard', byBrand],
   ['SocialConnection', byBrand],
   ['DriveSourceClip', byBrand],
+  ['DriveScanState', byBrand],
   ['ContentItem', byBrand],
   ['AdLeadActivity', ({ brandIds }) => ({ lead: { brandId: { in: brandIds } } })],
   ['AdLead', byBrand],
