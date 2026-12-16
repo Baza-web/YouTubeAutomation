@@ -18,6 +18,7 @@ import {
   formatLocal,
   localParts,
   timeZoneLabel,
+  brandDriveFolders,
 } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { PLATFORMS, PLACEMENT_OPTIONS, brandDefaultPlacements, placementLabel, resolvePlacements } from '@baza/shared';
@@ -159,10 +160,11 @@ export function BrandEngine({
   initialTab?: string;
 }) {
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
-  /** The picked folder's name, when it is one of the folders the Drive list returned (null = show nothing extra). */
-  const currentDriveFolderName = brand.driveFolderId
-    ? (driveFolders.find((f) => f.id === brand.driveFolderId)?.name ?? null)
-    : null;
+  /** Every Drive folder the brand uses, main folder first, named from what was saved or from the Drive list. */
+  const folderList = brandDriveFolders(brand).map((folder) => ({
+    id: folder.id,
+    name: folder.name || driveFolders.find((f) => f.id === folder.id)?.name || '',
+  }));
   // Human Studio: where one approval can send a video. A social has to be
   // switched on for the brand and really connected; the server checks the
   // same two things again when the form comes in (ApprovalService).
@@ -565,7 +567,7 @@ export function BrandEngine({
             brand={brand}
             pending={pending.length}
             driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
-            driveFolderName={currentDriveFolderName}
+            folderList={folderList}
             offTopicClips={offTopicClips}
             driveScan={driveScan}
           />
@@ -573,7 +575,7 @@ export function BrandEngine({
           <AutoPostSection
             brand={brand}
             driveConnected={connections.some((c) => c.platform === 'GOOGLE_DRIVE' && c.status === 'CONNECTED')}
-            driveFolderName={currentDriveFolderName}
+            folderList={folderList}
           />
         ) : (
           <StudioSection brand={brand} moodboard={moodboard} pillars={pillars} competitors={competitors} images={images} pending={pending.length} />
@@ -844,16 +846,17 @@ export function BrandEngine({
                 {/* The folder is picked in a pop-out window (saved straight away); this keeps it as it is when the rest of the form is saved. */}
                 <input type="hidden" name="driveFolderId" value={brand.driveFolderId ?? ''} />
                 <div className="drive-picker-launch">
-                  <DriveFolderBrowser
-                    brandId={brand.id}
-                    currentFolderId={brand.driveFolderId}
-                    currentFolderName={currentDriveFolderName}
-                  />
+                  <DriveFolderBrowser brandId={brand.id} currentFolders={folderList} />
                   {!brand.driveFolderId && <span className="section-hint">No folder picked yet.</span>}
                 </div>
+                {folderList.length > 0 && (
+                  <div className="section-hint drive-folder-names" style={{ marginTop: '0.2rem' }}>
+                    <FolderNames folders={folderList} />
+                  </div>
+                )}
                 <div className="section-hint" style={{ marginTop: '0.2rem' }}>
-                  Opens a window with your Drive folders. Picking one saves it right away and it takes priority over AI/stock
-                  backgrounds.
+                  Opens a window with your Drive folders. Picking one saves it right away, and you can add more than one if
+                  needed. Drive videos take priority over AI/stock backgrounds.
                 </div>
               </>
             ) : (
@@ -943,20 +946,38 @@ const DRIVE_LIBRARY_STAGES: { icon: IconName; label: string }[] = [
  * your approval" below, where picking a schedule time and approving is
  * the only manual step left.
  */
+/** "Currently pulling from A, B and C." — every Drive folder the brand uses. */
+function FolderNames({ folders }: { folders: { id: string; name: string }[] }) {
+  const label = (f: { id: string; name: string }) =>
+    f.name ? <strong>{f.name}</strong> : <>folder ID <code>{f.id}</code></>;
+  return (
+    <>
+      Currently pulling from{' '}
+      {folders.map((folder, i) => (
+        <span key={folder.id}>
+          {i > 0 && (i === folders.length - 1 ? ' and ' : ', ')}
+          {label(folder)}
+        </span>
+      ))}
+      .
+    </>
+  );
+}
+
 type OffTopicClip = { id: string; fileName: string; skipReason: string | null; nicheVerdict?: string | null; nicheSees?: string | null };
 
 function DriveLibrarySection({
   brand,
   pending,
   driveConnected,
-  driveFolderName = null,
+  folderList,
   offTopicClips,
   driveScan = null,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
   pending: number;
   driveConnected: boolean;
-  driveFolderName?: string | null;
+  folderList: { id: string; name: string }[];
   offTopicClips: OffTopicClip[];
   driveScan?: DriveScanProgress | null;
 }) {
@@ -1010,9 +1031,9 @@ function DriveLibrarySection({
 
       {driveConnected ? (
         <>
-          <div className="section-hint">
-            {brand.driveFolderId ? (
-              <>Currently pulling from {driveFolderName ? <strong>{driveFolderName}</strong> : <>folder ID <code>{brand.driveFolderId}</code></>}.</>
+          <div className="section-hint drive-folder-names">
+            {folderList.length > 0 ? (
+              <FolderNames folders={folderList} />
             ) : (
               'No folder picked yet. Pick the main folder for this business — there is no need to copy videos anywhere.'
             )}
@@ -1028,10 +1049,10 @@ function DriveLibrarySection({
               {driveScan ? (
                 <>
                   {driveScan.folders === 0 ? (
-                    <>This folder has no folders inside it, so its own videos are used. </>
+                    <>{folderList.length > 1 ? 'These folders have' : 'This folder has'} no folders inside, so their own videos are used. </>
                   ) : (
                     <>
-                      Looking through <strong>{driveScan.folders.toLocaleString('en-US')}</strong> folder{driveScan.folders === 1 ? '' : 's'} inside it.{' '}
+                      Looking through <strong>{driveScan.folders.toLocaleString('en-US')}</strong> folder{driveScan.folders === 1 ? '' : 's'} inside {folderList.length > 1 ? 'them' : 'it'}.{' '}
                     </>
                   )}
                   <strong>{driveScan.found.toLocaleString('en-US')}</strong> video{driveScan.found === 1 ? '' : 's'} found so far
@@ -1048,7 +1069,7 @@ function DriveLibrarySection({
             </div>
           )}
           <div className="drive-picker-launch">
-            <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
+            <DriveFolderBrowser brandId={brand.id} currentFolders={folderList} />
           </div>
         </>
       ) : (
@@ -1136,11 +1157,11 @@ const AUTO_POST_STAGES: { icon: IconName; label: string }[] = [
 function AutoPostSection({
   brand,
   driveConnected,
-  driveFolderName = null,
+  folderList,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
   driveConnected: boolean;
-  driveFolderName?: string | null;
+  folderList: { id: string; name: string }[];
 }) {
   const published = brand.contentItems.filter((item) => item.status === 'PUBLISHED').length;
   const failed = brand.contentItems.filter((item) => item.status === 'FAILED').length;
@@ -1204,15 +1225,11 @@ function AutoPostSection({
 
       {driveConnected ? (
         <>
-          <div className="section-hint">
-            {brand.driveFolderId ? (
-              <>Currently pulling from {driveFolderName ? <strong>{driveFolderName}</strong> : <>folder ID <code>{brand.driveFolderId}</code></>}.</>
-            ) : (
-              'No folder picked yet.'
-            )}
+          <div className="section-hint drive-folder-names">
+            {folderList.length > 0 ? <FolderNames folders={folderList} /> : 'No folder picked yet.'}
           </div>
           <div className="drive-picker-launch">
-            <DriveFolderBrowser brandId={brand.id} currentFolderId={brand.driveFolderId} />
+            <DriveFolderBrowser brandId={brand.id} currentFolders={folderList} />
           </div>
         </>
       ) : (

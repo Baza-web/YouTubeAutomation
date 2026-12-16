@@ -2,6 +2,9 @@ import { Composio } from '@composio/core';
 import { prisma } from '../prisma/client.js';
 import { composioDriveLister, contentFingerprint, driveListerForTests, duplicateReason, withTimeout, type DriveListedFile } from './drive-listing.js';
 import { syncDeepDriveQueue } from './drive-deep-scan.js';
+import { brandDriveFolderIds } from './drive-folders.js';
+
+const VIDEO_ONLY_Q = "mimeType contains 'video/' and trashed = false";
 
 /**
  * The owner's cap (2026-12-06): a brand never has more than this many Drive
@@ -84,13 +87,17 @@ export async function syncDriveQueue(
   // newest first, a few per folder (drive-deep-scan.ts). The whole of
   // "My Drive" ('root') is left as it was: looking through everything in
   // the account would mix every business into one brand.
+  // A brand can use more than one folder (drive-folders.ts); every caller
+  // passes the main one, the others are read from the brand here.
+  let folderIds = [brand.driveFolderId];
   if (brand.driveFolderId !== 'root') {
     try {
-      const mode = await prisma.brand.findUnique({ where: { id: brand.id }, select: { contentMode: true } });
+      const mode = await prisma.brand.findUnique({ where: { id: brand.id }, select: { contentMode: true, extraDriveFolders: true } });
+      if (mode) folderIds = brandDriveFolderIds({ driveFolderId: brand.driveFolderId, extraDriveFolders: mode.extraDriveFolders });
       if (mode?.contentMode === 'DRIVE_LIBRARY') {
         const lister = driveListerForTests() ?? (await composioDriveLister(brand.slug, connectedAccountId));
         if (!lister) return 0;
-        const added = await syncDeepDriveQueue(brand, lister, { limit: DRIVE_PULL_LIMIT });
+        const added = await syncDeepDriveQueue({ ...brand, driveFolderIds: folderIds }, lister, { limit: DRIVE_PULL_LIMIT });
         await setAsideDuplicates(brand.id);
         return added;
       }
@@ -138,8 +145,12 @@ export async function syncDriveQueue(
     for (let page = 0; page < MAX_LIST_PAGES && (added < room || needHash.size > 0); page++) {
       const result = await withTimeout(
         session.execute('GOOGLEDRIVE_FIND_FILE', {
-          folder_id: brand.driveFolderId,
-          q: "mimeType contains 'video/' and trashed = false",
+          // One folder: Drive's own folder filter, as always. Several: one
+          // listing across all of them, oldest first, so no folder is left
+          // waiting behind another.
+          ...(folderIds.length === 1
+            ? { folder_id: folderIds[0], q: VIDEO_ONLY_Q }
+            : { q: `(${folderIds.map((id) => `'${id}' in parents`).join(' or ')}) and ${VIDEO_ONLY_Q}` }),
           fields: 'nextPageToken,files(id,name,md5Checksum,size)',
           pageSize: LIST_PAGE_SIZE,
           orderBy: 'createdTime',

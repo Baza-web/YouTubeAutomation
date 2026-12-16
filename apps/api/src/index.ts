@@ -51,6 +51,8 @@ export { peekStockSearch } from './render/pixabay-footage.js';
 export type { RenderCheckSample } from './render/render-check.js';
 export { driveScanProgress, PER_FOLDER_LIMIT } from './render/drive-deep-scan.js';
 export type { DriveScanProgress } from './render/drive-deep-scan.js';
+export { brandDriveFolders, brandDriveFolderIds, changeDriveFolders, MAX_DRIVE_FOLDERS } from './render/drive-folders.js';
+export type { DriveFolderRef } from './render/drive-folders.js';
 export {
   syncDriveQueue,
   listDriveFolders,

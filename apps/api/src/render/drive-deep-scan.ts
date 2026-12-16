@@ -81,10 +81,14 @@ async function listFolders(lister: DriveLister, createdAfter?: Date): Promise<Dr
   return out;
 }
 
-/** Adds to `base` every listed folder that sits, directly or through other listed folders, inside a folder already in it. */
-export function foldersInside(rootId: string, listed: DriveListedFile[], base: FolderMap = {}): FolderMap {
+/**
+ * Adds to `base` every listed folder that sits, directly or through other
+ * listed folders, inside a folder already in it. `rootId` may be several
+ * main folders (a brand can use more than one — drive-folders.ts).
+ */
+export function foldersInside(rootId: string | string[], listed: DriveListedFile[], base: FolderMap = {}): FolderMap {
   const map: FolderMap = { ...base };
-  if (!map[rootId]) map[rootId] = ['', null];
+  for (const root of Array.isArray(rootId) ? rootId : [rootId]) if (!map[root]) map[root] = ['', null];
   const byParent = new Map<string, DriveListedFile[]>();
   for (const folder of listed) {
     for (const parent of folder.parents ?? []) {
@@ -113,8 +117,8 @@ interface HeldRow {
 /**
  * Which HELD clips go into the queue next. Newest first, skipping any
  * folder that has already given PER_FOLDER_LIMIT. Videos sitting directly in
- * the main folder (`openFolderId`) are not limited: the main folder is not a
- * product folder. With `goRoundAgain` — only once the whole search has
+ * a main folder (`openFolderId`, one or several) are not limited: a main
+ * folder is not a product folder. With `goRoundAgain` — only once the whole search has
  * finished, so no folder is still waiting to be found — the places still
  * free after that are filled from the folders that have given the fewest,
  * one at a time, so no folder runs ahead of the others.
@@ -124,12 +128,13 @@ export function chooseFromHeld(
   takenByFolder: Map<string, number>,
   room: number,
   goRoundAgain: boolean,
-  openFolderId: string | null = null,
+  openFolderId: string | string[] | null = null,
 ): string[] {
   if (room <= 0) return [];
   const taken = new Map(takenByFolder);
   const key = (row: HeldRow) => row.folderId ?? '';
-  const open = (row: HeldRow) => openFolderId !== null && row.folderId === openFolderId;
+  const openIds = new Set(openFolderId === null ? [] : Array.isArray(openFolderId) ? openFolderId : [openFolderId]);
+  const open = (row: HeldRow) => row.folderId !== null && openIds.has(row.folderId);
   const picks: string[] = [];
   const rest: HeldRow[] = [];
   for (const row of held) {
@@ -159,7 +164,7 @@ export function chooseFromHeld(
   return picks;
 }
 
-async function planPicks(brandId: string, rootId: string, limit: number, goRoundAgain: boolean): Promise<{ picks: string[]; room: number }> {
+async function planPicks(brandId: string, rootId: string[], limit: number, goRoundAgain: boolean): Promise<{ picks: string[]; room: number }> {
   const [queued, takenRows, held] = await Promise.all([
     prisma.driveSourceClip.count({ where: { brandId, status: 'QUEUED' } }),
     prisma.driveSourceClip.groupBy({ by: ['folderId'], where: { brandId, status: { in: TAKEN }, folderId: { not: null } }, _count: { _all: true } }),
@@ -182,26 +187,39 @@ async function planPicks(brandId: string, rootId: string, limit: number, goRound
  * means this run finds less, and the next one carries on.
  */
 export async function syncDeepDriveQueue(
-  brand: { id: string; slug: string; driveFolderId: string },
+  brand: { id: string; slug: string; driveFolderId: string; driveFolderIds?: string[] },
   lister: DriveLister,
   opts: { limit: number; now?: Date; budgetMs?: number },
 ): Promise<number> {
   const now = opts.now ?? new Date();
   const deadline = Date.now() + (opts.budgetMs ?? DEFAULT_BUDGET_MS);
-  const rootId = brand.driveFolderId;
+  // The brand's main folders: usually one, sometimes several (drive-folders.ts).
+  const rootId = brand.driveFolderIds && brand.driveFolderIds.length > 0 ? [...new Set(brand.driveFolderIds)] : [brand.driveFolderId];
+  const rootKey = rootId.join(',');
 
   let state = await prisma.driveScanState.findUnique({ where: { brandId: brand.id } });
-  if (state && state.rootFolderId !== rootId) {
-    // The brand was pointed at a different folder. What was found but never
-    // put in line belongs to the old folder: forget it and start afresh.
-    // (Clips already in line, on the review list or decided on are kept.)
-    await prisma.driveSourceClip.deleteMany({ where: { brandId: brand.id, status: 'HELD' } });
-    await prisma.driveScanState.delete({ where: { brandId: brand.id } }).catch(() => undefined);
-    state = null;
+  if (state && state.rootFolderId !== rootKey) {
+    const before = state.rootFolderId.split(',').filter(Boolean);
+    if (before.every((id) => rootId.includes(id))) {
+      // Folders were only added. What was already found stays; the folder
+      // list is rebuilt and the sweep starts again from the newest file, so
+      // the new folders' videos are found too (files already known are passed over).
+      state = await prisma.driveScanState.update({
+        where: { brandId: brand.id },
+        data: { rootFolderId: rootKey, foldersFullAt: null, oldestSeen: null, backlogDoneAt: null },
+      });
+    } else {
+      // A folder was taken away (or swapped for another). What was found but
+      // never put in line may belong to it: forget it and start afresh.
+      // (Clips already in line, on the review list or decided on are kept.)
+      await prisma.driveSourceClip.deleteMany({ where: { brandId: brand.id, status: 'HELD' } });
+      await prisma.driveScanState.delete({ where: { brandId: brand.id } }).catch(() => undefined);
+      state = null;
+    }
   }
   if (!state) {
     state = await prisma.driveScanState
-      .create({ data: { brandId: brand.id, rootFolderId: rootId, folders: '{}' } })
+      .create({ data: { brandId: brand.id, rootFolderId: rootKey, folders: '{}' } })
       .catch(() => prisma.driveScanState.findUnique({ where: { brandId: brand.id } }));
     if (!state) return 0;
   }
@@ -231,8 +249,8 @@ export async function syncDeepDriveQueue(
       });
     }
   }
-  // Even with no folder list at all, files directly in the main folder can still be found.
-  if (!folders[rootId]) folders[rootId] = ['', null];
+  // Even with no folder list at all, files directly in a main folder can still be found.
+  for (const root of rootId) if (!folders[root]) folders[root] = ['', null];
 
   // 2. Every file this brand already has a record of.
   const rows = await prisma.driveSourceClip.findMany({
@@ -372,7 +390,7 @@ export async function syncDeepDriveQueue(
 }
 
 export interface DriveScanProgress {
-  /** Folders inside the main folder (the main folder itself not counted). */
+  /** Folders inside the main folder(s) (the main folders themselves not counted). */
   folders: number;
   /** Videos found in those folders so far, extra copies left out. */
   found: number;
@@ -392,8 +410,9 @@ export async function driveScanProgress(brandId: string): Promise<DriveScanProgr
     prisma.driveSourceClip.count({ where: { brandId, folderId: { not: null }, status: { not: 'DUPLICATE' } } }),
     prisma.driveSourceClip.count({ where: { brandId, status: 'HELD' } }),
   ]);
+  const roots = state.rootFolderId.split(',').filter(Boolean).length || 1;
   return {
-    folders: Math.max(0, Object.keys(parseFolders(state.folders)).length - 1),
+    folders: Math.max(0, Object.keys(parseFolders(state.folders)).length - roots),
     found,
     notOfferedYet,
     reachedBackTo: state.oldestSeen,

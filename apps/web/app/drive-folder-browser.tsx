@@ -11,20 +11,31 @@ type FolderNode = { id: string; name: string };
  * ("My Drive" → subfolders → subfolders) instead of a dropdown or a list
  * that unfolds inside the page. Backed by /api/drive-folders (one call per
  * level drilled into) and saves through the setDriveFolder server action,
- * which only touches Brand.driveFolderId — nothing in Drive is changed.
+ * which only touches the brand's folder fields — nothing in Drive is changed.
+ *
+ * A brand can use several folders: once one is in use, every other folder
+ * offers "Add this folder", and the folders in use are listed at the top
+ * with "Remove" (which only stops the app using that folder).
  *
  * The window is portalled to <body>, so its own little forms are never
  * nested inside the brand's "Edit" form when the button sits in there.
  */
+/** Most folders one brand can use — the same number the server checks (drive-folders.ts). */
+const MAX_FOLDERS = 10;
+
 export function DriveFolderBrowser({
   brandId,
-  currentFolderId,
-  currentFolderName,
+  currentFolders,
 }: {
   brandId: string;
-  currentFolderId: string | null;
-  currentFolderName?: string | null;
+  /** The folders the brand uses now, main folder first. */
+  currentFolders: FolderNode[];
 }) {
+  const inUse = new Set(currentFolders.map((f) => f.id));
+  const onWholeDrive = inUse.has('root');
+  // With a folder already in use, picking another adds it (unless the whole of My Drive is in use, which holds everything).
+  const adding = currentFolders.length > 0 && !onWholeDrive;
+  const full = adding && currentFolders.length >= MAX_FOLDERS;
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [path, setPath] = useState<FolderNode[]>([{ id: 'root', name: 'My Drive' }]);
@@ -77,16 +88,24 @@ export function DriveFolderBrowser({
     ? folders.filter((f) => f.name.toLowerCase().includes(filter.trim().toLowerCase()))
     : folders;
 
-  const pickForm = (folder: FolderNode, label: string, className?: string) => (
-    <form action={setDriveFolder} onSubmit={() => setSaving(folder.id)}>
+  const pickForm = (folder: FolderNode, label: string, className?: string, mode: 'use' | 'add' | 'remove' | 'clear' = 'use') => (
+    <form action={setDriveFolder} onSubmit={() => setSaving(`${mode}:${folder.id}`)}>
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="driveFolderId" value={folder.id} />
       <input type="hidden" name="folderName" value={folder.name} />
+      <input type="hidden" name="mode" value={mode} />
       <button type="submit" className={className} disabled={saving !== null}>
-        {saving === folder.id ? 'Saving…' : label}
+        {saving === `${mode}:${folder.id}` ? 'Saving…' : label}
       </button>
     </form>
   );
+  /** The button beside a folder: add it, use it, or (when already in use) remove it. */
+  const rowAction = (folder: FolderNode) => {
+    if (inUse.has(folder.id)) return currentFolders.length > 1 ? pickForm(folder, 'Remove', 'secondary', 'remove') : null;
+    if (!adding) return pickForm(folder, 'Use this folder', 'secondary', 'use');
+    if (full) return null;
+    return pickForm(folder, 'Add this folder', 'secondary', 'add');
+  };
 
   const windowContent = (
     <dialog
@@ -101,11 +120,36 @@ export function DriveFolderBrowser({
     >
       <div className="drive-picker-panel">
         <div className="drive-picker-head">
-          <h3 id={`drive-picker-title-${brandId}`}>Pick a Drive folder</h3>
+          <h3 id={`drive-picker-title-${brandId}`}>{adding ? 'Drive folders' : 'Pick a Drive folder'}</h3>
           <button type="button" className="drive-picker-close" aria-label="Close" onClick={() => setOpen(false)}>
             ×
           </button>
         </div>
+
+        {currentFolders.length > 0 && (
+          <div className="drive-picker-inuse">
+            <div className="drive-picker-inuse-title">
+              In use{currentFolders.length > 1 ? ` (${currentFolders.length})` : ''}
+            </div>
+            <ul>
+              {currentFolders.map((folder) => (
+                <li key={folder.id}>
+                  <span className="drive-picker-inuse-name">
+                    <span aria-hidden="true">📁</span> {folder.name || 'Folder'}
+                  </span>
+                  {currentFolders.length > 1 && pickForm(folder, 'Remove', 'secondary', 'remove')}
+                </li>
+              ))}
+            </ul>
+            <div className="section-hint">
+              {onWholeDrive
+                ? 'The whole of My Drive is in use. Pick a folder below to use that instead.'
+                : full
+                  ? `That is the most a brand can use (${MAX_FOLDERS}). Remove one to add another.`
+                  : 'Add more folders below if you need them. Remove only stops the app using a folder; nothing in your Drive changes.'}
+            </div>
+          </div>
+        )}
 
         <nav className="drive-browser-breadcrumb" aria-label="Folder path">
           {path.map((node, i) => (
@@ -143,7 +187,7 @@ export function DriveFolderBrowser({
                 <li className="section-hint">{filter ? 'No folder here matches that.' : 'No subfolders in here.'}</li>
               )}
               {shown.map((folder) => (
-                <li key={folder.id} className={`drive-browser-row${folder.id === currentFolderId ? ' is-current' : ''}`}>
+                <li key={folder.id} className={`drive-browser-row${inUse.has(folder.id) ? ' is-current' : ''}`}>
                   <button
                     type="button"
                     className="drive-picker-open"
@@ -151,10 +195,10 @@ export function DriveFolderBrowser({
                     title="Open this folder"
                   >
                     <span aria-hidden="true">📁</span> {folder.name}
-                    {folder.id === currentFolderId && <span className="drive-picker-badge">in use</span>}
+                    {inUse.has(folder.id) && <span className="drive-picker-badge">in use</span>}
                     <span className="drive-picker-chevron" aria-hidden="true">›</span>
                   </button>
-                  {pickForm(folder, 'Use this folder', 'secondary')}
+                  {rowAction(folder)}
                 </li>
               ))}
             </ul>
@@ -162,9 +206,12 @@ export function DriveFolderBrowser({
         </div>
 
         <div className="drive-picker-foot">
-          {current.id !== 'root' && pickForm(current, `Use "${current.name}"`)}
-          {currentFolderId &&
-            pickForm({ id: '', name: '' }, 'Stop using Drive', 'secondary drive-picker-clear')}
+          {current.id !== 'root' &&
+            !inUse.has(current.id) &&
+            !full &&
+            (adding ? pickForm(current, `Add "${current.name}"`, undefined, 'add') : pickForm(current, `Use "${current.name}"`, undefined, 'use'))}
+          {currentFolders.length > 0 &&
+            pickForm({ id: '', name: '' }, 'Stop using Drive', 'secondary drive-picker-clear', 'clear')}
           <button type="button" className="secondary" onClick={() => setOpen(false)}>
             Cancel
           </button>
@@ -176,13 +223,8 @@ export function DriveFolderBrowser({
   return (
     <>
       <button type="button" className="secondary" onClick={() => setOpen(true)}>
-        📂 {currentFolderId ? 'Change Drive folder' : 'Pick a Drive folder'}
+        📂 {currentFolders.length === 0 ? 'Pick a Drive folder' : onWholeDrive ? 'Change Drive folder' : 'Change or add Drive folders'}
       </button>
-      {currentFolderId && currentFolderName && (
-        <span className="section-hint drive-picker-current">
-          Using <strong>{currentFolderName}</strong>
-        </span>
-      )}
       {mounted && createPortal(windowContent, document.body)}
     </>
   );

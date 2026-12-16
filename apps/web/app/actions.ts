@@ -34,6 +34,8 @@ import {
   MAX_CAPTION_NOTES_CHARS,
   DRIVE_PULL_LIMIT,
   driveScanProgress,
+  brandDriveFolders,
+  changeDriveFolders,
   CONNECTABLE_PLATFORMS,
   SKILL_PACKS,
   bestTimeService,
@@ -204,35 +206,44 @@ export async function deleteBrand(formData: FormData) {
 }
 
 /**
- * Saves the folder picked in the click-in Drive folder browser (DriveFolderBrowser)
- * without requiring the full "Edit this brand" form — only driveFolderId changes,
- * everything else on the brand is carried over as-is.
+ * Saves a change made in the Drive folder picker (DriveFolderBrowser)
+ * without the full "Edit this brand" form. `mode` says what the button was:
+ *  - "use"    — use only this folder (replaces the folders in use);
+ *  - "add"    — use this folder as well (a brand can use several);
+ *  - "remove" — stop using this one folder;
+ *  - "clear"  — stop using Drive.
+ * Only the brand's folder fields change — nothing in the user's Drive is
+ * touched, moved or removed.
  */
 export async function setDriveFolder(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
-  // Empty means "stop using Drive": null clears the brand's folder (undefined would leave it unchanged).
-  // Only Brand.driveFolderId changes — nothing in the user's Drive is touched.
-  const driveFolderId = String(formData.get('driveFolderId') ?? '').trim() || null;
+  const folderId = String(formData.get('driveFolderId') ?? '').trim();
   const folderName = String(formData.get('folderName') ?? '').trim();
+  const asked = String(formData.get('mode') ?? '');
+  // An empty folder from the old single-folder form meant "stop using Drive".
+  const mode = (['use', 'add', 'remove', 'clear'] as const).find((m) => m === asked) ?? (folderId ? 'use' : 'clear');
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
 
   const brand = await brandService.getById(brandId);
   await assertOwnsBrand(brand);
-  await brandService.update(brandId, {
-    name: brand.name,
-    niche: brand.niche,
-    audience: brand.audience as Audience,
-    renderStyle: brand.renderStyle ?? undefined,
-    useAiBackground: brand.useAiBackground,
-    driveFolderId,
-    enabledPlatforms: JSON.parse(brand.enabledPlatforms),
-  });
+  const current = brandDriveFolders(brand);
+  const changed = changeDriveFolders(current, { mode, folder: folderId ? { id: folderId, name: folderName } : undefined });
+  if ('error' in changed) {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent(changed.error)}#setup`);
+  }
+  const folders = (changed as { folders: typeof current }).folders;
+  await brandService.setDriveFolders(brandId, folders);
   revalidatePath(`/brands/${brand.slug}`);
-  redirect(
-    `/brands/${brand.slug}?notice=${encodeURIComponent(
-      driveFolderId ? `Now pulling from "${folderName || 'that folder'}".` : 'Drive folder cleared.',
-    )}`,
-  );
+  const label = folderName || 'that folder';
+  const message =
+    folders.length === 0
+      ? 'Drive folder cleared.'
+      : mode === 'add'
+        ? `Added "${label}". This brand now pulls from ${folders.length} folders.`
+        : mode === 'remove'
+          ? `Stopped using "${label}". Nothing in your Drive was changed.${folders.length > 1 ? ` Still pulling from ${folders.length} folders.` : ''}`
+          : `Now pulling from "${label}".`;
+  redirect(`/brands/${brand.slug}?notice=${encodeURIComponent(message)}`);
 }
 
 /**

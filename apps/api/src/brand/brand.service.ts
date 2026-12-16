@@ -3,6 +3,7 @@ import type { Audience, ContentMode, Platform, Plan } from '@baza/shared';
 import { PLAN_LIMITS } from '@baza/shared';
 import { AccountErasureService } from '../account/account-erasure.service.js';
 import { HOUSE_ACCOUNT_EMAIL } from '../account/house-account.js';
+import type { DriveFolderRef } from '../render/drive-folders.js';
 
 export interface RegisterBrandInput {
   accountId: string;
@@ -135,6 +136,23 @@ export class BrandService {
         ...(input.useAiVideo === undefined ? {} : { useAiVideo: input.useAiVideo }),
         driveFolderId: input.driveFolderId,
         enabledPlatforms: JSON.stringify(input.enabledPlatforms),
+      },
+    });
+  }
+
+  /**
+   * Sets the Drive folders the brand pulls from, main folder first (see
+   * render/drive-folders.ts). Only these brand fields change — nothing in
+   * the brand's Drive is touched.
+   */
+  async setDriveFolders(id: string, folders: DriveFolderRef[]) {
+    const [main, ...extra] = folders;
+    return prisma.brand.update({
+      where: { id },
+      data: {
+        driveFolderId: main?.id ?? null,
+        driveFolderName: main ? main.name || null : null,
+        extraDriveFolders: JSON.stringify(extra.map((f) => ({ id: f.id, name: f.name }))),
       },
     });
   }

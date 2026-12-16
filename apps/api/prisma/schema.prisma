@@ -88,6 +88,11 @@ model Brand {
   // brand must also connect GOOGLE_DRIVE (SocialConnection) for it to do
   // anything.
   driveFolderId     String?
+  // The main folder's name as it was when picked (shown on the brand page).
+  driveFolderName   String?
+  // More folders this brand also pulls from, besides driveFolderId:
+  // JSON [{"id":"...","name":"..."}] — see render/drive-folders.ts.
+  extraDriveFolders String   @default("[]")
   // The Facebook Page this brand posts to, picked from the Pages the
   // business's one Facebook sign-in (AccountConnection) can manage.
   facebookPageId    String?

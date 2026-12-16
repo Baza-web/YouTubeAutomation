@@ -392,3 +392,64 @@ test('Only Human Studio brands with a real folder use the deep search', async ()
   assert.equal(await prisma.driveScanState.count({ where: { brandId: { in: [auto.id, wholeDrive.id] } } }), 0);
   setDriveListerForTests(null);
 });
+
+// ── Several main folders on one brand (2026-12-16) ─────────────────────────
+
+test('A brand with two main folders gets videos from both, and nothing from elsewhere', async () => {
+  const brand = await makeBrand('two-folders', { driveFolderId: 'GEMS', extraDriveFolders: JSON.stringify([{ id: 'EXTRA', name: 'Extra' }]) });
+  const drive = new PretendDrive().folder('G1', 'GEMS').folder('E1', 'EXTRA').folder('O1', 'OTHER');
+  drive.video('G1', 3, { name: 'gems.mov' });
+  drive.video('E1', 2, { name: 'extra.mov' });
+  drive.video('EXTRA', 1, { name: 'extra-loose.mov' });
+  drive.video('O1', 4, { name: 'other-business.mov' });
+  setDriveListerForTests(drive);
+  assert.equal(await syncDriveQueue(brand, 'not-a-real-connection'), 3);
+  setDriveListerForTests(null);
+  assert.deepEqual(await queuedNames(brand.id), ['gems.mov', 'extra.mov', 'extra-loose.mov']);
+  assert.equal((await prisma.driveScanState.findUnique({ where: { brandId: brand.id } }))?.rootFolderId, 'GEMS,EXTRA');
+  const progress = await driveScanProgress(brand.id);
+  assert.equal(progress?.folders, 2, 'the two main folders themselves are not counted as folders inside');
+});
+
+test('Adding a folder keeps what was already found and finds the new folder too', async () => {
+  const brand = await makeBrand('add-folder');
+  const drive = new PretendDrive().folder('A', 'MAIN').folder('N1', 'NEW');
+  for (let i = 0; i < 30; i++) drive.video('A', 100 + i, { name: `main-${i}.mov` });
+  drive.video('N1', 1, { name: 'new-folder-old-video.mov' });
+  await run(brand, drive);
+  await loadAllQueued(brand.id);
+  const heldBefore = await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'HELD' } });
+  assert.ok(heldBefore > 0);
+
+  await run({ ...brand, driveFolderIds: ['MAIN', 'NEW'] } as never, drive);
+  const names = await queuedNames(brand.id);
+  assert.ok(names.includes('new-folder-old-video.mov'), 'the added folder is searched, even its old videos');
+  assert.ok(names.some((n) => n.startsWith('main-')), 'videos already found in the first folder are still offered');
+  assert.equal((await prisma.driveScanState.findUnique({ where: { brandId: brand.id } }))?.rootFolderId, 'MAIN,NEW');
+});
+
+test('Removing a folder forgets its unshown videos; clips already shown are kept', async () => {
+  const brand = await makeBrand('remove-folder');
+  const drive = new PretendDrive().folder('A', 'MAIN').folder('B1', 'SECOND');
+  for (let i = 0; i < 30; i++) drive.video('B1', 100 + i, { name: `second-${i}.mov` });
+  drive.video('A', 1, { name: 'main.mov' });
+  await run({ ...brand, driveFolderIds: ['MAIN', 'SECOND'] } as never, drive);
+  await loadAllQueued(brand.id);
+
+  await run({ ...brand, driveFolderIds: ['MAIN'] } as never, drive);
+  assert.equal(await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'HELD', folderId: 'B1' } }), 0);
+  assert.equal(await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'USED' } }), DRIVE_PULL_LIMIT, 'clips already shown stay on record');
+  assert.ok((await queuedNames(brand.id)).every((n) => !n.startsWith('second-')), 'nothing new comes from the removed folder');
+});
+
+test('Videos sitting directly in any of the main folders are not limited to a few', () => {
+  const held = [
+    ...Array.from({ length: 6 }, (_, i) => ({ id: `a${i}`, folderId: 'MAIN' })),
+    ...Array.from({ length: 6 }, (_, i) => ({ id: `b${i}`, folderId: 'EXTRA' })),
+    ...Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, folderId: 'PRODUCT' })),
+  ];
+  const picks = chooseFromHeld(held, new Map(), 20, false, ['MAIN', 'EXTRA']);
+  assert.equal(picks.filter((id) => id.startsWith('a')).length, 6);
+  assert.equal(picks.filter((id) => id.startsWith('b')).length, 6);
+  assert.equal(picks.filter((id) => id.startsWith('p')).length, PER_FOLDER_LIMIT);
+});
