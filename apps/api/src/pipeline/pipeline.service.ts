@@ -8,6 +8,7 @@ import { UploadedButIncompleteError, type Publisher } from '../integration/publi
 import type { IdeaGenerator, MoodboardContext } from '../render/idea-generator.interface.js';
 import { claimNextDriveClip, downloadDriveClip } from '../render/drive-source.js';
 import { logActivity } from '../activity/activity-log.service.js';
+import { isYouTubeDailyLimit, nextYouTubeLimitReset, YouTubeDailyLimitError } from './youtube-daily-limit.js';
 import { loadIdeaMemory } from '../agents/idea-memory.js';
 import { refreshClipTaste } from '../agents/clip-taste.js';
 import type { ManagerReviewer } from '../review/manager-reviewer.interface.js';
@@ -282,6 +283,7 @@ export class ContentPipelineService {
     }
 
     let firstUrl = firstUrlOut;
+    let dailyLimitHit = false;
     const failures: Array<{ where: string; error: unknown }> = [];
     for (const unit of units) {
       const where = unit.send ? `${publisher.platform} ${placementLabel(platform, unit.send)}` : publisher.platform;
@@ -329,10 +331,30 @@ export class ContentPipelineService {
           await logActivity(contentItemId, 'Publishing', 'Uploaded, but needs attention', err.message);
           throw err;
         }
-        failures.push({ where, error: err });
         const message = err instanceof Error ? err.message : String(err);
+        if (platform === 'YOUTUBE' && isYouTubeDailyLimit(message)) {
+          dailyLimitHit = true;
+          continue;
+        }
+        failures.push({ where, error: err });
         await logActivity(contentItemId, 'Publishing', 'Publish failed', unit.send ? `${placementLabel(platform, unit.send)}: ${message}` : message);
       }
+    }
+
+    // YouTube's daily upload limit is used up. Nothing is wrong with the
+    // video: it stays approved and is booked for just after the limit resets
+    // (the publish-scheduled cron sends it then). Locked, so the timing agent
+    // can't move it back to a time when the limit is still used up.
+    if (dailyLimitHit && failures.length === 0) {
+      const retryAt = nextYouTubeLimitReset(new Date());
+      await this.contentRepo.setStatus(contentItemId, 'APPROVED', { scheduledFor: retryAt, scheduleLocked: true });
+      await logActivity(
+        contentItemId,
+        'Publishing',
+        "Held until YouTube's daily limit resets",
+        `YouTube's daily upload limit for this channel was used up, so it will go out by itself at ${retryAt.toISOString()}.`,
+      );
+      throw new YouTubeDailyLimitError(retryAt);
     }
 
     if (failures.length === 0) {

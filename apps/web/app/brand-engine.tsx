@@ -19,6 +19,7 @@ import {
   localParts,
   timeZoneLabel,
   brandDriveFolders,
+  isYouTubeDailyLimit,
 } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { PLATFORMS, PLACEMENT_OPTIONS, brandDefaultPlacements, placementLabel, resolvePlacements } from '@baza/shared';
@@ -1759,7 +1760,9 @@ function ContentItemCard({
   const lastPublishError = lastFailure?.detail
     ? lastFailure.detail.includes('videoFile.s3key')
       ? "the video file never reached YouTube — a fault on our side, since fixed. It's safe to try again."
-      : lastFailure.detail.slice(0, 220)
+      : isYouTubeDailyLimit(lastFailure.detail)
+        ? "YouTube's daily upload limit for this channel was used up that day. Nothing is wrong with the video. Try again: if the limit is used up again, it now waits and goes out by itself after the limit resets."
+        : lastFailure.detail.slice(0, 220)
     : null;
   const canEditInPage = isPending && !!item.rawAssetPath && /^https?:\/\//.test(item.rawAssetPath);
   const cameFromDrive = fromDrive && !!item.rawAssetPath;
