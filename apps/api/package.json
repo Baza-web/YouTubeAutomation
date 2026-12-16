@@ -27,7 +27,8 @@
     "test:reshuffle": "node --import tsx/esm --test src/pipeline/reshuffle.test.ts",
     "test:reshuffle-ai": "node --import tsx/esm --test src/pipeline/ai-studio-reshuffle.test.ts",
     "test:deep-search": "node --import tsx/esm --test src/render/drive-deep-scan.test.ts",
-    "test:footage": "node --import tsx/esm --test src/render/stock-footage.test.ts"
+    "test:footage": "node --import tsx/esm --test src/render/stock-footage.test.ts",
+    "test:fb-story": "node --import tsx/esm --test src/integration/facebook-page-story.test.ts"
   },
   "dependencies": {
     "@baza/shared": "*",

@@ -191,6 +191,19 @@ test('without a connection check no social can be added at all', async () => {
   assert.equal(ok.status, 'APPROVED');
 });
 
+test('a Facebook Page Story can be ticked, and goes out as its own upload next to the Post', async () => {
+  const { brand, approval, pipeline, publishers } = await setUp();
+  const clip = await pendingClip(brand.id);
+  await approval.decide(clip.id, 'APPROVED', 'Basith', undefined, undefined, {
+    destinations: [{ platform: 'FACEBOOK', placements: ['POST', 'STORY'] }],
+  });
+  const family = await familyOf(clip.id);
+  const facebook = family.find((item) => item.platform === 'FACEBOOK')!;
+  assert.deepEqual(JSON.parse(facebook.placements!), ['POST', 'STORY']);
+  for (const item of family) await pipeline.publish(item.id);
+  assert.deepEqual(publishers.get('FACEBOOK')!.sent, ['POST', 'STORY']);
+});
+
 test('nothing ticked, or Instagram ticked with no Reel / Post / Story, is sent back to the card', async () => {
   const { brand, approval } = await setUp();
   const clip = await pendingClip(brand.id);
@@ -199,9 +212,8 @@ test('nothing ticked, or Instagram ticked with no Reel / Post / Story, is sent b
     () => approval.decide(clip.id, 'APPROVED', 'Basith', undefined, undefined, { destinations: [{ platform: 'INSTAGRAM', placements: [] }] }),
     /Tick where it goes on Instagram/,
   );
-  // A Facebook video Story cannot be posted through this connection, so it does not count as a choice.
   await assert.rejects(
-    () => approval.decide(clip.id, 'APPROVED', 'Basith', undefined, undefined, { destinations: [{ platform: 'FACEBOOK', placements: ['STORY'] }] }),
+    () => approval.decide(clip.id, 'APPROVED', 'Basith', undefined, undefined, { destinations: [{ platform: 'FACEBOOK', placements: [] }] }),
     /Tick where it goes on Facebook/,
   );
   assert.equal((await prisma.contentItem.findUniqueOrThrow({ where: { id: clip.id } })).status, 'PENDING_APPROVAL');

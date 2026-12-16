@@ -147,12 +147,7 @@ export const PLACEMENT_OPTIONS: Partial<Record<Platform, readonly PlacementOptio
   FACEBOOK: [
     { placement: 'POST', label: 'Post', hint: 'Video post on the Page', available: true },
     { placement: 'REEL', label: 'Reel', hint: 'Facebook Reel', available: true },
-    {
-      placement: 'STORY',
-      label: 'Story',
-      hint: 'Not available yet — a video Story on a Page cannot be posted through this connection',
-      available: false,
-    },
+    { placement: 'STORY', label: 'Story', hint: 'Page Story — gone after 24 hours, no caption', available: true },
   ],
 };
 

@@ -1275,7 +1275,7 @@ to a Page.
 **Where a video goes**
 - `ContentItem.placements` (JSON `REEL` / `POST` / `STORY`), chosen with tick boxes on the approval card; `Brand.defaultPlacements` is the starting choice per platform and what Auto Post uses. Shared rules live in `packages/shared` (`PLACEMENT_OPTIONS`, `resolvePlacements`, `publishUnits`).
 - Instagram: every video is a Reel. *Reel* = Reels tab only (`share_to_feed: false`), *Post* = also on the profile grid and in the feed (`share_to_feed: true`), *Story* = a `STORIES` container (no caption). Reel + Post is one upload.
-- Facebook: *Post* = `FACEBOOK_CREATE_VIDEO_POST`, *Reel* = `FACEBOOK_PUBLISH_PAGE_REEL`. **A video Story on a Page is not offered** — the connection service has a photo-Story tool only — so it is shown greyed out with that reason, and the adapter refuses it rather than posting elsewhere.
+- Facebook: *Post* = `FACEBOOK_CREATE_VIDEO_POST`, *Reel* = `FACEBOOK_PUBLISH_PAGE_REEL`. *Story* = Page video Story (added 2026-12-16, see below; before that it was greyed out because the connection service has a photo-Story tool only).
 - `PublishLog.placement` records each one. If the Reel goes out and the Story fails, the card says what is out and what is not, and "Send the Story again" sends only the Story.
 
 **Timing agent** (`apps/api/src/schedule/`)
@@ -1883,3 +1883,22 @@ Tests: `npm run test:deep-search` (16, against a pretend Drive) — deep folders
 Found on live within minutes of the first deploy and fixed the same day: Silver Boutique LK was already pointed at its main folder; the search had reached only two folders with videos and filled the free places from them (14 waiting from "01. 3rings"). The first version shared spare places as soon as nothing else was on offer; it now waits until the search has finished. The 14 already waiting were left as they were (not changed by hand).
 
 Not done: photos. The request also named photos; only videos are searched so far. Not decided yet whether photos become short slideshow videos or photo posts.
+
+## Facebook Page video Stories (2026-12-16)
+
+Asked for: "Facebook page stories is also must to click and post." Story was greyed out for Facebook because the connection service (Composio) has no tool for a video Story on a Page (checked again today: Page video, Page Reel and photo Story only).
+
+How it works now (`apps/api/src/integration/facebook-page-story.ts`, called from `composio-facebook-publisher.ts` for placement STORY):
+1. The Page's own sign-in value is read through the brand's existing Facebook connection (`GET /{page}?fields=access_token` via Composio's proxy). It is held in memory for that one post only, sent only in an `Authorization: OAuth` header to Facebook's own hosts, and never logged, stored or put in an error.
+2. `POST graph.facebook.com/{page}/video_stories upload_phase=start` → video id + upload address. The upload address must be on rupload.facebook.com or nothing is sent.
+3. `POST {upload address}` with a `file_url` header: Facebook fetches the finished video from our public link.
+4. `POST .../video_stories upload_phase=finish, video_id` → published. Retried for up to 90 s while Facebook is still processing; a refusal waiting cannot fix stops at once.
+- A Story takes no caption. Each Story is its own card on the Schedule, like every other placement.
+- Errors show Facebook's own words with links and sign-in values removed.
+- Permissions: the connected Facebook sign-in already has `pages_manage_posts`, `pages_read_engagement` and `pages_show_list` (checked look-only today), so no reconnect is needed.
+
+The Story option is now tickable on the approval card and in each brand's Setup defaults (`packages/shared` PLACEMENT_OPTIONS).
+
+Tests: `npm run test:fb-story` (8, against a pretend Facebook: the three steps, waiting while processing, plain-word refusals without sign-in values or links, a permanent refusal not retried, time limit, refusing a foreign upload address, bad input refused before any call). `test:multi-post` (12) now ticks Facebook Post + Story and checks two uploads go out.
+
+Not checked yet: a real Story on a real Page. Facebook's own documentation could not be opened from here (host not reachable), so the steps follow Meta's published Page Stories guide as summarised by search results; the first real post is the real test. Facebook's length limit for a Page video Story is not confirmed here; a video Facebook will not take comes back as a failed card with Facebook's reason.

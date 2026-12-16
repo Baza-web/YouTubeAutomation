@@ -1,6 +1,7 @@
 import { Composio } from '@composio/core';
 import type { Placement } from '@baza/shared';
 import { postText, type Publisher, type PublishResult } from './publisher.interface.js';
+import { publishPageVideoStory, PageStoryError } from './facebook-page-story.js';
 
 export interface ComposioFacebookPublisherOptions {
   /** See ComposioYouTubePublisherOptions — same Composio API key convention. */
@@ -28,8 +29,11 @@ export interface ComposioFacebookPublisherOptions {
  * immediately — so madeForKids and `visibility` are both unused here.
  *
  * `placement` REEL publishes a Facebook Reel instead of an ordinary video
- * post. A video Story on a Page has no tool on this connection, so STORY
- * is refused with a plain message rather than silently posted elsewhere.
+ * post. STORY posts a Page video Story: the connection has no tool for that,
+ * so it goes to Facebook's own Page Stories API (facebook-page-story.ts)
+ * with the Page's sign-in value, fetched for that one post through the
+ * brand's Facebook connection and never stored or logged. A Story takes no
+ * caption.
  */
 export class ComposioFacebookPublisher implements Publisher {
   readonly platform = 'FACEBOOK' as const;
@@ -46,9 +50,6 @@ export class ComposioFacebookPublisher implements Publisher {
     assetPath: string;
     placement?: Placement;
   }): Promise<PublishResult> {
-    if (args.placement === 'STORY') {
-      throw new Error('A video Story on a Facebook Page cannot be posted through this connection yet.');
-    }
     const session = await this.composio.create(this.opts.userId, {
       toolkits: ['facebook'],
       connectedAccounts: { facebook: this.opts.connectedAccountId },
@@ -60,6 +61,41 @@ export class ComposioFacebookPublisher implements Publisher {
       pageId = (pages.data?.data as Array<{ id?: string }> | undefined)?.[0]?.id;
       if (pages.resultType !== 'completed' || !pageId) {
         throw new Error("This brand's Facebook sign-in has no Page it can post to. Choose a Page in Connected accounts.");
+      }
+    }
+
+    if (args.placement === 'STORY') {
+      // The Page's own sign-in value, read through the brand's connection.
+      // Only `access_token` is asked for, and the answer is never printed.
+      let pageToken: string | undefined;
+      try {
+        const page = await session.proxyExecute({
+          toolkit: 'facebook',
+          endpoint: `/${pageId}`,
+          method: 'GET',
+          parameters: [{ in: 'query', name: 'fields', value: 'access_token' }],
+        });
+        if (page.resultType === 'completed' && page.status < 400) {
+          const value = (page.data as { access_token?: unknown } | undefined)?.access_token;
+          if (typeof value === 'string' && value.length > 0) pageToken = value;
+        }
+      } catch {
+        pageToken = undefined;
+      }
+      if (!pageToken) {
+        throw new Error(
+          "Facebook did not let this brand post to that Page's Stories. Sign in to Facebook again for this brand in Connected accounts, as someone who can post on the Page.",
+        );
+      }
+      try {
+        const story = await publishPageVideoStory({ pageId, pageToken, videoUrl: args.assetPath }, { fetch });
+        return {
+          externalId: story.postId ?? story.videoId,
+          url: `https://www.facebook.com/stories/${pageId}`,
+        };
+      } catch (err) {
+        if (err instanceof PageStoryError) throw new Error(err.message);
+        throw new Error('The Facebook Story could not be posted.');
       }
     }
 
