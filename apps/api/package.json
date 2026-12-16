@@ -29,7 +29,8 @@
     "test:deep-search": "node --import tsx/esm --test src/render/drive-deep-scan.test.ts",
     "test:drive-folders": "node --import tsx/esm --test src/render/drive-folders.test.ts",
     "test:footage": "node --import tsx/esm --test src/render/stock-footage.test.ts",
-    "test:fb-story": "node --import tsx/esm --test src/integration/facebook-page-story.test.ts"
+    "test:fb-story": "node --import tsx/esm --test src/integration/facebook-page-story.test.ts",
+    "test:brand-order": "node --import tsx/esm --test src/brand/brand-order.test.ts"
   },
   "dependencies": {
     "@baza/shared": "*",

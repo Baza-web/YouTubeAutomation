@@ -93,3 +93,4 @@ export type { AgentStatus, AgentName } from './agents/agent-run.js';
 export { planSchedule, topHoursByWeekday } from './schedule/schedule-planner.js';
 export { TIME_ZONE_CHOICES, WEEKDAY_NAMES, formatLocal, isValidTimeZone, timeZoneLabel, localParts } from './schedule/time-zone.js';
 export { isTimingAnalystReal, parseDebateAnswer } from './schedule/best-time-debate.js';
+export { brandOrderUpdates, BRAND_LIST_ORDER, MAX_BRANDS_IN_ORDER } from './brand/brand-order.js';

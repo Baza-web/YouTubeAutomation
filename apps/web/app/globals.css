@@ -6747,3 +6747,82 @@ label.ads-check {
   justify-content: center;
   margin-top: 1.2rem;
 }
+
+/* Dashboard: brand cards the owner can drag into their own order (brand-sort.tsx). */
+.brand-grid {
+  position: relative;
+  padding-top: 6px;
+}
+.brand-sort-item {
+  position: relative;
+  min-width: 0;
+}
+.brand-sort-item.is-held {
+  z-index: 20;
+}
+.brand-sort-item.is-held .brand-card {
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), 0 0 0 2px var(--accent, #5ef2c8);
+  transform: scale(1.02);
+  animation: none;
+}
+.brand-grid.is-sorting {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.brand-grid.is-sorting .brand-card:hover {
+  transform: none;
+}
+.brand-grip {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  width: 68px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.brand-grip:hover,
+.brand-grip:focus-visible {
+  color: var(--text, #fff);
+  border-color: var(--accent, #5ef2c8);
+}
+.brand-sort-item.is-held .brand-grip {
+  cursor: grabbing;
+  color: var(--accent, #5ef2c8);
+  border-color: var(--accent, #5ef2c8);
+}
+/* A bigger area to press than the pill shows, so a thumb finds it easily. */
+.brand-grip::before {
+  content: '';
+  position: absolute;
+  inset: -10px -14px;
+}
+/* Two rows of three dots: the usual "hold here to move" mark. */
+.brand-grip-dots {
+  width: 22px;
+  height: 9px;
+  background-image: radial-gradient(circle, currentColor 1.6px, transparent 1.9px);
+  background-size: 7.33px 4.5px;
+  background-position: 0 0;
+}
+.brand-sort-status {
+  min-height: 1.2em;
+  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.brand-sort-status.is-error {
+  color: #f87171;
+}

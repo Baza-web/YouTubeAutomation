@@ -43,6 +43,7 @@ import {
   isValidTimeZone,
   timeZoneLabel,
   accountErasureService,
+  brandOrderUpdates,
 } from '@baza/api';
 import type { ApprovalDestination, ConnectablePlatform, MoodboardContext } from '@baza/api';
 import { resolveRequestAccountId } from '../lib/account-context';
@@ -168,6 +169,29 @@ export async function renameBrand(formData: FormData) {
   });
   revalidatePath('/');
   revalidatePath(`/brands/${brand.slug}`);
+}
+
+/**
+ * Saves the order of one dashboard column after the owner drags a brand
+ * card. Called from the page with the column's brand ids in their new
+ * order; every id must be one of this business's own brands, or nothing is
+ * saved. Returns a short message on a refusal instead of leaving the page.
+ */
+export async function reorderBrands(brandIds: string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const accountId = await resolveRequestAccountId();
+  const owned = await prisma.brand.findMany({ where: { accountId }, select: { id: true } });
+  const plan = brandOrderUpdates(
+    owned.map((brand) => brand.id),
+    Array.isArray(brandIds) ? brandIds : [],
+  );
+  if ('error' in plan) return { ok: false, error: plan.error };
+  await prisma.$transaction(
+    plan.updates.map((entry) =>
+      prisma.brand.updateMany({ where: { id: entry.id, accountId }, data: { sortOrder: entry.sortOrder } }),
+    ),
+  );
+  revalidatePath('/');
+  return { ok: true };
 }
 
 /**

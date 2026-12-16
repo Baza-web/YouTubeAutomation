@@ -64,6 +64,9 @@ model Brand {
   account           Account  @relation(fields: [accountId], references: [id])
   slug              String   @unique
   name              String
+  /// Place on the dashboard, set by dragging the brand's card. Null = not
+  /// placed yet: those come after the placed ones, oldest first.
+  sortOrder         Int?
   niche             String
   // COPPA / FTC "child-directed content" classification (docs/compliance.md).
   // A legal test, not a tone label — defaults to the safer GENERAL and must

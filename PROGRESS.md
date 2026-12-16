@@ -1921,3 +1921,10 @@ Owner's request (with phone screenshots of the "Change Drive folder" window): "I
 - Reproduced locally on a pretend brand (Waiting + Published bubbles, then approve) and fixed: the library now gets an empty box of its own; stand-in bubbles live beside it until the viewer has drawn. Re-tested twice: no crash, row shows Waiting / Scheduled / Published.
 - Added `app/error.tsx`: if part of a page ever fails to draw, a short "Anything you just saved has gone through — Reload" screen shows instead of the blank error.
 - Live: commit 4044c07, deployment READY.
+
+## Drag brand cards into your own order (2026-12-16)
+
+- Each brand card on the dashboard (Human Studio, Ai Studio, Auto Post) has a grip at its top edge. Hold it and drag up or down (finger or mouse); the page scrolls by itself near the screen edge. Let go and the order is saved for this business. The grip also works with the arrow keys.
+- Stored in `Brand.sortOrder` (new, nullable; `prisma/sql/2026-12-16-brand-sort-order.sql`, applied to live). Brands not placed yet come after placed ones, oldest first, so nothing moved until someone drags.
+- `reorderBrands` server action: every id must belong to the signed-in business or nothing is saved (`brandOrderUpdates`, tests: `npm run test:brand-order`, 3/3).
+- Checked locally on four pretend brands in a phone-sized browser with touch: drag last→first saved and stayed after reload; keyboard move saved.

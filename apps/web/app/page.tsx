@@ -1,5 +1,5 @@
 import type { Brand } from '@prisma/client';
-import { prisma, socialConnectionService, DRIVE_PULL_LIMIT } from '@baza/api';
+import { prisma, socialConnectionService, DRIVE_PULL_LIMIT, BRAND_LIST_ORDER } from '@baza/api';
 import { PLATFORMS } from '@baza/shared';
 import { createBrand, renameBrand, deleteBrand } from './actions';
 import { Dashboard, bucketCounts } from './dashboard';
@@ -7,6 +7,7 @@ import { SiteNav } from './site-nav';
 import { adsEnabled } from '../lib/ad-flag';
 import { Icon, PlatformMarks, BrandAvatar, type IconName } from './icons';
 import { SubmitButton } from './ui';
+import { SortableBrandGrid } from './brand-sort';
 import { tenantLogout } from './login/actions';
 import { ownerLogout } from './admin/login/actions';
 import { resolveRequestAccountId, resolveTenantAccountId } from '../lib/account-context';
@@ -26,7 +27,8 @@ export default async function BrandListPage({
   const [brands, account, publishLogs] = await Promise.all([
     prisma.brand.findMany({
       where: { accountId },
-      orderBy: { createdAt: 'asc' },
+      // The owner's own order from dragging the cards; brands not yet placed follow, oldest first.
+      orderBy: [...BRAND_LIST_ORDER],
       include: { contentItems: { select: { status: true, createdAt: true, scheduledFor: true } } },
     }),
     tenantAccountId ? prisma.account.findUnique({ where: { id: tenantAccountId } }) : null,
@@ -277,11 +279,9 @@ function ChannelColumn({
       {brands.length === 0 ? (
         <div className="channel-empty">{emptyHint}</div>
       ) : (
-        <div className="brand-grid">
-          {brands.map((brand) => (
-            <BrandCard key={brand.id} brand={brand} />
-          ))}
-        </div>
+        <SortableBrandGrid
+          brands={brands.map((brand) => ({ id: brand.id, name: brand.name, card: <BrandCard brand={brand} /> }))}
+        />
       )}
     </section>
   );
