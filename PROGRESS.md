@@ -1928,3 +1928,35 @@ Owner's request (with phone screenshots of the "Change Drive folder" window): "I
 - Stored in `Brand.sortOrder` (new, nullable; `prisma/sql/2026-12-16-brand-sort-order.sql`, applied to live). Brands not placed yet come after placed ones, oldest first, so nothing moved until someone drags.
 - `reorderBrands` server action: every id must belong to the signed-in business or nothing is saved (`brandOrderUpdates`, tests: `npm run test:brand-order`, 3/3).
 - Checked locally on four pretend brands in a phone-sized browser with touch: drag last→first saved and stayed after reload; keyboard move saved.
+
+## Failed posts: YouTube's daily upload limit (2026-12-16)
+
+The dashboard showed 3 failed posts. Two (Baza Boutique 5 Dec, Luxury Lane 6 Dec) failed
+on the "videoFile.s3key missing" fault that was fixed on 6 Dec (f7a5193); YouTube uploads
+have worked since. One (Baza Boutique 7 Dec) was refused by YouTube: the channel's daily
+upload limit was used up (429 "Video Uploads per day").
+
+- `pipeline/youtube-daily-limit.ts`: recognises that refusal, and works out the next reset
+  (midnight Pacific time, +15 minutes, summer/winter time handled).
+- `ContentPipelineService.publish`: on that refusal the video is not marked failed. It stays
+  APPROVED, is booked for just after the reset (locked, so the timing agent can't move it
+  earlier), and a "Held until YouTube's daily limit resets" line goes in its trail. The
+  publish-scheduled cron sends it then. Any other refusal still fails as before.
+- The failed card explains the limit in plain words instead of showing the raw reply.
+- The 3 old failed posts were not touched; "Try publishing again" on each is the owner's call.
+- Tests: `npm run test:youtube-limit` (5).
+
+## Human Studio: photos from Drive (2026-12-16)
+
+- The deep search now also finds JPEG, PNG and WebP photos (not iPhone HEIC: the bundled
+  ffmpeg 7.0 can't read it). Photos share the per-folder limit with videos, newest first.
+- `render/photo-to-clip.ts`: a downloaded photo becomes a 7-second 1080x1920 clip — the whole
+  photo in the middle, the same photo blurred behind it, a slow 6% push-in, silent sound track
+  (so music can be added in the editor). About 2 s per photo. Done in `downloadDriveClip`, so
+  the niche check, captions, hook text, editor and publishing all get a video as before.
+- `DriveSourceClip.isPhoto`, `DriveScanState.photosIncluded` (SQL `2026-12-16-drive-photos.sql`,
+  applied live). An older search record restarts its sweep once so photos it passed are found.
+- The clip's trail says "Turned your photo into a short moving clip"; the brand page counts
+  videos and photos separately.
+- Nothing in Drive is changed: listing and downloading only.
+- Tests: `test:photos` (2), `test:deep-search` (23).

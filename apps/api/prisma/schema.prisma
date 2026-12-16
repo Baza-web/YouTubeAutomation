@@ -374,6 +374,10 @@ model DriveSourceClip {
   folderId       String?
   folderName     String?
   driveCreatedAt DateTime?
+  // A photo (JPEG, PNG, WebP), not a video. It is turned into a short
+  // moving clip when it is downloaded (render/photo-to-clip.ts); the file in
+  // Drive is only read.
+  isPhoto        Boolean   @default(false)
   createdAt      DateTime  @default(now())
   usedAt         DateTime?
 
@@ -401,6 +405,10 @@ model DriveScanState {
   oldestSeen         DateTime?
   // Set once the sweep has reached the oldest file; it starts over a few days later to catch files moved in since.
   backlogDoneAt      DateTime?
+  // The sweep also looks for photos. False on a record made before photos
+  // were offered: the sweep then starts again from the newest file once, so
+  // photos it already passed are found too.
+  photosIncluded     Boolean   @default(false)
   updatedAt          DateTime  @updatedAt
 }
 

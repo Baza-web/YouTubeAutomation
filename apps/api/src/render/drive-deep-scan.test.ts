@@ -72,6 +72,22 @@ class PretendDrive implements DriveLister {
       createdTime: new Date(Date.UTC(2026, 0, 1) + day * 86_400_000 + n).toISOString(),
       size: String(opts.size ?? 1_000_000),
       md5Checksum: opts.md5 ?? `md5-${id}`,
+      mimeType: 'video/quicktime',
+    });
+    return id;
+  }
+  /** A photo; `mimeType` defaults to JPEG. */
+  photo(folderId: string, day: number, opts: { name?: string; mimeType?: string } = {}) {
+    const n = ++this.n;
+    const id = `pic${n}`;
+    this.videos.push({
+      id,
+      name: opts.name ?? `${id}.jpg`,
+      parents: [folderId],
+      createdTime: new Date(Date.UTC(2026, 0, 1) + day * 86_400_000 + n).toISOString(),
+      size: '2000000',
+      md5Checksum: `md5-${id}`,
+      mimeType: opts.mimeType ?? 'image/jpeg',
     });
     return id;
   }
@@ -88,7 +104,11 @@ class PretendDrive implements DriveLister {
     const after = bound('>');
     const from = bound('>=');
     const upTo = bound('<=');
+    // Like Drive: only the file types the query asks for.
+    const typeAsked = (type = '') =>
+      isFolders || (type.startsWith('video/') ? args.q.includes("mimeType contains 'video/'") : args.q.includes(`mimeType = '${type}'`));
     let files = (isFolders ? this.folders : this.videos).filter((file) => {
+      if (!typeAsked(file.mimeType)) return false;
       const t = new Date(file.createdTime!).getTime();
       return (after === null || t > after) && (from === null || t >= from) && (upTo === null || t <= upTo);
     });
@@ -452,4 +472,61 @@ test('Videos sitting directly in any of the main folders are not limited to a fe
   assert.equal(picks.filter((id) => id.startsWith('a')).length, 6);
   assert.equal(picks.filter((id) => id.startsWith('b')).length, 6);
   assert.equal(picks.filter((id) => id.startsWith('p')).length, PER_FOLDER_LIMIT);
+});
+
+test('Photos are found next to videos, newest first; iPhone HEIC is left out', async () => {
+  const brand = await makeBrand('photos');
+  const drive = new PretendDrive().folder('P', 'MAIN', 'BZ900').folder('Q', 'MAIN', 'BZ901');
+  for (let day = 1; day <= 3; day++) drive.video('P', day, { name: `take-${day}.mov` });
+  for (let day = 4; day <= 6; day++) drive.photo('P', day, { name: `shot-${day}.jpg` });
+  drive.photo('Q', 7, { name: 'flat-lay.png', mimeType: 'image/png' });
+  drive.photo('Q', 8, { name: 'iphone.heic', mimeType: 'image/heic' });
+  await run(brand, drive);
+  const queued = await clipsOf(brand.id, 'QUEUED');
+  // Newest first, photos and videos mixed. (The search has finished and
+  // nothing else is waiting, so BZ900 may give more than its share.)
+  assert.deepEqual(
+    queued.map((clip) => clip.fileName),
+    ['flat-lay.png', 'shot-6.jpg', 'shot-5.jpg', 'shot-4.jpg', 'take-3.mov', 'take-2.mov', 'take-1.mov'],
+  );
+  assert.deepEqual(
+    queued.map((clip) => clip.isPhoto),
+    [true, true, true, true, false, false, false],
+  );
+  assert.equal((await clipsOf(brand.id)).some((clip) => clip.fileName === 'iphone.heic'), false);
+  const progress = await driveScanProgress(brand.id);
+  assert.equal(progress?.found, 7);
+  assert.equal(progress?.photos, 4);
+  // The claimed clip says it is a photo, so loading can note it.
+  assert.equal((await claimNextDriveClip(brand.id))?.isPhoto, true);
+});
+
+test('A search made before photos were offered starts again once and finds the photos it passed', async () => {
+  const brand = await makeBrand('photos-late');
+  const drive = new PretendDrive().folder('P', 'MAIN', 'BZ902');
+  drive.video('P', 5, { name: 'take.mov' });
+  drive.photo('P', 1, { name: 'old-shot.jpg' });
+  await run(brand, drive);
+  await loadAllQueued(brand.id);
+  // As the record was before this change: finished, and photos never looked for.
+  await prisma.driveSourceClip.deleteMany({ where: { brandId: brand.id, isPhoto: true } });
+  await prisma.driveScanState.update({ where: { brandId: brand.id }, data: { photosIncluded: false, backlogDoneAt: new Date() } });
+  await run(brand, drive);
+  assert.deepEqual(await queuedNames(brand.id), ['old-shot.jpg']);
+  assert.equal((await prisma.driveScanState.findUniqueOrThrow({ where: { brandId: brand.id } })).photosIncluded, true);
+  // Only once: the video already shown is not offered again.
+  assert.equal((await clipsOf(brand.id)).filter((clip) => clip.fileName === 'take.mov').length, 1);
+});
+
+test('Photos and videos share one per-folder limit while other folders are still waiting', () => {
+  // chooseFromHeld does not look at file type: a photo uses up a folder's turn like a video.
+  const held = [
+    { id: 'photo-a', folderId: 'P' },
+    { id: 'photo-b', folderId: 'P' },
+    { id: 'video-c', folderId: 'P' },
+    { id: 'video-d', folderId: 'P' },
+    { id: 'video-e', folderId: 'P' },
+    { id: 'other', folderId: 'Q' },
+  ];
+  assert.deepEqual(chooseFromHeld(held, new Map(), 10, false), ['photo-a', 'photo-b', 'video-c', 'video-d', 'other'].slice(0, PER_FOLDER_LIMIT).concat('other'));
 });

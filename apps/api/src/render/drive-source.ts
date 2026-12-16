@@ -2,6 +2,7 @@ import { Composio } from '@composio/core';
 import { prisma } from '../prisma/client.js';
 import { composioDriveLister, contentFingerprint, driveListerForTests, duplicateReason, withTimeout, type DriveListedFile } from './drive-listing.js';
 import { syncDeepDriveQueue } from './drive-deep-scan.js';
+import { looksLikePhoto, photoToClip } from './photo-to-clip.js';
 import { brandDriveFolderIds } from './drive-folders.js';
 
 const VIDEO_ONLY_Q = "mimeType contains 'video/' and trashed = false";
@@ -355,7 +356,7 @@ export async function listDriveFolders(
  */
 export async function claimNextDriveClip(
   brandId: string,
-): Promise<{ driveFileId: string; fileName: string; folderName: string | null; forceInclude: boolean; nicheVerdict: string | null } | null> {
+): Promise<{ driveFileId: string; fileName: string; folderName: string | null; forceInclude: boolean; nicheVerdict: string | null; isPhoto: boolean } | null> {
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
       const next = await prisma.driveSourceClip.findFirst({
@@ -376,7 +377,7 @@ export async function claimNextDriveClip(
         data: { status: 'USED', usedAt: new Date(), screeningSince: null },
       });
       if (claimed.count === 1) {
-        return { driveFileId: next.driveFileId, fileName: next.fileName, folderName: next.folderName, forceInclude: next.forceInclude, nicheVerdict: next.nicheVerdict };
+        return { driveFileId: next.driveFileId, fileName: next.fileName, folderName: next.folderName, forceInclude: next.forceInclude, nicheVerdict: next.nicheVerdict, isPhoto: next.isPhoto };
       }
     }
     return null;
@@ -625,7 +626,11 @@ export async function downloadDriveClip(
     try {
       const res = await fetch(fileUrl, { signal: controller.signal });
       if (!res.ok) return null;
-      return Buffer.from(await res.arrayBuffer());
+      const bytes = Buffer.from(await res.arrayBuffer());
+      // A photo (Human Studio offers those too) becomes a short moving clip
+      // here, so everything after this — the niche check, captions, the
+      // finishing pass, the editor, publishing — gets a video as always.
+      return looksLikePhoto(bytes) ? await photoToClip(bytes) : bytes;
     } finally {
       clearTimeout(timer);
     }

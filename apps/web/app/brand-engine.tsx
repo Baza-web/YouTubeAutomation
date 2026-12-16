@@ -992,11 +992,12 @@ function DriveLibrarySection({
       </h2>
       <p className="section-hint">
         This brand posts your own real footage. Pick the business&apos;s main Drive folder and the engine looks through
-        every folder inside it — newest videos first, and at most {PER_FOLDER_LIMIT} from one folder before the other
+        every folder inside it — newest videos and photos first, and at most {PER_FOLDER_LIMIT} from one folder before the other
         folders have had their turn, so you never get twenty takes of the same piece. The niche agent only lets in
         the ones about <strong>{brand.niche}</strong>. Those get a title, a caption
         and a short on-screen line written for them, are checked by an AI Manager, and then wait in the
-        Review tab — never more than {DRIVE_PULL_LIMIT} at a time. Your clip keeps its own sound; add music in the
+        Review tab — never more than {DRIVE_PULL_LIMIT} at a time. A photo (JPEG, PNG or WebP) becomes a short moving
+        clip, the whole photo in a tall frame with a slow push-in. Your clip keeps its own sound; add music in the
         editor if you want it. Open &quot;Who did what&quot; on any clip to see every step.
       </p>
 
@@ -1056,10 +1057,11 @@ function DriveLibrarySection({
                       Looking through <strong>{driveScan.folders.toLocaleString('en-US')}</strong> folder{driveScan.folders === 1 ? '' : 's'} inside {folderList.length > 1 ? 'them' : 'it'}.{' '}
                     </>
                   )}
-                  <strong>{driveScan.found.toLocaleString('en-US')}</strong> video{driveScan.found === 1 ? '' : 's'} found so far
+                  <strong>{(driveScan.found - driveScan.photos).toLocaleString('en-US')}</strong> video{driveScan.found - driveScan.photos === 1 ? '' : 's'} and{' '}
+                  <strong>{driveScan.photos.toLocaleString('en-US')}</strong> photo{driveScan.photos === 1 ? '' : 's'} found so far
                   {driveScan.notOfferedYet > 0 ? <>, {driveScan.notOfferedYet.toLocaleString('en-US')} not shown to you yet</> : null}.{' '}
                   {driveScan.finished
-                    ? 'Every folder has been looked through; new videos are picked up within the hour.'
+                    ? 'Every folder has been looked through; new videos and photos are picked up within the hour.'
                     : driveScan.reachedBackTo
                       ? `Still working back through older videos — reached ${new Date(driveScan.reachedBackTo).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}. It carries on by itself.`
                       : 'The search has just started.'}

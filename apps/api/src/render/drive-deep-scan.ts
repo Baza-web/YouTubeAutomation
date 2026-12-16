@@ -1,5 +1,6 @@
 import { prisma } from '../prisma/client.js';
 import { contentFingerprint, duplicateReason, type DriveListedFile, type DriveLister } from './drive-listing.js';
+import { isPhotoMimeType, PHOTO_Q } from './photo-to-clip.js';
 
 /**
  * Deep search for Human Studio brands (owner's request, 2026-12-16).
@@ -27,6 +28,9 @@ import { contentFingerprint, duplicateReason, type DriveListedFile, type DriveLi
  *    run, and the place reached is stored. Files outside the brand's
  *    folders are passed over. Each run first reads anything added since
  *    the last one, then carries on back in time from where it stopped;
+ *  - photos (JPEG, PNG, WebP) count the same as videos and share the
+ *    per-folder limit; each becomes a short moving clip when it is
+ *    downloaded (photo-to-clip.ts);
  *  - every video found is stored as HELD (known, not in line). Picking from
  *    HELD into the queue is a separate step that applies the rules above.
  *
@@ -47,8 +51,9 @@ const FOLDER_PAGES_MAX = 60;
 const DEFAULT_BUDGET_MS = 45_000;
 
 const FOLDER_Q = "mimeType = 'application/vnd.google-apps.folder' and trashed = false";
-const VIDEO_Q = "mimeType contains 'video/' and trashed = false";
-const VIDEO_FIELDS = 'nextPageToken,files(id,name,md5Checksum,size,parents,createdTime)';
+// Videos and photos (photos become short moving clips when downloaded — photo-to-clip.ts).
+const VIDEO_Q = `(mimeType contains 'video/' or ${PHOTO_Q}) and trashed = false`;
+const VIDEO_FIELDS = 'nextPageToken,files(id,name,mimeType,md5Checksum,size,parents,createdTime)';
 /** Statuses that count as "this folder has given one": in line, on the review list or decided on. Clips the agent set aside, and extra copies, do not count. */
 const TAKEN = ['QUEUED', 'USED', 'SHUFFLED', 'REJECTED'];
 
@@ -219,9 +224,18 @@ export async function syncDeepDriveQueue(
   }
   if (!state) {
     state = await prisma.driveScanState
-      .create({ data: { brandId: brand.id, rootFolderId: rootKey, folders: '{}' } })
+      .create({ data: { brandId: brand.id, rootFolderId: rootKey, folders: '{}', photosIncluded: true } })
       .catch(() => prisma.driveScanState.findUnique({ where: { brandId: brand.id } }));
     if (!state) return 0;
+  }
+  if (!state.photosIncluded) {
+    // Made before photos were offered: the sweep passed over every photo it
+    // met. Start it again from the newest file, once — videos already found
+    // are passed over, photos are picked up this time.
+    state = await prisma.driveScanState.update({
+      where: { brandId: brand.id },
+      data: { photosIncluded: true, oldestSeen: null, backlogDoneAt: null },
+    });
   }
 
   // 1. The folders inside the main folder.
@@ -293,6 +307,7 @@ export async function syncDeepDriveQueue(
         folderId,
         folderName,
         driveCreatedAt: created,
+        isPhoto: isPhotoMimeType(file.mimeType),
         ...(copyOf ? { status: 'DUPLICATE', usedAt: now, skipReason: duplicateReason(copyOf) } : { status: 'HELD' }),
       });
       known.set(file.id, { driveFileId: file.id, contentHash: content, fileName: file.name, folderId, driveCreatedAt: created });
@@ -392,8 +407,10 @@ export async function syncDeepDriveQueue(
 export interface DriveScanProgress {
   /** Folders inside the main folder(s) (the main folders themselves not counted). */
   folders: number;
-  /** Videos found in those folders so far, extra copies left out. */
+  /** Videos and photos found in those folders so far, extra copies left out. */
   found: number;
+  /** Of those, how many are photos. */
+  photos: number;
   /** Of those, how many have not been offered yet. */
   notOfferedYet: number;
   /** The sweep has reached files added to Drive on this date. Null before the first run. */
@@ -406,14 +423,16 @@ export interface DriveScanProgress {
 export async function driveScanProgress(brandId: string): Promise<DriveScanProgress | null> {
   const state = await prisma.driveScanState.findUnique({ where: { brandId } });
   if (!state) return null;
-  const [found, notOfferedYet] = await Promise.all([
+  const [found, photos, notOfferedYet] = await Promise.all([
     prisma.driveSourceClip.count({ where: { brandId, folderId: { not: null }, status: { not: 'DUPLICATE' } } }),
+    prisma.driveSourceClip.count({ where: { brandId, folderId: { not: null }, status: { not: 'DUPLICATE' }, isPhoto: true } }),
     prisma.driveSourceClip.count({ where: { brandId, status: 'HELD' } }),
   ]);
   const roots = state.rootFolderId.split(',').filter(Boolean).length || 1;
   return {
     folders: Math.max(0, Object.keys(parseFolders(state.folders)).length - roots),
     found,
+    photos,
     notOfferedYet,
     reachedBackTo: state.oldestSeen,
     finished: state.backlogDoneAt !== null,

@@ -201,6 +201,14 @@ export class DriveLibraryIngestService {
       hookOverlay,
       musicAdded,
     });
+    if (claimed.isPhoto) {
+      await logActivity(
+        item.id,
+        'Video Editor',
+        'Turned your photo into a short moving clip',
+        `"${claimed.fileName}": the whole photo in the middle of a tall frame, with a slow push-in. Add music in the editor if you like.`,
+      );
+    }
     await logActivity(
       item.id,
       'Video Editor',
