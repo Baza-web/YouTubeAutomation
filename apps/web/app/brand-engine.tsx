@@ -66,6 +66,7 @@ const ROLE_ICON: Record<string, IconName> = {
   Publishing: 'send',
   'Timing Agent': 'clock',
   'Niche Agent': 'gem',
+  'Double-post Watch': 'eye',
 };
 
 /** How long after a reject the page keeps showing "loading the next clip" and re-checking for it. */

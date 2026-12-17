@@ -1168,3 +1168,25 @@ model AdLaunch {
 
   @@index([brandId, status])
 }
+
+/// An extra copy of one of our posts that the Double-post Watch found on a
+/// brand's YouTube / Instagram / Facebook (the same video posted more than
+/// once). One row per extra copy, so it is handled and reported once.
+/// status: REMOVED (deleted by the agent) | NEEDS_HAND (the platform does
+/// not let apps delete it; the owner was told to delete it by hand).
+model DuplicatePost {
+  id            String   @id @default(cuid())
+  brandId       String
+  contentItemId String?
+  platform      String
+  kind          String
+  /// "<PLATFORM>:<the platform's own id>"
+  externalId    String   @unique
+  permalink     String?
+  postedAt      DateTime
+  status        String
+  note          String?
+  createdAt     DateTime @default(now())
+
+  @@index([brandId])
+}

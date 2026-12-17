@@ -100,3 +100,4 @@ export { TIME_ZONE_CHOICES, WEEKDAY_NAMES, formatLocal, isValidTimeZone, timeZon
 export { isTimingAnalystReal, parseDebateAnswer } from './schedule/best-time-debate.js';
 export { brandOrderUpdates, BRAND_LIST_ORDER, MAX_BRANDS_IN_ORDER } from './brand/brand-order.js';
 export { isYouTubeDailyLimit, nextYouTubeLimitReset, YouTubeDailyLimitError } from './pipeline/youtube-daily-limit.js';
+export { runDuplicateWatch, type DuplicateWatchReport } from './pipeline/duplicate-watch.service.js';

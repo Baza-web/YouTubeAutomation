@@ -37,7 +37,8 @@
     "test:library-music": "node --import tsx/esm --test src/render/library-music.test.ts",
     "test:color-cover": "node --import tsx/esm --test src/render/color-cover.test.ts",
     "test:clip-sound": "node --import tsx/esm --test src/render/clip-sound.test.ts",
-    "test:clip-parts": "node --import tsx/esm --test src/render/clip-parts.test.ts"
+    "test:clip-parts": "node --import tsx/esm --test src/render/clip-parts.test.ts",
+    "test:duplicate-watch": "node --import tsx/esm --test src/pipeline/duplicate-watch.test.ts"
   },
   "dependencies": {
     "@baza/shared": "*",

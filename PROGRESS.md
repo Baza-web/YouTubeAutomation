@@ -2031,3 +2031,12 @@ upload limit was used up (429 "Video Uploads per day").
 - Leftover temp files (older than 30 min) from cut-off runs are cleared at the start of each scheduled run, so the disk does not fill up.
 - Instagram publish timeouts are treated as "probably posted" (UploadedButIncompleteError): recorded, flagged for checking, not re-sent.
 - Tests: `test:multi-post` cases 13–14.
+
+## Double-post Watch agent (2026-12-17)
+
+Finds the same video posted more than once on a brand's YouTube / Instagram / Facebook, keeps the scheduled copy (the one recorded in PublishLog, else the first) and removes the extras through the brand's own connection. Where the platform refuses (Instagram does not let apps delete), the video's card says which copies to delete by hand.
+- Matching (`pipeline/duplicate-watch.ts`): identical title/caption that starts like ours, same kind, within 4 h; Stories by picture fingerprint (ffmpeg 9×8 dHash, ≤10 bits apart) within the window our Story was due. Never touches anything that cannot be tied to one of our videos.
+- `DuplicatePost` table (live DB created by hand) — each extra handled and reported once.
+- Owner check: `/api/duplicate-check?check=1` (report only), `&apply=1` (remove). Cron `/api/cron/duplicate-watch` every 15 minutes.
+- Only deletes social posts; never touches Drive or files.
+- Tests: `test:duplicate-watch` (7).
