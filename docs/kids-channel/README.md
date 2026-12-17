@@ -15,3 +15,13 @@ An original AI-animated kids channel: 10-15 second vertical reels for ages 1-5, 
 2. Channel name and handles (check they are free on YouTube, Instagram and Facebook).
 3. Where the songs come from, and who holds the licence.
 4. Higgsfield plan and a monthly credit limit.
+
+## Brand switched in the engine (2026-12-17)
+
+The AI Studio brand "Tiny Tunes Studio" (slug `tiny-tunes`, kept so its YouTube connection still works) is now **Hello Bobo**:
+- Niche: "toddler learning songs with Bobo the baby elephant".
+- Style: `kids-bright`. It had been set to the cooking-recipe pack by mistake, which is why its ideas were about soup and leftovers.
+- Moodboard tone and topics now describe Bobo, his friends and the six topics (colours, counting, animal sounds, letters, little habits, bedtime).
+- Still Made for Kids, YouTube only, paid AI video off.
+- The 20 videos already waiting were made under the old settings. They were left for the owner to reshuffle or reject.
+- AI Studio still makes voice-over videos on free stock footage. Bobo himself appears only once the engine plan is built and a Higgsfield key is added.
