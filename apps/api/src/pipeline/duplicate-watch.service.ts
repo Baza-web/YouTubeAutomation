@@ -37,6 +37,8 @@ export interface DuplicateWatchReport {
   platform: WatchedPlatform;
   listed: number;
   error?: string;
+  /** Check mode only: what was listed, so the owner can see why something was or wasn't grouped. */
+  posts?: Array<{ id: string; kind: string; postedAt: string; text: string | null; picture: boolean; permalink: string | null }>;
   groups: Array<{
     contentItemId: string;
     kind: string;
@@ -313,6 +315,16 @@ export async function runDuplicateWatch(options: DuplicateWatchOptions): Promise
       }
       const posts = await client.list(since);
       report.listed = posts.length;
+      if (!options.apply) {
+        report.posts = posts.map((p) => ({
+          id: p.id,
+          kind: p.kind,
+          postedAt: p.postedAt.toISOString(),
+          text: p.text ? p.text.slice(0, 60) : null,
+          picture: typeof p.fingerprint === 'bigint',
+          permalink: p.permalink,
+        }));
+      }
       const ours: OurVideo[] = group.map((item) => ({
         contentItemId: item.id,
         topic: item.topic,
