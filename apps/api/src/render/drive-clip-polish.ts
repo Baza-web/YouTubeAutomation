@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { resolveFfmpegPath } from './ffmpeg-path.js';
 import { resolveFontsDir, STYLE_CHORDS, DEFAULT_CHORD } from './ffmpeg-video-renderer.js';
 import { buildFramingFilter, FRAME_SIZES, isPlainFraming, type ClipFraming } from './clip-framing.js';
+import { buildJoinFilter, buildOverlayFilter, keptParts, type ClipRange } from './clip-parts.js';
 import { buildColorFilter, type ClipColor } from './color-grade.js';
 
 const execFileAsync = promisify(execFile);
@@ -78,6 +79,19 @@ function wordWrap(text: string, columns: number): string {
 export type TextPosition = 'top' | 'middle' | 'bottom';
 export type TextSize = 's' | 'm' | 'l';
 
+export interface OverlayPlacementInput {
+  bytes: Buffer;
+  extension: string;
+  kind: 'video' | 'image';
+  x: number;
+  y: number;
+  width: number;
+  /** Seconds into the finished video. */
+  start: number;
+  /** null = until the end. */
+  end: number | null;
+}
+
 export interface PolishOptions {
   /**
    * A real audio file (or a video — only its audio stream is used) to lay
@@ -87,6 +101,10 @@ export interface PolishOptions {
   music?: { bytes: Buffer; extension: string; volume?: number; startSeconds?: number };
   /** Longest video to make, seconds (default 48; the clip editor allows up to 180). */
   maxSeconds?: number;
+  /** Parts taken out (split / delete), seconds into the ORIGINAL clip. */
+  cuts?: ClipRange[];
+  /** A second video or photo on top (picture in picture). */
+  overlay?: OverlayPlacementInput;
   /** 0 mutes the clip's own sound, 1 leaves it unchanged. Default 1. */
   originalVolume?: number;
   /** Where/how the on-screen text sits. Defaults match the original hook card: top, medium, first 4 seconds. */
@@ -269,7 +287,17 @@ export async function polishDriveClip(
           ? durationSeconds - trimStart
           : AUTO_MAX_SECONDS;
     const maxSeconds = Math.min(MAX_DURATION_SECONDS, Math.max(1, options.maxSeconds ?? AUTO_MAX_SECONDS));
-    const totalSeconds = Math.min(availableSeconds, maxSeconds);
+    // Split / delete: keep only the parts not taken out, relative to the seek point.
+    const parts = options.cuts?.length
+      ? keptParts(trimStart, trimStart + availableSeconds, options.cuts).map((part) => ({
+          start: part.start - trimStart,
+          end: part.end - trimStart,
+        }))
+      : null;
+    const joined = parts != null && !(parts.length === 1 && parts[0].start < 0.01 && parts[0].end > availableSeconds - 0.01);
+    if (parts != null && parts.length === 0) throw new Error('Every part of the clip was deleted — nothing is left to save.');
+    const keptSeconds = joined ? parts!.reduce((sum, part) => sum + (part.end - part.start), 0) : availableSeconds;
+    const totalSeconds = Math.min(keptSeconds, maxSeconds);
     const seekArgs = trimStart > 0 ? ['-ss', String(trimStart)] : [];
 
     const shortSide = Math.min(width, height);
@@ -344,13 +372,33 @@ export async function polishDriveClip(
     // The colour work runs in RGB; this brings it back to what libx264 expects
     // before the text goes on (or straight to the encoder).
     const graded = grade ? `${grade}format=yuv420p,` : '';
-    const videoFilter = framed
-      ? `${buildFramingFilter({ width, height }, canvas, options.framing!)};[framed]${graded}${
-          hasText ? `subtitles=${assPath}:fontsdir=${FONTS_DIR}` : 'null'
-        }[vout]`
-      : hasText
-        ? `[0:v]${scaleFilter}${graded}subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout]`
-        : `[0:v]${scaleFilter}${graded}null[vout]`;
+    const textStep = hasText ? `subtitles=${assPath}:fontsdir=${FONTS_DIR}` : 'null';
+    const baseChain = framed
+      ? `${buildFramingFilter({ width, height }, canvas, options.framing!)};[framed]${graded}null[base]`
+      : `[0:v]${scaleFilter}${graded}null[base]`;
+
+    // Overlay (picture in picture): a second input after the music inputs,
+    // placed on the finished frame under any text.
+    const overlayInputArgs: string[] = [];
+    let overlayChain = '';
+    if (options.overlay) {
+      const overlayPath = join(workDir, `overlay.${options.overlay.extension.replace(/[^a-z0-9]/gi, '') || 'bin'}`);
+      await writeFile(overlayPath, options.overlay.bytes);
+      const inputIndex = 1 + musicInputArgs.filter((arg) => arg === '-i').length;
+      if (options.overlay.kind === 'image') overlayInputArgs.push('-loop', '1', '-t', String(totalSeconds));
+      overlayInputArgs.push('-i', overlayPath);
+      const start = Math.min(Math.max(0, options.overlay.start), Math.max(0, totalSeconds - 0.1));
+      const end = options.overlay.end != null && options.overlay.end > start ? Math.min(options.overlay.end, totalSeconds) : totalSeconds;
+      overlayChain = `;${buildOverlayFilter(inputIndex, { ...options.overlay, start, end }, canvas.width)}`;
+    }
+    let videoFilter = `${baseChain}${overlayChain};[${options.overlay ? 'based' : 'base'}]${textStep}[vout]`;
+
+    if (joined) {
+      const withAudio = hasAudio && audioFilter.includes('[0:a]');
+      const join = buildJoinFilter(parts!, withAudio);
+      videoFilter = `${join};${videoFilter.replace(/\[0:v\]/g, '[cv]')}`;
+      if (withAudio) audioFilter = audioFilter.replace(/\[0:a\]/g, '[ca]');
+    }
     const outputMaps = ['-map', '[vout]', ...(audioFilter ? ['-map', '[aout]'] : [])];
 
     await execFileAsync(
@@ -360,6 +408,7 @@ export async function polishDriveClip(
         ...seekArgs,
         '-i', inPath,
         ...musicInputArgs,
+        ...overlayInputArgs,
         '-filter_complex',
         videoFilter + (audioFilter ? `;${audioFilter}` : ''),
         ...outputMaps,

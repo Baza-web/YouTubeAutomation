@@ -7,6 +7,13 @@ import { checkClipEditLanded, deleteMusicTrack, listMusicTracks, registerMusicTr
 import {
   COLOR_LOOKS,
   colorCssFilter,
+  finishedTime,
+  isCut,
+  splitParts,
+  MAX_SPLITS,
+  MIN_OVERLAY_WIDTH,
+  type ClipOverlayKind,
+  type ClipRange,
   warmthMultipliers,
   type ClipColorSettings,
   type ClipCoverMode,
@@ -36,6 +43,9 @@ const THUMBNAIL_COUNT = 8;
 const MIN_CLIP_SECONDS = 1;
 const MAX_MUSIC_UPLOAD_BYTES = 60 * 1024 * 1024;
 const MAX_COVER_UPLOAD_BYTES = 20 * 1024 * 1024;
+const MAX_OVERLAY_UPLOAD_BYTES = 100 * 1024 * 1024;
+/** A split can't sit closer than this to the edge of a part. */
+const MIN_PART_SECONDS = 0.2;
 /** Quick length picks in the Trim panel, in seconds. */
 const LENGTH_PICKS: [number, string][] = [
   [15, '15 s'],
@@ -52,7 +62,32 @@ const SNAP_FRACTION = 0.015;
 const SAVE_CHECK_MS = 15 * 60 * 1000;
 const SAVE_CHECK_EVERY_MS = 8000;
 
-type Panel = 'frame' | 'trim' | 'audio' | 'text' | 'color' | 'cover' | null;
+type Panel = 'frame' | 'trim' | 'split' | 'audio' | 'text' | 'color' | 'cover' | 'overlay' | null;
+
+/** Where playback carries on from if `time` is inside a deleted part: the end of that part (repeated for back-to-back parts). */
+function skipCuts(time: number, cuts: ClipRange[]): number {
+  let next = time;
+  for (let guard = 0; guard < 50; guard += 1) {
+    const cut = cuts.find((range) => next >= range.start - 0.001 && next < range.end - 0.001);
+    if (!cut) break;
+    next = cut.end;
+  }
+  return next;
+}
+
+/** `cuts` with the range [start, end) brought back. */
+function withoutRange(cuts: ClipRange[], start: number, end: number): ClipRange[] {
+  const result: ClipRange[] = [];
+  for (const cut of cuts) {
+    if (cut.end <= start + 0.001 || cut.start >= end - 0.001) {
+      result.push(cut);
+      continue;
+    }
+    if (cut.start < start - 0.05) result.push({ start: cut.start, end: start });
+    if (cut.end > end + 0.05) result.push({ start: end, end: cut.end });
+  }
+  return result;
+}
 
 interface ClipEditorProps {
   contentItemId: string;
@@ -82,7 +117,7 @@ export function ClipEditor(props: ClipEditorProps) {
   return (
     <>
       <button type="button" className="ce-open" onClick={() => setOpen(true)}>
-        Edit video — size, music, text, trim
+        Edit video — size, music, text, trim, split
       </button>
       {open && createPortal(<EditorScreen {...props} onClose={() => setOpen(false)} />, document.body)}
     </>
@@ -115,6 +150,12 @@ function EditorScreen({
   const [touchUp, setTouchUp] = useState<{ busy: boolean; notes: string[]; error: string | null }>({ busy: false, notes: [], error: null });
   const [coverUploadProgress, setCoverUploadProgress] = useState<number | null>(null);
   const [coverMessage, setCoverMessage] = useState<string | null>(null);
+  const [overlayUploadPrefix, setOverlayUploadPrefix] = useState('');
+  const [overlayUploadProgress, setOverlayUploadProgress] = useState<number | null>(null);
+  const [overlayMessage, setOverlayMessage] = useState<string | null>(null);
+  /** The picked overlay file, shown straight away from the phone while (and after) it uploads. */
+  const [overlayLocal, setOverlayLocal] = useState<{ url: string; kind: ClipOverlayKind } | null>(null);
+  const [overlayDuration, setOverlayDuration] = useState(0);
   const [libraryState, setLibraryState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [libraryMessage, setLibraryMessage] = useState<string | null>(null);
@@ -132,6 +173,8 @@ function EditorScreen({
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const musicRef = useRef<HTMLAudioElement>(null);
+  const overlayVideoRef = useRef<HTMLVideoElement>(null);
+  const overlayDragRef = useRef<{ pointerId: number; x: number; y: number; startX: number; startY: number } | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -174,7 +217,8 @@ function EditorScreen({
     const video = videoRef.current;
     const music = musicRef.current;
     if (!video || !music || !editRef.current.musicTrackId) return;
-    let position = editRef.current.musicStart + Math.max(0, video.currentTime - editRef.current.trimStart);
+    // Deleted parts don't count: the song runs on through the finished video.
+    let position = editRef.current.musicStart + finishedTime(video.currentTime, editRef.current.trimStart, editRef.current.cuts);
     if (musicDurationRef.current > 0) position %= musicDurationRef.current;
     try {
       music.currentTime = position;
@@ -201,6 +245,9 @@ function EditorScreen({
     if (video.currentTime < editRef.current.trimStart || video.currentTime >= effectiveEndRef.current - 0.05) {
       video.currentTime = editRef.current.trimStart;
     }
+    // Start after any deleted part the playhead is sitting in.
+    const from = skipCuts(video.currentTime, editRef.current.cuts);
+    if (from !== video.currentTime) video.currentTime = from < effectiveEndRef.current - 0.05 ? from : skipCuts(editRef.current.trimStart, editRef.current.cuts);
     syncMusic();
     // Both started inside the same tap, which is what lets a phone browser play the song as well as the video.
     void video.play().catch(() => setPlaying(false));
@@ -228,9 +275,14 @@ function EditorScreen({
       const video = videoRef.current;
       if (video) {
         if (video.currentTime >= effectiveEndRef.current - 0.03 || video.ended) {
-          video.currentTime = editRef.current.trimStart;
+          video.currentTime = skipCuts(editRef.current.trimStart, editRef.current.cuts);
           syncMusic();
           if (video.paused) void video.play().catch(() => undefined);
+        } else if (isCut(video.currentTime, editRef.current.cuts)) {
+          // Jump over a deleted part, as the saved video will.
+          const next = skipCuts(video.currentTime, editRef.current.cuts);
+          video.currentTime = next < effectiveEndRef.current - 0.03 ? next : skipCuts(editRef.current.trimStart, editRef.current.cuts);
+          syncMusic();
         }
         setCurrentTime(video.currentTime);
         drawBackgroundRef.current();
@@ -307,6 +359,7 @@ function EditorScreen({
         setTracks(result.tracks);
         setUploadPrefix(result.uploadPrefix);
         setCoverUploadPrefix(result.coverUploadPrefix);
+        setOverlayUploadPrefix(result.overlayUploadPrefix);
         setLibraryState('ready');
         // A song that was on this clip but has since been deleted from the library can't be used again.
         setEdit((previous) =>
@@ -497,6 +550,48 @@ function EditorScreen({
     } finally {
       setCoverUploadProgress(null);
     }
+  };
+
+  // ---- overlay (picture in picture) -------------------------------------------
+
+  const handleOverlayUpload = async (file: File | undefined) => {
+    if (!file || !overlayUploadPrefix) return;
+    if (file.size > MAX_OVERLAY_UPLOAD_BYTES) {
+      setOverlayMessage('That file is over 100 MB — please pick a smaller one.');
+      return;
+    }
+    const kind: ClipOverlayKind = file.type.startsWith('image/') ? 'image' : 'video';
+    const localUrl = URL.createObjectURL(file);
+    setOverlayMessage(null);
+    setOverlayDuration(0);
+    setOverlayLocal({ url: localUrl, kind });
+    setOverlayUploadProgress(0);
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '-').slice(-80) || (kind === 'image' ? 'overlay.jpg' : 'overlay.mp4');
+      const blob = await upload(`${overlayUploadPrefix}/${safeName}`, file, {
+        access: 'public',
+        handleUploadUrl: '/api/overlay/upload',
+        onUploadProgress: ({ percentage }) => setOverlayUploadProgress(Math.round(percentage)),
+      });
+      update({ overlayUrl: blob.url, overlayKind: kind });
+    } catch (err) {
+      setOverlayLocal(null);
+      URL.revokeObjectURL(localUrl);
+      setOverlayMessage(
+        err instanceof Error && /content type/i.test(err.message)
+          ? 'Use an MP4, MOV or WebM video, or a JPG, PNG or WebP photo.'
+          : 'The upload didn’t finish. Check your connection and try again.',
+      );
+    } finally {
+      setOverlayUploadProgress(null);
+    }
+  };
+
+  const removeOverlay = () => {
+    if (overlayLocal) URL.revokeObjectURL(overlayLocal.url);
+    setOverlayLocal(null);
+    setOverlayDuration(0);
+    update({ overlayUrl: null, overlayKind: null, overlayStart: 0, overlayEnd: null });
   };
 
   const handleDeleteTrack = async (track: MusicTrackView) => {
@@ -723,6 +818,91 @@ function EditorScreen({
   );
   const muted = edit.originalVolume === 0;
 
+  // ---- split / delete -------------------------------------------------------
+  // Splits and deleted parts are kept in the clip's own seconds; the finished
+  // video is what is left once the deleted parts are taken out.
+  const finishedLength = finishedTime(effectiveEnd, edit.trimStart, edit.cuts);
+  const finishedNow = finishedTime(Math.min(Math.max(currentTime, edit.trimStart), effectiveEnd), edit.trimStart, edit.cuts);
+  const parts = useMemo(() => splitParts(edit.trimStart, effectiveEnd, edit.splits), [edit.trimStart, effectiveEnd, edit.splits]);
+  const partDeleted = (part: ClipRange) => isCut((part.start + part.end) / 2, edit.cuts);
+  const currentPartIndex = Math.max(0, parts.findIndex((part) => currentTime >= part.start - 0.001 && currentTime < part.end - 0.001));
+  const currentPart = parts[currentPartIndex] ?? null;
+  const keptPartCount = parts.filter((part) => !partDeleted(part)).length;
+  const canSplitHere =
+    duration > 0 &&
+    edit.splits.length < MAX_SPLITS &&
+    currentPart != null &&
+    currentTime - currentPart.start >= MIN_PART_SECONDS &&
+    currentPart.end - currentTime >= MIN_PART_SECONDS;
+
+  const splitHere = () => {
+    const at = roundTenth(videoRef.current?.currentTime ?? currentTime);
+    pause();
+    update({ splits: [...edit.splits, at].sort((a, b) => a - b) });
+  };
+  const toggleDeletePart = (part: ClipRange) => {
+    pause();
+    if (partDeleted(part)) update({ cuts: withoutRange(edit.cuts, part.start, part.end) });
+    else update({ cuts: [...withoutRange(edit.cuts, part.start, part.end), { start: part.start, end: part.end }].sort((a, b) => a.start - b.start) });
+  };
+
+  // ---- overlay ----------------------------------------------------------------
+  const overlaySrc = overlayLocal?.url ?? edit.overlayUrl;
+  const overlayKind = overlayLocal?.kind ?? edit.overlayKind;
+  const overlayUntil = edit.overlayEnd ?? finishedLength;
+  const overlayInTime =
+    finishedNow >= edit.overlayStart - 0.05 &&
+    finishedNow <= overlayUntil + 0.05 &&
+    (overlayKind !== 'video' || overlayDuration <= 0 || finishedNow - edit.overlayStart <= overlayDuration + 0.05);
+  const overlayShown = Boolean(overlaySrc && overlayKind) && (overlayInTime || panel === 'overlay');
+
+  // Keep the overlay video at the matching moment, playing along with the clip (always silent).
+  useEffect(() => {
+    const overlay = overlayVideoRef.current;
+    if (!overlay) return;
+    const target = finishedNow - edit.overlayStart;
+    if (!overlayInTime || target < 0) {
+      if (!overlay.paused) overlay.pause();
+      if (target < 0 && overlay.currentTime !== 0) overlay.currentTime = 0;
+      return;
+    }
+    if (Math.abs(overlay.currentTime - target) > (playing ? 0.3 : 0.04)) {
+      try {
+        overlay.currentTime = overlay.duration ? Math.min(target, overlay.duration - 0.05) : target;
+      } catch {
+        // Not ready yet.
+      }
+    }
+    if (playing && overlay.paused) void overlay.play().catch(() => undefined);
+    if (!playing && !overlay.paused) overlay.pause();
+  }, [finishedNow, playing, overlayInTime, edit.overlayStart, overlaySrc]);
+
+  const onOverlayPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    if (frame.width <= 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    overlayDragRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, startX: edit.overlayX, startY: edit.overlayY };
+    pause();
+  };
+  const onOverlayPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = overlayDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    let x = drag.startX + (event.clientX - drag.x) / frame.width;
+    let y = drag.startY + (event.clientY - drag.y) / frame.height;
+    // Snap to the middle lines, like the main video.
+    if (Math.abs(x - 0.5) < SNAP_FRACTION * 2) x = 0.5;
+    if (Math.abs(y - 0.5) < SNAP_FRACTION * 2) y = 0.5;
+    update({ overlayX: Math.round(Math.min(1, Math.max(0, x)) * 1000) / 1000, overlayY: Math.round(Math.min(1, Math.max(0, y)) * 1000) / 1000 });
+  };
+  const onOverlayPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = overlayDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    overlayDragRef.current = null;
+    if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < DRAG_THRESHOLD_PX) setPanel('overlay');
+  };
+
   // Repaint the blurred background whenever the frame changes shape or size.
   useEffect(() => {
     if (showBackground) drawBackgroundRef.current();
@@ -804,7 +984,7 @@ function EditorScreen({
           ✕
         </button>
         <div className="ce-title">{topic}</div>
-        <button type="button" className="ce-save" onClick={handleSave} disabled={saving || duration <= 0}>
+        <button type="button" className="ce-save" onClick={handleSave} disabled={saving || duration <= 0 || overlayUploadProgress != null}>
           Save
         </button>
       </header>
@@ -868,6 +1048,37 @@ function EditorScreen({
             }}
           />
           {warmthTint && <div className="ce-warmth" style={{ background: warmthTint }} aria-hidden="true" />}
+          {overlaySrc && overlayKind && (
+            <div
+              className={`ce-overlay${panel === 'overlay' ? ' is-active' : ''}${overlayInTime ? '' : ' is-off'}`}
+              style={{
+                left: edit.overlayX * frame.width,
+                top: edit.overlayY * frame.height,
+                width: edit.overlayWidth * frame.width,
+                visibility: overlayShown ? 'visible' : 'hidden',
+              }}
+              onPointerDown={onOverlayPointerDown}
+              onPointerMove={onOverlayPointerMove}
+              onPointerUp={onOverlayPointerUp}
+              onPointerCancel={onOverlayPointerUp}
+              aria-label="Overlay. Drag it to move it."
+            >
+              {overlayKind === 'image' ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={overlaySrc} alt="" draggable={false} />
+              ) : (
+                // eslint-disable-next-line jsx-a11y/media-has-caption
+                <video
+                  ref={overlayVideoRef}
+                  src={overlaySrc}
+                  muted
+                  playsInline
+                  preload="auto"
+                  onLoadedMetadata={(event) => setOverlayDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
+                />
+              )}
+            </div>
+          )}
           {textVisible && (
             <div
               className={`ce-text ce-text-${edit.textPosition}`}
@@ -915,7 +1126,7 @@ function EditorScreen({
 
       <div className="ce-transport">
         <span className="ce-time">
-          {formatTime(Math.max(0, currentTime - edit.trimStart))} <span className="ce-dim">/ {formatTime(selectedSeconds)}</span>
+          {formatTime(finishedNow)} <span className="ce-dim">/ {formatTime(finishedLength)}</span>
         </span>
         <button
           type="button"
@@ -1007,6 +1218,12 @@ function EditorScreen({
                 }}
               />
             </div>
+            {edit.cuts.map((cut) => (
+              <div key={`cut-${cut.start}`} className="ce-cut" style={{ left: percent(cut.start), width: widthPercent(cut.start, cut.end) }} aria-hidden="true" />
+            ))}
+            {edit.splits.map((time) => (
+              <div key={`split-${time}`} className="ce-split-line" style={{ left: percent(time) }} aria-hidden="true" />
+            ))}
             <div className="ce-playhead" style={{ left: percent(currentTime) }} />
           </div>
         </div>
@@ -1059,6 +1276,10 @@ function EditorScreen({
           <span aria-hidden="true">✂</span>
           Trim
         </button>
+        <button type="button" onClick={() => setPanel('split')}>
+          <span aria-hidden="true">⫶</span>
+          Split
+        </button>
         <button type="button" onClick={() => setPanel('audio')}>
           <span aria-hidden="true">♪</span>
           Audio
@@ -1070,6 +1291,10 @@ function EditorScreen({
         <button type="button" onClick={() => setPanel('color')}>
           <span aria-hidden="true">🎨</span>
           Colour
+        </button>
+        <button type="button" onClick={() => setPanel('overlay')}>
+          <span aria-hidden="true">⧉</span>
+          Overlay
         </button>
         <button type="button" onClick={() => setPanel('cover')}>
           <span aria-hidden="true">▣</span>
@@ -1210,6 +1435,69 @@ function EditorScreen({
               >
                 Use the whole clip
               </button>
+            </div>
+          )}
+
+          {panel === 'split' && (
+            <div className="ce-sheet-body">
+              <div className="ce-parts" role="group" aria-label="Parts of the clip">
+                {parts.map((part, index) => (
+                  <button
+                    key={`${part.start}-${part.end}`}
+                    type="button"
+                    className={`ce-part${partDeleted(part) ? ' is-deleted' : ''}${index === currentPartIndex ? ' is-current' : ''}`}
+                    style={{ flexGrow: Math.max(0.01, part.end - part.start) }}
+                    onClick={() => seekTo(part.start + Math.min(0.05, (part.end - part.start) / 2))}
+                    aria-label={`Part ${index + 1}, ${formatTenths(part.start)} to ${formatTenths(part.end)}${partDeleted(part) ? ', deleted' : ''}`}
+                  >
+                    {index + 1}
+                  </button>
+                ))}
+                {effectiveEnd > edit.trimStart && (
+                  <div
+                    className="ce-parts-playhead"
+                    style={{ left: `${(Math.min(Math.max(currentTime, edit.trimStart), effectiveEnd) - edit.trimStart) / (effectiveEnd - edit.trimStart) * 100}%` }}
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+              <div className="ce-button-row">
+                <button type="button" className="ce-ghost" onClick={() => { pause(); seekTo(Math.max(edit.trimStart, (videoRef.current?.currentTime ?? currentTime) - 0.1)); }}>
+                  ◀ 0.1 s
+                </button>
+                <span className="ce-dim ce-small ce-center">at {formatTenths(currentTime)}</span>
+                <button type="button" className="ce-ghost" onClick={() => { pause(); seekTo(Math.min(effectiveEnd - 0.05, (videoRef.current?.currentTime ?? currentTime) + 0.1)); }}>
+                  0.1 s ▶
+                </button>
+              </div>
+              <button type="button" className="ce-primary-soft" onClick={splitHere} disabled={!canSplitHere}>
+                ⫶ Split here
+              </button>
+              {currentPart && parts.length > 1 && (
+                <div className="ce-part-row">
+                  <span>
+                    Part {currentPartIndex + 1} of {parts.length}
+                    <span className="ce-dim"> · {formatTenths(currentPart.start)} – {formatTenths(currentPart.end)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className={partDeleted(currentPart) ? 'ce-ghost' : 'ce-danger'}
+                    onClick={() => toggleDeletePart(currentPart)}
+                    disabled={!partDeleted(currentPart) && keptPartCount <= 1}
+                  >
+                    {partDeleted(currentPart) ? '↩ Bring this part back' : '🗑 Delete this part'}
+                  </button>
+                </div>
+              )}
+              <div className="ce-note">
+                Play or tap a part to move to the spot, then press <strong>Split here</strong>. Pick a part and delete it — deleted
+                parts are skipped when you play and left out when you save. Finished video: <strong>{formatTenths(finishedLength)}</strong>.
+              </div>
+              {(edit.splits.length > 0 || edit.cuts.length > 0) && (
+                <button type="button" className="ce-ghost" onClick={() => update({ splits: [], cuts: [] })}>
+                  Start again (remove all splits)
+                </button>
+              )}
             </div>
           )}
 
@@ -1426,6 +1714,91 @@ function EditorScreen({
             </div>
           )}
 
+          {panel === 'overlay' && (
+            <div className="ce-sheet-body">
+              {!overlaySrc ? (
+                <div className="ce-note">
+                  Put a second video or a photo on top of your clip — a logo, a close-up, a price card. You can move it, size it
+                  and choose when it shows.
+                </div>
+              ) : (
+                <>
+                  <div className="ce-field">
+                    <div className="ce-field-head">
+                      <span>Size</span>
+                      <span className="ce-dim">{Math.round(edit.overlayWidth * 100)}% of the width</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={Math.round(MIN_OVERLAY_WIDTH * 100)}
+                      max={100}
+                      step={1}
+                      value={Math.round(edit.overlayWidth * 100)}
+                      aria-label="Overlay size"
+                      onChange={(event) => update({ overlayWidth: Number(event.target.value) / 100 })}
+                    />
+                  </div>
+                  <Stepper
+                    label="Show from"
+                    value={formatTenths(edit.overlayStart)}
+                    onMinus={() => update({ overlayStart: roundTenth(Math.max(0, edit.overlayStart - 0.5)) })}
+                    onPlus={() => update({ overlayStart: roundTenth(Math.min(Math.max(0, overlayUntil - 0.5), edit.overlayStart + 0.5)) })}
+                  />
+                  <Stepper
+                    label="Until"
+                    value={edit.overlayEnd == null ? 'the end' : formatTenths(edit.overlayEnd)}
+                    onMinus={() => update({ overlayEnd: roundTenth(Math.max(edit.overlayStart + 0.5, overlayUntil - 0.5)) })}
+                    onPlus={() => {
+                      const next = roundTenth(overlayUntil + 0.5);
+                      update({ overlayEnd: next >= finishedLength - 0.05 ? null : next });
+                    }}
+                  />
+                  <div className="ce-button-row">
+                    <button type="button" className="ce-ghost" onClick={() => update({ overlayStart: roundTenth(finishedNow) })}>
+                      Start here
+                    </button>
+                    <button
+                      type="button"
+                      className="ce-ghost"
+                      onClick={() => update({ overlayEnd: finishedNow >= finishedLength - 0.05 ? null : roundTenth(Math.max(edit.overlayStart + 0.5, finishedNow)) })}
+                    >
+                      End here
+                    </button>
+                    <button type="button" className="ce-ghost" onClick={() => update({ overlayX: 0.5, overlayY: 0.5 })}>
+                      Centre
+                    </button>
+                  </div>
+                  <div className="ce-note">
+                    Drag it on the video to move it. Times are in the finished video.
+                    {overlayKind === 'video' && ' Its own sound isn’t used.'}
+                  </div>
+                </>
+              )}
+              <label className={`ce-primary-soft ce-file${overlayUploadProgress != null || !overlayUploadPrefix ? ' is-disabled' : ''}`}>
+                {overlayUploadProgress != null
+                  ? `Uploading… ${overlayUploadProgress}%`
+                  : overlaySrc
+                    ? 'Choose a different video or photo'
+                    : 'Add a video or photo'}
+                <input
+                  type="file"
+                  accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"
+                  disabled={overlayUploadProgress != null || !overlayUploadPrefix}
+                  onChange={(event) => {
+                    void handleOverlayUpload(event.target.files?.[0]);
+                    event.target.value = '';
+                  }}
+                />
+              </label>
+              {overlaySrc && overlayUploadProgress == null && (
+                <button type="button" className="ce-ghost" onClick={removeOverlay}>
+                  Remove the overlay
+                </button>
+              )}
+              {overlayMessage && <div className="ce-note ce-warn">{overlayMessage}</div>}
+            </div>
+          )}
+
           {panel === 'cover' && (
             <div className="ce-sheet-body">
               <Segmented<ClipCoverMode>
@@ -1531,10 +1904,12 @@ function EditorScreen({
 const PANEL_TITLES: Record<Exclude<Panel, null>, string> = {
   frame: 'Size & frame',
   trim: 'Trim',
+  split: 'Split & delete',
   audio: 'Audio',
   text: 'Text',
   color: 'Colour',
   cover: 'Cover photo',
+  overlay: 'Overlay',
 };
 
 /** The warm/cool tint a look adds, for its little swatch. */

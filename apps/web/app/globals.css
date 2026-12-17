@@ -6937,3 +6937,91 @@ label.ads-check {
 
 .cover-tag { text-decoration: none; color: inherit; }
 .cover-tag img { width: 18px; height: 24px; object-fit: cover; border-radius: 3px; }
+
+/* split / delete + overlay */
+.ce-cut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(135deg, rgba(255, 90, 90, 0.75) 0 6px, rgba(12, 12, 14, 0.8) 6px 12px);
+  pointer-events: none;
+}
+.ce-split-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #ffd25a;
+  pointer-events: none;
+}
+.ce-parts {
+  position: relative;
+  flex: none;
+  display: flex;
+  gap: 3px;
+  height: 44px;
+}
+.ce-root .ce-part {
+  flex-basis: 0;
+  min-width: 22px;
+  border-radius: 6px;
+  background: var(--ce-panel-2);
+  border: 1px solid #55555d;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ce-fg);
+}
+.ce-root .ce-part.is-current { border: 2px solid var(--ce-fg); }
+.ce-root .ce-part.is-deleted {
+  color: #ffb3b3;
+  text-decoration: line-through;
+  background: repeating-linear-gradient(135deg, rgba(255, 90, 90, 0.35) 0 6px, transparent 6px 12px);
+}
+.ce-parts-playhead {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.ce-center { flex: 1; text-align: center; align-self: center; }
+.ce-part-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+.ce-root .ce-danger {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #a33;
+  background: rgba(255, 80, 80, 0.15);
+  color: #ffc4c4;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.ce-root .ce-danger:disabled { opacity: 0.4; }
+.ce-root .ce-primary-soft.is-disabled { opacity: 0.6; cursor: default; }
+.ce-overlay {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  cursor: move;
+}
+.ce-overlay img,
+.ce-overlay video {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+.ce-overlay.is-active { outline: 2px dashed #fff; outline-offset: 2px; }
+.ce-overlay.is-active.is-off { opacity: 0.45; }

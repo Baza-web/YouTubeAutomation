@@ -7,6 +7,7 @@ export { ContentPipelineService } from './pipeline/pipeline.service.js';
 export { DriveLibraryIngestService, uploadClip as uploadDriveLibraryClip } from './pipeline/drive-library-ingest.service.js';
 export { DriveAutoPostIngestService } from './pipeline/drive-auto-post-ingest.service.js';
 export { polishDriveClip } from './render/drive-clip-polish.js';
+export type { OverlayPlacementInput } from './render/drive-clip-polish.js';
 export { coverFromImage, coverFromVideo, uploadCoverPhoto } from './render/cover-photo.js';
 export { resolveFfmpegPath } from './render/ffmpeg-path.js';
 export { analyzeClipColor, buildColorFilter, suggestColorFromPixels, warmthMultipliers, type ClipColor, type ColorSuggestion } from './render/color-grade.js';

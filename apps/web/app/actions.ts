@@ -50,9 +50,9 @@ import {
   resolveFfmpegPath,
   uploadCoverPhoto,
 } from '@baza/api';
-import type { ApprovalDestination, ConnectablePlatform, MoodboardContext } from '@baza/api';
+import type { ApprovalDestination, ConnectablePlatform, MoodboardContext, OverlayPlacementInput } from '@baza/api';
 import { resolveRequestAccountId } from '../lib/account-context';
-import { sanitizeClipEdit, parseClipEdit, MAX_CLIP_SECONDS, type ClipEdit, type MusicTrackView } from './clip-edit-types';
+import { sanitizeClipEdit, parseClipEdit, finishedTime, MAX_CLIP_SECONDS, type ClipEdit, type MusicTrackView } from './clip-edit-types';
 import { TIKTOK_HAND_POSTED, TIKTOK_HAND_STATUSES, TIKTOK_HAND_UNDONE } from './tiktok-hand-mark';
 
 function brandArgs(brand: {
@@ -538,18 +538,28 @@ function isOwnBlobUrl(rawUrl: string): boolean {
 }
 
 /** True only for a file inside the given account's own music/<accountId>/ folder in this app's Blob store. */
-/** True only for a picture inside the given account's own cover-uploads/<accountId>/ folder in this app's Blob store. */
-function isOwnCoverUploadUrl(rawUrl: string, accountId: string): boolean {
+/** True only for a file inside the given account's own <folder>/<accountId>/ folder in this app's Blob store. */
+function isOwnUploadUrl(rawUrl: string, folder: 'cover-uploads' | 'overlays', accountId: string): boolean {
   try {
     const url = new URL(rawUrl);
     return (
       url.protocol === 'https:' &&
       url.hostname.endsWith(BLOB_HOST_SUFFIX) &&
-      decodeURIComponent(url.pathname).startsWith(`/cover-uploads/${accountId}/`)
+      decodeURIComponent(url.pathname).startsWith(`/${folder}/${accountId}/`)
     );
   } catch {
     return false;
   }
+}
+
+function describeParts(edit: ClipEdit): string | null {
+  if (!edit.cuts.length) return null;
+  const end = edit.trimEnd ?? Number.POSITIVE_INFINITY;
+  const removed = edit.cuts.filter((cut) => cut.end > edit.trimStart && cut.start < end);
+  if (!removed.length) return null;
+  return `${removed.length} part${removed.length === 1 ? '' : 's'} deleted (${removed
+    .map((cut) => `${cut.start.toFixed(1)}\u2013${cut.end.toFixed(1)}s`)
+    .join(', ')})`;
 }
 
 function describeColor(edit: ClipEdit): string | null {
@@ -606,14 +616,24 @@ function isOwnMusicUrl(rawUrl: string, accountId: string): boolean {
  * plus the Blob folder the browser must upload new songs into
  * (api/music/upload only issues a token for that exact prefix).
  */
-export async function listMusicTracks(): Promise<{ tracks: MusicTrackView[]; uploadPrefix: string; coverUploadPrefix: string }> {
+export async function listMusicTracks(): Promise<{
+  tracks: MusicTrackView[];
+  uploadPrefix: string;
+  coverUploadPrefix: string;
+  overlayUploadPrefix: string;
+}> {
   const accountId = await resolveRequestAccountId();
   const tracks = await prisma.musicTrack.findMany({
     where: { accountId },
     orderBy: { createdAt: 'desc' },
     select: { id: true, name: true, url: true },
   });
-  return { tracks, uploadPrefix: `music/${accountId}`, coverUploadPrefix: `cover-uploads/${accountId}` };
+  return {
+    tracks,
+    uploadPrefix: `music/${accountId}`,
+    coverUploadPrefix: `cover-uploads/${accountId}`,
+    overlayUploadPrefix: `overlays/${accountId}`,
+  };
 }
 
 /**
@@ -705,6 +725,25 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
       trackName = track.name;
     }
 
+    let overlay: OverlayPlacementInput | undefined;
+    if (edit.overlayUrl && edit.overlayKind) {
+      if (!isOwnUploadUrl(edit.overlayUrl, 'overlays', requestAccountId)) {
+        return { error: 'The overlay file could not be verified \u2014 please add it again.' };
+      }
+      const overlayResponse = await fetch(edit.overlayUrl);
+      if (!overlayResponse.ok) throw new Error(`Could not load the overlay (HTTP ${overlayResponse.status})`);
+      overlay = {
+        bytes: Buffer.from(await overlayResponse.arrayBuffer()),
+        extension: new URL(edit.overlayUrl).pathname.split('.').pop() ?? (edit.overlayKind === 'image' ? 'png' : 'mp4'),
+        kind: edit.overlayKind,
+        x: edit.overlayX,
+        y: edit.overlayY,
+        width: edit.overlayWidth,
+        start: edit.overlayStart,
+        end: edit.overlayEnd,
+      };
+    }
+
     const rawResponse = await fetch(contentItem.rawAssetPath);
     if (!rawResponse.ok) throw new Error(`Could not load the original clip (HTTP ${rawResponse.status})`);
     const rawBytes = Buffer.from(await rawResponse.arrayBuffer());
@@ -729,6 +768,8 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
           background: edit.background,
         },
         color: { brightness: edit.brightness, contrast: edit.contrast, saturation: edit.saturation, warmth: edit.warmth, sharpen: edit.sharpen },
+        cuts: edit.cuts,
+        overlay,
       },
     );
     const assetPath = await uploadDriveLibraryClip(brand.slug, `${id}-edit-${Date.now()}`, editedBytes);
@@ -743,9 +784,9 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
         const ffmpegPath = await resolveFfmpegPath();
         let coverBytes: Buffer;
         if (edit.coverMode === 'frame') {
-          coverBytes = await coverFromVideo(ffmpegPath, editedBytes, Math.max(0, edit.coverTime - edit.trimStart));
+          coverBytes = await coverFromVideo(ffmpegPath, editedBytes, finishedTime(edit.coverTime, edit.trimStart, edit.cuts));
         } else {
-          if (!edit.coverUploadUrl || !isOwnCoverUploadUrl(edit.coverUploadUrl, requestAccountId)) throw new Error('cover upload not verified');
+          if (!edit.coverUploadUrl || !isOwnUploadUrl(edit.coverUploadUrl, 'cover-uploads', requestAccountId)) throw new Error('cover upload not verified');
           const pictureResponse = await fetch(edit.coverUploadUrl);
           if (!pictureResponse.ok) throw new Error(`HTTP ${pictureResponse.status}`);
           coverBytes = await coverFromImage(ffmpegPath, Buffer.from(await pictureResponse.arrayBuffer()));
@@ -773,8 +814,10 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
       edit.originalVolume === 0 ? 'original sound muted' : `original sound at ${Math.round(edit.originalVolume * 100)}%`,
       edit.text ? `text at the ${edit.textPosition}${edit.textWholeClip ? ' for the whole clip' : ''}` : 'no on-screen text',
       edit.trimStart > 0 || edit.trimEnd != null ? `trimmed to ${edit.trimStart}s\u2013${edit.trimEnd ?? 'end'}${edit.trimEnd == null ? '' : 's'}` : null,
+      describeParts(edit),
       describeFraming(edit),
       describeColor(edit),
+      overlay ? `${overlay.kind === 'image' ? 'photo' : 'video'} on top` : null,
       coverNote,
     ]
       .filter(Boolean)

@@ -13,6 +13,14 @@ export type ClipBackground = 'blur' | 'black';
 /** Where the cover photo comes from: the platform's own pick, a moment from the video, or an uploaded picture. */
 export type ClipCoverMode = 'none' | 'frame' | 'upload';
 
+export type ClipOverlayKind = 'video' | 'image';
+
+/** A stretch of the ORIGINAL clip, in seconds. */
+export interface ClipRange {
+  start: number;
+  end: number;
+}
+
 /** Everything the editor lets a person change — also what gets stored as ContentItem.editorState so reopening picks up where they left off. */
 export interface ClipEdit {
   text: string;
@@ -58,6 +66,21 @@ export interface ClipEdit {
   coverTime: number;
   /** The owner's uploaded picture (their own covers/<accountId>/ folder), for coverMode 'upload'. */
   coverUploadUrl: string | null;
+  /** Split points, seconds into the ORIGINAL clip (sorted). They divide the trimmed clip into parts. */
+  splits: number[];
+  /** Parts taken out, seconds into the ORIGINAL clip; the rest is joined up in order. */
+  cuts: ClipRange[];
+  /** A second video or photo shown on top (picture in picture), from the account's own overlays/<accountId>/ folder. */
+  overlayUrl: string | null;
+  overlayKind: ClipOverlayKind | null;
+  /** Centre of the overlay as a fraction of the finished frame (0..1). */
+  overlayX: number;
+  overlayY: number;
+  /** Overlay width as a fraction of the finished frame's width (0.15..1). */
+  overlayWidth: number;
+  /** When it shows, seconds into the FINISHED video; end null = until the end. */
+  overlayStart: number;
+  overlayEnd: number | null;
 }
 
 export interface MusicTrackView {
@@ -92,7 +115,63 @@ export const DEFAULT_CLIP_EDIT: ClipEdit = {
   coverMode: 'none',
   coverTime: 0,
   coverUploadUrl: null,
+  splits: [],
+  cuts: [],
+  overlayUrl: null,
+  overlayKind: null,
+  overlayX: 0.5,
+  overlayY: 0.5,
+  overlayWidth: 0.45,
+  overlayStart: 0,
+  overlayEnd: null,
 };
+
+export const MAX_SPLITS = 40;
+export const MAX_CUTS = 20;
+export const MIN_OVERLAY_WIDTH = 0.15;
+
+/**
+ * The parts of [start, end) that are kept once `cuts` are taken out, in
+ * order. Mirrors keptParts() in apps/api/src/render/clip-parts.ts, which
+ * the render uses — keep the two in step.
+ */
+export function keptParts(start: number, end: number, cuts: ClipRange[]): ClipRange[] {
+  const sorted = cuts
+    .map((cut) => ({ start: Math.max(start, cut.start), end: Math.min(end, cut.end) }))
+    .filter((cut) => cut.end - cut.start > 0.01)
+    .sort((a, b) => a.start - b.start);
+  const parts: ClipRange[] = [];
+  let cursor = start;
+  for (const cut of sorted) {
+    if (cut.start > cursor + 0.01) parts.push({ start: cursor, end: cut.start });
+    cursor = Math.max(cursor, cut.end);
+  }
+  if (end > cursor + 0.01) parts.push({ start: cursor, end });
+  return parts;
+}
+
+/** The parts the trimmed clip is split into (kept or cut), for the timeline and the Split panel. */
+export function splitParts(start: number, end: number, splits: number[]): ClipRange[] {
+  const inside = [...new Set(splits.filter((t) => t > start + 0.05 && t < end - 0.05).map((t) => Math.round(t * 10) / 10))].sort((a, b) => a - b);
+  const edges = [start, ...inside, end];
+  return edges.slice(0, -1).map((edgeStart, index) => ({ start: edgeStart, end: edges[index + 1] }));
+}
+
+/** True when the point (seconds into the ORIGINAL clip) is inside a cut part. */
+export function isCut(time: number, cuts: ClipRange[]): boolean {
+  return cuts.some((cut) => time >= cut.start - 0.001 && time < cut.end - 0.001);
+}
+
+/** Seconds into the FINISHED video for a point in the ORIGINAL clip (cut time before it doesn't count). */
+export function finishedTime(time: number, start: number, cuts: ClipRange[]): number {
+  let removed = 0;
+  for (const cut of cuts) {
+    const from = Math.max(cut.start, start);
+    const to = Math.min(cut.end, time);
+    if (to > from) removed += to - from;
+  }
+  return Math.max(0, time - start - removed);
+}
 
 export type ClipColorSettings = Pick<ClipEdit, 'brightness' | 'contrast' | 'saturation' | 'warmth' | 'sharpen'>;
 
@@ -274,5 +353,30 @@ export function sanitizeClipEdit(input: Partial<ClipEdit>): ClipEdit {
     coverMode: input.coverMode === 'frame' || input.coverMode === 'upload' ? input.coverMode : 'none',
     coverTime: Math.max(0, num(input.coverTime, 0)),
     coverUploadUrl: typeof input.coverUploadUrl === 'string' && /^https?:\/\//.test(input.coverUploadUrl) ? input.coverUploadUrl.slice(0, 600) : null,
+    splits: (Array.isArray(input.splits) ? input.splits : [])
+      .map((t) => num(t, NaN))
+      .filter((t) => Number.isFinite(t) && t > 0)
+      .map((t) => Math.round(t * 10) / 10)
+      .sort((a, b) => a - b)
+      .slice(0, MAX_SPLITS),
+    cuts: (Array.isArray(input.cuts) ? input.cuts : [])
+      .map((cut) => ({ start: Math.max(0, num(cut?.start, NaN)), end: num(cut?.end, NaN) }))
+      .filter((cut) => Number.isFinite(cut.start) && Number.isFinite(cut.end) && cut.end - cut.start > 0.05)
+      .map((cut) => ({ start: Math.round(cut.start * 10) / 10, end: Math.round(cut.end * 10) / 10 }))
+      .sort((x, y) => x.start - y.start)
+      .reduce<ClipRange[]>((merged, cut) => {
+        const last = merged[merged.length - 1];
+        if (last && cut.start <= last.end) last.end = Math.max(last.end, cut.end);
+        else merged.push({ ...cut });
+        return merged;
+      }, [])
+      .slice(0, MAX_CUTS),
+    overlayUrl: typeof input.overlayUrl === 'string' && /^https?:\/\//.test(input.overlayUrl) ? input.overlayUrl.slice(0, 600) : null,
+    overlayKind: input.overlayKind === 'video' || input.overlayKind === 'image' ? input.overlayKind : null,
+    overlayX: clamp01(input.overlayX, 0.5),
+    overlayY: clamp01(input.overlayY, 0.5),
+    overlayWidth: Math.min(1, Math.max(MIN_OVERLAY_WIDTH, num(input.overlayWidth, 0.45))),
+    overlayStart: Math.max(0, num(input.overlayStart, 0)),
+    overlayEnd: input.overlayEnd == null ? null : Math.max(0, num(input.overlayEnd, 0)) || null,
   };
 }

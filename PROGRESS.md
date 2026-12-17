@@ -2012,3 +2012,9 @@ upload limit was used up (429 "Video Uploads per day").
   Measured on one CPU: 64 s 1080p clip = 121 s veryfast / 68 s ultrafast; colour adds ~60 s.
 - Size still defaults to "As filmed".
 - Next (separate update): split / delete parts of a clip, and overlay a second video or photo.
+
+## Video editor: Split & delete parts, Overlay video/photo (2026-12-17)
+
+- **Split & delete** (editor "Split" tool): split the clip at the playhead (0.1 s nudges), pick a part, delete it or bring it back. Deleted parts show striped on the timeline, are skipped while previewing, and are left out of the saved video. Stored as `ClipEdit.splits` / `ClipEdit.cuts` (seconds in the original clip; overlapping cuts merged). Render: `apps/api/src/render/clip-parts.ts` trims each kept part and joins them (`concat`) before size, colour, overlay and text; music runs on through the joined video. The cover moment maps to finished-video time.
+- **Overlay** (editor "Overlay" tool): a second video or photo on top (picture in picture) — drag to move, size slider (15–100% of width), show from / until in finished-video time. Overlay videos play silently. Uploaded straight from the phone to `overlays/<accountId>/` (`/api/overlay/upload`, MP4/MOV/WebM/JPG/PNG/WebP up to 100 MB); Save refuses any overlay address outside the account's own folder. Drawn after colour, under the text.
+- Tests: `npm run test:clip-parts` (kept parts maths; a real render with two parts deleted + a photo on top; cuts + video overlay + 9:16 + colour + text + song together). Local phone check: playback jumped 2.1 s → 4.9 s over the deleted part; saved video 5.2 s from the 8 s clip.
