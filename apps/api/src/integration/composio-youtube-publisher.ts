@@ -1,3 +1,4 @@
+import { isPublicHttps } from './composio-instagram-publisher.js';
 import { writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -101,6 +102,7 @@ export class ComposioYouTubePublisher implements Publisher {
     assetPath: string;
     madeForKids: boolean;
     visibility?: 'public' | 'private';
+    coverUrl?: string | null;
   }): Promise<PublishResult> {
     const session = await this.composio.create(this.opts.userId, {
       toolkits: ['youtube'],
@@ -177,9 +179,25 @@ export class ComposioYouTubePublisher implements Publisher {
         result,
       );
     }
+    const warnings: string[] = [];
     if (statusProblem) {
-      result.warning = `Uploaded, but the audience ("not made for kids") setting could not be confirmed, so the channel's own default applies. (${statusProblem})`;
+      warnings.push(`Uploaded, but the audience ("not made for kids") setting could not be confirmed, so the channel's own default applies. (${statusProblem})`);
     }
+
+    // The owner's cover photo as the video's thumbnail. YouTube only allows
+    // custom thumbnails on phone-verified channels, so a refusal here is a
+    // note on the trail, never a failure — the video is already up.
+    if (isPublicHttps(args.coverUrl)) {
+      try {
+        const thumb = await session.execute('YOUTUBE_UPDATE_THUMBNAIL', { videoId, thumbnailUrl: args.coverUrl });
+        if (thumb.resultType !== 'completed' || (thumb as { successful?: boolean }).successful === false) {
+          warnings.push('Posted, but YouTube did not take the cover photo (custom thumbnails need a phone-verified channel). YouTube picked its own.');
+        }
+      } catch {
+        warnings.push('Posted, but YouTube did not take the cover photo. YouTube picked its own.');
+      }
+    }
+    if (warnings.length) result.warning = warnings.join(' ');
     return result;
   }
 }

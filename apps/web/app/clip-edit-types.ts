@@ -10,6 +10,8 @@ export type ClipTextSize = 's' | 'm' | 'l';
 export type ClipFrameShape = 'original' | '9:16' | '4:5' | '1:1';
 /** What fills the canvas where the video doesn't reach. */
 export type ClipBackground = 'blur' | 'black';
+/** Where the cover photo comes from: the platform's own pick, a moment from the video, or an uploaded picture. */
+export type ClipCoverMode = 'none' | 'frame' | 'upload';
 
 /** Everything the editor lets a person change — also what gets stored as ContentItem.editorState so reopening picks up where they left off. */
 export interface ClipEdit {
@@ -39,6 +41,23 @@ export interface ClipEdit {
   offsetX: number;
   offsetY: number;
   background: ClipBackground;
+  /** Which ready-made colour look was picked last ('none', a COLOR_LOOKS id, or 'custom' after moving a slider / AI touch up). */
+  look: string;
+  /** -0.4..0.4 */
+  brightness: number;
+  /** -0.5..0.5 */
+  contrast: number;
+  /** -1..1 (-1 = black and white) */
+  saturation: number;
+  /** -1..1 (negative cooler, positive warmer) */
+  warmth: number;
+  /** 0..1 — only visible in the saved video (a browser can't preview it). */
+  sharpen: number;
+  coverMode: ClipCoverMode;
+  /** Seconds into the ORIGINAL clip, for coverMode 'frame'. */
+  coverTime: number;
+  /** The owner's uploaded picture (their own covers/<accountId>/ folder), for coverMode 'upload'. */
+  coverUploadUrl: string | null;
 }
 
 export interface MusicTrackView {
@@ -64,7 +83,53 @@ export const DEFAULT_CLIP_EDIT: ClipEdit = {
   offsetX: 0,
   offsetY: 0,
   background: 'blur',
+  look: 'none',
+  brightness: 0,
+  contrast: 0,
+  saturation: 0,
+  warmth: 0,
+  sharpen: 0,
+  coverMode: 'none',
+  coverTime: 0,
+  coverUploadUrl: null,
 };
+
+export type ClipColorSettings = Pick<ClipEdit, 'brightness' | 'contrast' | 'saturation' | 'warmth' | 'sharpen'>;
+
+/** Ready-made colour looks for the Colour tool. Values are the same sliders the owner can move. */
+export const COLOR_LOOKS: Array<{ id: string; name: string; color: ClipColorSettings }> = [
+  { id: 'none', name: 'Original', color: { brightness: 0, contrast: 0, saturation: 0, warmth: 0, sharpen: 0 } },
+  { id: 'sparkle', name: 'Sparkle', color: { brightness: 0.05, contrast: 0.18, saturation: 0.15, warmth: 0, sharpen: 0.6 } },
+  { id: 'bright', name: 'Bright', color: { brightness: 0.12, contrast: 0.05, saturation: 0.1, warmth: 0, sharpen: 0.2 } },
+  { id: 'gold', name: 'Golden', color: { brightness: 0.04, contrast: 0.08, saturation: 0.12, warmth: 0.6, sharpen: 0.2 } },
+  { id: 'cool', name: 'Cool', color: { brightness: 0.02, contrast: 0.08, saturation: 0, warmth: -0.5, sharpen: 0.2 } },
+  { id: 'vivid', name: 'Vivid', color: { brightness: 0, contrast: 0.15, saturation: 0.35, warmth: 0, sharpen: 0.2 } },
+  { id: 'soft', name: 'Soft', color: { brightness: 0.06, contrast: -0.12, saturation: -0.1, warmth: 0.15, sharpen: 0 } },
+  { id: 'vintage', name: 'Vintage', color: { brightness: 0.03, contrast: -0.08, saturation: -0.3, warmth: 0.5, sharpen: 0 } },
+  { id: 'mono', name: 'B&W', color: { brightness: 0, contrast: 0.12, saturation: -1, warmth: 0, sharpen: 0.2 } },
+];
+
+/** Red, green, blue multipliers for warmth — mirrors warmthMultipliers in apps/api/src/render/color-grade.ts. */
+export function warmthMultipliers(warmth: number): [number, number, number] {
+  const w = Math.min(1, Math.max(-1, warmth));
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  if (w >= 0) return [1, r3(1 - 0.06 * w), r3(1 - 0.18 * w)];
+  const k = -w;
+  return [r3(1 - 0.18 * k), r3(1 - 0.06 * k), 1];
+}
+
+/** CSS filter for the live preview — the same order and sums as buildColorFilter in color-grade.ts (warmth is a separate multiply layer). */
+export function colorCssFilter(color: ClipColorSettings): string {
+  const parts: string[] = [];
+  if (Math.abs(color.brightness) >= 0.005) parts.push(`brightness(${1 + color.brightness})`);
+  if (Math.abs(color.contrast) >= 0.005) parts.push(`contrast(${1 + color.contrast})`);
+  if (Math.abs(color.saturation) >= 0.005) parts.push(`saturate(${1 + color.saturation})`);
+  return parts.join(' ');
+}
+
+export function isPlainColor(color: ClipColorSettings): boolean {
+  return [color.brightness, color.contrast, color.saturation, color.warmth, color.sharpen].every((v) => Math.abs(v) < 0.005);
+}
 
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 5;
@@ -130,7 +195,7 @@ export function isPlainFraming(edit: Pick<ClipEdit, 'frame' | 'zoom' | 'offsetX'
 }
 
 /** Longest clip the render step will produce — mirrors MAX_DURATION_SECONDS in apps/api/src/render/drive-clip-polish.ts. */
-export const MAX_CLIP_SECONDS = 48;
+export const MAX_CLIP_SECONDS = 180;
 /** How long the text stays up when it isn't set to the whole clip — mirrors HOOK_DISPLAY_SECONDS in drive-clip-polish.ts. */
 export const TEXT_INTRO_SECONDS = 4;
 export const MAX_TEXT_LENGTH = 80;
@@ -180,6 +245,7 @@ export function parseClipEdit(raw: string | null | undefined, fallbackText: stri
 export function sanitizeClipEdit(input: Partial<ClipEdit>): ClipEdit {
   const num = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
   const clamp01 = (value: unknown, fallback: number) => Math.min(1, Math.max(0, num(value, fallback)));
+  const range = (value: unknown, min: number, max: number) => Math.round(Math.min(max, Math.max(min, num(value, 0))) * 100) / 100;
   const trimStart = Math.max(0, num(input.trimStart, 0));
   const rawEnd = input.trimEnd == null ? null : num(input.trimEnd, NaN);
   return {
@@ -199,5 +265,14 @@ export function sanitizeClipEdit(input: Partial<ClipEdit>): ClipEdit {
     offsetX: Math.min(MAX_OFFSET, Math.max(-MAX_OFFSET, num(input.offsetX, 0))),
     offsetY: Math.min(MAX_OFFSET, Math.max(-MAX_OFFSET, num(input.offsetY, 0))),
     background: input.background === 'black' ? 'black' : 'blur',
+    look: typeof input.look === 'string' && /^[a-z]{1,20}$/.test(input.look) ? input.look : 'none',
+    brightness: range(input.brightness, -0.4, 0.4),
+    contrast: range(input.contrast, -0.5, 0.5),
+    saturation: range(input.saturation, -1, 1),
+    warmth: range(input.warmth, -1, 1),
+    sharpen: range(input.sharpen, 0, 1),
+    coverMode: input.coverMode === 'frame' || input.coverMode === 'upload' ? input.coverMode : 'none',
+    coverTime: Math.max(0, num(input.coverTime, 0)),
+    coverUploadUrl: typeof input.coverUploadUrl === 'string' && /^https?:\/\//.test(input.coverUploadUrl) ? input.coverUploadUrl.slice(0, 600) : null,
   };
 }

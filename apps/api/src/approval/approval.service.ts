@@ -219,6 +219,7 @@ export class ApprovalService {
             hookOverlay: item.hookOverlay,
             musicAdded: item.musicAdded,
             editorState: item.editorState,
+            coverPath: item.coverPath,
             nicheVerdict: item.nicheVerdict,
             nicheNote: item.nicheNote,
             nicheCheckedAt: item.nicheCheckedAt,

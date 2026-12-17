@@ -1937,6 +1937,13 @@ function ContentItemCard({
               <Icon name="text" size={13} />
               {item.hookOverlay ? <>&quot;{item.hookOverlay}&quot;</> : 'No on-screen text'}
             </span>
+            {item.coverPath && (
+              <a className="tag cover-tag" href={item.coverPath} target="_blank" rel="noreferrer" title="The cover photo shown before people tap">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={item.coverPath} alt="" />
+                Cover photo
+              </a>
+            )}
           </div>
         )}
 
@@ -2103,7 +2110,7 @@ function ContentItemCard({
                   </div>
                 </div>
                 <div className="section-hint" style={{ marginTop: '-0.3rem' }}>
-                  Leave both blank to use the whole clip (up to 48s). Trim is always cut from your original footage, so
+                  Leave both blank to use the whole clip (up to 3 minutes). Trim is always cut from your original footage, so
                   you can re-trim differently any time — it never stacks on a previous trim.
                 </div>
                 <SubmitButton style={{ justifySelf: 'start' }} pendingLabel="Regenerating… about a minute">

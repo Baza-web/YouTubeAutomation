@@ -223,11 +223,12 @@ export class AccountErasureService {
 
         const items = await tx.contentItem.findMany({
           where: { brandId: { in: brandIds } },
-          select: { assetPath: true, rawAssetPath: true },
+          select: { assetPath: true, rawAssetPath: true, coverPath: true },
         });
         for (const item of items) {
           addBlobUrl(item.assetPath);
           addBlobUrl(item.rawAssetPath);
+          addBlobUrl(item.coverPath);
         }
 
         const socials = await tx.socialConnection.findMany({
@@ -338,7 +339,7 @@ export class AccountErasureService {
       case 'BLOB_URL': {
         // Defensive: never remove a file some remaining row still points at.
         const stillUsed =
-          (await prisma.contentItem.count({ where: { OR: [{ assetPath: task.ref }, { rawAssetPath: task.ref }] } })) +
+          (await prisma.contentItem.count({ where: { OR: [{ assetPath: task.ref }, { rawAssetPath: task.ref }, { coverPath: task.ref }] } })) +
           (await prisma.musicTrack.count({ where: { url: task.ref } }));
         if (stillUsed > 0) return true;
         if (!handlers.deleteBlobUrl) return false;

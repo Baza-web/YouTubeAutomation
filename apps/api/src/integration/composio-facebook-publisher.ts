@@ -2,6 +2,8 @@ import { Composio } from '@composio/core';
 import type { Placement } from '@baza/shared';
 import { postText, type Publisher, type PublishResult } from './publisher.interface.js';
 import { publishPageVideoStory, PageStoryError } from './facebook-page-story.js';
+import { setFacebookVideoThumbnail } from './facebook-video-thumbnail.js';
+import { isPublicHttps } from './composio-instagram-publisher.js';
 
 export interface ComposioFacebookPublisherOptions {
   /** See ComposioYouTubePublisherOptions — same Composio API key convention. */
@@ -49,6 +51,7 @@ export class ComposioFacebookPublisher implements Publisher {
     caption?: string | null;
     assetPath: string;
     placement?: Placement;
+    coverUrl?: string | null;
   }): Promise<PublishResult> {
     const session = await this.composio.create(this.opts.userId, {
       toolkits: ['facebook'],
@@ -65,23 +68,7 @@ export class ComposioFacebookPublisher implements Publisher {
     }
 
     if (args.placement === 'STORY') {
-      // The Page's own sign-in value, read through the brand's connection.
-      // Only `access_token` is asked for, and the answer is never printed.
-      let pageToken: string | undefined;
-      try {
-        const page = await session.proxyExecute({
-          toolkit: 'facebook',
-          endpoint: `/${pageId}`,
-          method: 'GET',
-          parameters: [{ in: 'query', name: 'fields', value: 'access_token' }],
-        });
-        if (page.resultType === 'completed' && page.status < 400) {
-          const value = (page.data as { access_token?: unknown } | undefined)?.access_token;
-          if (typeof value === 'string' && value.length > 0) pageToken = value;
-        }
-      } catch {
-        pageToken = undefined;
-      }
+      const pageToken = await this.pageToken(session, pageId);
       if (!pageToken) {
         throw new Error(
           "Facebook did not let this brand post to that Page's Stories. Sign in to Facebook again for this brand in Connected accounts, as someone who can post on the Page.",
@@ -110,7 +97,7 @@ export class ComposioFacebookPublisher implements Publisher {
       if (reel.resultType !== 'completed' || !reelId || reel.data?.finish_success === false) {
         throw new Error(`Facebook did not publish the Reel: ${JSON.stringify(reel)}`);
       }
-      return { externalId: reelId, url: `https://www.facebook.com/reel/${reelId}` };
+      return this.withCover(session, pageId, reelId, args.coverUrl, { externalId: reelId, url: `https://www.facebook.com/reel/${reelId}` });
     }
 
     const post = await session.execute('FACEBOOK_CREATE_VIDEO_POST', {
@@ -124,6 +111,43 @@ export class ComposioFacebookPublisher implements Publisher {
       throw new Error(`Facebook did not return a video id: ${JSON.stringify(post)}`);
     }
 
-    return { externalId: videoId, url: `https://www.facebook.com/${pageId}/videos/${videoId}` };
+    return this.withCover(session, pageId, videoId, args.coverUrl, { externalId: videoId, url: `https://www.facebook.com/${pageId}/videos/${videoId}` });
+  }
+
+  /**
+   * The Page's own sign-in value, read through the brand's connection. Only
+   * `access_token` is asked for, and the answer is never printed or stored.
+   */
+  private async pageToken(session: Awaited<ReturnType<Composio['create']>>, pageId: string): Promise<string | undefined> {
+    try {
+      const page = await session.proxyExecute({
+        toolkit: 'facebook',
+        endpoint: `/${pageId}`,
+        method: 'GET',
+        parameters: [{ in: 'query', name: 'fields', value: 'access_token' }],
+      });
+      if (page.resultType === 'completed' && page.status < 400) {
+        const value = (page.data as { access_token?: unknown } | undefined)?.access_token;
+        if (typeof value === 'string' && value.length > 0) return value;
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  }
+
+  /** Sets the owner's cover photo on a just-posted video. Never fails the post — a problem becomes a note. */
+  private async withCover(
+    session: Awaited<ReturnType<Composio['create']>>,
+    pageId: string,
+    videoId: string,
+    coverUrl: string | null | undefined,
+    result: PublishResult,
+  ): Promise<PublishResult> {
+    if (!isPublicHttps(coverUrl)) return result;
+    const token = await this.pageToken(session, pageId);
+    if (!token) return { ...result, warning: 'Posted, but Facebook did not let us set the cover photo. Facebook picked its own.' };
+    const set = await setFacebookVideoThumbnail({ videoId, pageToken: token, coverUrl }, { fetch });
+    return set.ok ? result : { ...result, warning: `Posted, but Facebook did not take the cover photo${set.message ? ` (${set.message})` : ''}. Facebook picked its own.` };
   }
 }

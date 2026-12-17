@@ -1987,3 +1987,28 @@ upload limit was used up (429 "Video Uploads per day").
   load = the video is made without added music, never blocked. Tests: `test:library-music` (2).
 - Not changed: videos already waiting (open one in the editor and Save to redo it), Auto Post
   (posts the Drive file exactly as uploaded, by design), and AI Studio narrated reels.
+
+## Video editor: Colour, AI touch up, Cover photo, lengths up to 3 min; finished edits keep their own sound (2026-12-17)
+
+- **Sound rule for automatic Human Studio videos** (`apps/api/src/render/clip-sound.ts`): before a library
+  song is added, the first 20 s of the clip are checked. Silent clips, raw phone clips (file still carries the
+  camera make/model tags) and clips that are only quiet room noise get the song *in place of* their sound
+  (`originalVolume` 0). Anything else — a finished edit exported with its own music or voice — keeps its sound
+  and gets no song. A clip ffmpeg cannot read keeps its own sound. Calibrated on 8 real clips (iPhone raw:
+  −45 dB, flatness 0.08–0.13; finished export: −18 dB, flatness 0.03). Test: `npm run test:clip-sound`.
+- **Colour tool** in the clip editor: 9 looks (Original, Sparkle, Bright, Golden, Cool, Vivid, Soft, Vintage, B&W),
+  Brightness / Contrast / Saturation / Warmth / Sharpness sliders, and **AI touch up** (`suggestClipTouchUp`,
+  looks at 8 small frames and suggests settings, with a plain-words note). Preview uses CSS filters + a warmth
+  multiply layer that match the ffmpeg render (`render/color-grade.ts`). The touch-up downloads the clip first:
+  the static ffmpeg build crashes (exit 139) when it has to resolve a host name itself.
+- **Cover photo**: "Let each app pick" / "A moment" from the video / "My picture" (upload to
+  `cover-uploads/<accountId>/`, `/api/cover/upload`). Saved as `ContentItem.coverPath` (column added live
+  2026-12-17, `prisma/sql/2026-12-17-cover-photo.sql`). Sent as Instagram Reels `cover_url`, Facebook video
+  thumbnail (`/{video-id}/thumbnails`, best effort) and YouTube custom thumbnail (needs a verified channel).
+  Stories have no cover. The approval card shows a small "Cover photo" tag.
+- **Lengths**: Trim panel has 15 s / 30 s / 1 min / 2 min / 3 min picks; the editor allows up to 180 s.
+  Automatic videos keep the 48 s cap (cron requests are 180 s). Longer edits use a faster x264 preset
+  (≤50 s veryfast, ≤110 s superfast, else ultrafast) and the brand page `maxDuration` is 800 s (Pro + fluid).
+  Measured on one CPU: 64 s 1080p clip = 121 s veryfast / 68 s ultrafast; colour adds ~60 s.
+- Size still defaults to "As filmed".
+- Next (separate update): split / delete parts of a clip, and overlay a second video or photo.

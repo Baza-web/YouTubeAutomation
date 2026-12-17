@@ -460,6 +460,8 @@ model ContentItem {
   // clip has been saved from the editor at least once. Purely a UI
   // convenience — assetPath is the only thing that ever gets published.
   editorState         String?
+  /// Cover photo (JPEG in Blob storage) chosen in the clip editor — sent as the Reel/video cover where the platform allows one.
+  coverPath           String?
   publishedUrl        String?
   // Set at approval time (ApprovalService.decide) when the approver picks a
   // future publish time instead of publishing right away. Null means "no

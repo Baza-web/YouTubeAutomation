@@ -60,6 +60,13 @@ export interface Publisher {
      * did before placements existed.
      */
     placement?: Placement;
+    /**
+     * Cover photo (a public JPEG address) chosen in the clip editor, or
+     * absent. Instagram Reels take it as the cover; Facebook and YouTube get
+     * it set as the thumbnail right after posting (a failure there is a
+     * warning — the video is already out). Stories have no cover.
+     */
+    coverUrl?: string | null;
   }): Promise<PublishResult>;
 }
 

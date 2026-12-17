@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { resolveFfmpegPath } from './ffmpeg-path.js';
 import { resolveFontsDir, STYLE_CHORDS, DEFAULT_CHORD } from './ffmpeg-video-renderer.js';
 import { buildFramingFilter, FRAME_SIZES, isPlainFraming, type ClipFraming } from './clip-framing.js';
+import { buildColorFilter, type ClipColor } from './color-grade.js';
 
 const execFileAsync = promisify(execFile);
 const FONTS_DIR = resolveFontsDir();
@@ -17,7 +18,30 @@ const FONTS_DIR = resolveFontsDir();
 // the AI caption-writer call). 48s matches FfmpegVideoRenderer's own
 // MAX_TOTAL_SECONDS — already proven to encode comfortably inside this
 // app's serverless time budgets. Trims from the end only if hit.
-const MAX_DURATION_SECONDS = 48;
+const MAX_DURATION_SECONDS = 180;
+/**
+ * Automatic videos (Drive ingest, regenerate) stay at the old 48 s cap — they
+ * run inside 180 s cron requests. Only the clip editor passes
+ * options.maxSeconds up to MAX_DURATION_SECONDS.
+ */
+const AUTO_MAX_SECONDS = 48;
+
+/**
+ * Longer clips (up to 3 minutes since 2026-12-17) use a faster x264 preset so
+ * the save fits in one server request. Measured on one CPU with a 64 s
+ * 1080p iPhone clip: veryfast 121 s, superfast 93 s, ultrafast 68 s (colour
+ * adds about 60 s on top). Exported for tests.
+ */
+export function encodePreset(seconds: number): 'veryfast' | 'superfast' | 'ultrafast' {
+  if (seconds <= 50) return 'veryfast';
+  if (seconds <= 110) return 'superfast';
+  return 'ultrafast';
+}
+
+/** How long ffmpeg may run: about 4 s per second of video, never under 160 s, and inside the 800 s request limit. */
+export function renderTimeoutMs(seconds: number): number {
+  return Math.min(720_000, Math.max(160_000, Math.round(seconds * 4000)));
+}
 const HOOK_DISPLAY_SECONDS = 4;
 // Output is capped at 1080 on the shorter side. Shorts, Reels and TikTok
 // all deliver at 1080 anyway, and encode time scales with pixel count: a
@@ -61,6 +85,8 @@ export interface PolishOptions {
    * shorter than the clip; startSeconds skips into the song first.
    */
   music?: { bytes: Buffer; extension: string; volume?: number; startSeconds?: number };
+  /** Longest video to make, seconds (default 48; the clip editor allows up to 180). */
+  maxSeconds?: number;
   /** 0 mutes the clip's own sound, 1 leaves it unchanged. Default 1. */
   originalVolume?: number;
   /** Where/how the on-screen text sits. Defaults match the original hook card: top, medium, first 4 seconds. */
@@ -71,6 +97,8 @@ export interface PolishOptions {
    * is only scaled down as before.
    */
   framing?: ClipFraming;
+  /** Colour tool settings (color-grade.ts). Applied to the finished frame, before any text, so text stays pure white. */
+  color?: Partial<ClipColor>;
   /**
    * Throw on failure instead of quietly returning the unpolished original —
    * for the manual editor, where "saved, but your music isn't on it" would
@@ -239,8 +267,9 @@ export async function polishDriveClip(
         ? trimEnd - trimStart
         : durationSeconds > 0
           ? durationSeconds - trimStart
-          : MAX_DURATION_SECONDS;
-    const totalSeconds = Math.min(availableSeconds, MAX_DURATION_SECONDS);
+          : AUTO_MAX_SECONDS;
+    const maxSeconds = Math.min(MAX_DURATION_SECONDS, Math.max(1, options.maxSeconds ?? AUTO_MAX_SECONDS));
+    const totalSeconds = Math.min(availableSeconds, maxSeconds);
     const seekArgs = trimStart > 0 ? ['-ss', String(trimStart)] : [];
 
     const shortSide = Math.min(width, height);
@@ -311,13 +340,17 @@ export async function polishDriveClip(
       audioFilter = hasAudio ? `[0:a]volume=${originalVolume}[aout]` : '';
     }
 
+    const grade = buildColorFilter(options.color);
+    // The colour work runs in RGB; this brings it back to what libx264 expects
+    // before the text goes on (or straight to the encoder).
+    const graded = grade ? `${grade}format=yuv420p,` : '';
     const videoFilter = framed
-      ? `${buildFramingFilter({ width, height }, canvas, options.framing!)};[framed]${
+      ? `${buildFramingFilter({ width, height }, canvas, options.framing!)};[framed]${graded}${
           hasText ? `subtitles=${assPath}:fontsdir=${FONTS_DIR}` : 'null'
         }[vout]`
       : hasText
-        ? `[0:v]${scaleFilter}subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout]`
-        : `[0:v]${scaleFilter}null[vout]`;
+        ? `[0:v]${scaleFilter}${graded}subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout]`
+        : `[0:v]${scaleFilter}${graded}null[vout]`;
     const outputMaps = ['-map', '[vout]', ...(audioFilter ? ['-map', '[aout]'] : [])];
 
     await execFileAsync(
@@ -331,12 +364,12 @@ export async function polishDriveClip(
         videoFilter + (audioFilter ? `;${audioFilter}` : ''),
         ...outputMaps,
         '-t', String(totalSeconds),
-        '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+        '-c:v', 'libx264', '-preset', encodePreset(totalSeconds), '-pix_fmt', 'yuv420p',
         ...(audioFilter ? ['-c:a', 'aac'] : []),
         '-movflags', '+faststart',
         outPath,
       ],
-      { timeout: 160_000, maxBuffer: 1024 * 1024 * 16 },
+      { timeout: renderTimeoutMs(totalSeconds), maxBuffer: 1024 * 1024 * 16 },
     );
 
     return { bytes: await readFile(outPath), musicAdded: addMusic || !!options.music };

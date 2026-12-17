@@ -5,6 +5,8 @@ import { claimNextDriveClip, downloadDriveClip, recordNicheRuling, returnClipToQ
 import { judgeClip, loadNicheContext } from '../agents/niche-judge.js';
 import { polishDriveClip } from '../render/drive-clip-polish.js';
 import { AUTO_MUSIC_VOLUME, automaticEditorState, pickLibraryMusic } from '../render/library-music.js';
+import { checkClipSound } from '../render/clip-sound.js';
+import { resolveFfmpegPath } from '../render/ffmpeg-path.js';
 import { extractPreviewFrames } from '../render/drive-frame-extractor.js';
 import type { DriveCaptionWriter } from '../render/drive-caption-writer.interface.js';
 import { logActivity } from '../activity/activity-log.service.js';
@@ -183,15 +185,22 @@ export class DriveLibraryIngestService {
 
     // Finishing pass (owner's rules): no on-screen text is burned in — the
     // owner adds a POV/hook line themselves in the clip editor when they
-    // want one — and a song from the business's own music library (the
-    // songs uploaded in the clip editor) is mixed under the clip's own
-    // sound. With one song in the library every video gets it; with more,
-    // one is picked at random (render/library-music.ts). Best-effort — an
-    // empty library or a song that will not load means no added music, and
-    // any render failure falls back to the raw clip; never blocks ingestion.
-    const music = await pickLibraryMusic(this.brandId);
+    // want one. A song from the business's own music library (the songs
+    // uploaded in the clip editor) goes only on clips whose own sound is
+    // nothing worth keeping — silent, or raw camera footage with just room
+    // noise — and then it replaces that sound. A finished edit that already
+    // has its own music or voice keeps it, with no song added
+    // (render/clip-sound.ts). With one song in the library every such video
+    // gets it; with more, one is picked at random (render/library-music.ts).
+    // Best-effort — an empty library or a song that will not load means no
+    // added music, and any render failure falls back to the raw clip; never
+    // blocks ingestion.
+    const sound = await checkClipSound(await resolveFfmpegPath(), rawBytes);
+    const music = sound.decision.addSong ? await pickLibraryMusic(this.brandId) : null;
     const { bytes: polishedBytes, musicAdded } = await polishDriveClip(rawBytes, this.brandRenderStyle, '', false, undefined, {
       music: music ? { bytes: music.bytes, extension: music.extension, volume: AUTO_MUSIC_VOLUME, startSeconds: 0 } : undefined,
+      // Raw room noise is replaced by the song; if no song could be used, the clip keeps its own sound.
+      originalVolume: music ? sound.decision.originalVolume : 1,
     });
     const [rawAssetPath, assetPath] = await Promise.all([
       uploadClip(this.brandSlug, `${claimed.driveFileId}-raw`, rawBytes),
@@ -207,7 +216,7 @@ export class DriveLibraryIngestService {
       // editor opens with the song that was used and an empty text box.
       hookOverlay: null,
       musicAdded,
-      editorState: automaticEditorState(musicAdded ? music : null),
+      editorState: automaticEditorState(musicAdded ? music : null, musicAdded ? sound.decision.originalVolume : 1),
     });
     if (claimed.isPhoto) {
       await logActivity(
@@ -222,8 +231,10 @@ export class DriveLibraryIngestService {
       'Video Editor',
       'Polished your clip',
       musicAdded && music
-        ? `mixed in "${music.trackName}" from your music library under the clip's own sound · no on-screen text (add some in the editor if you like)`
-        : 'kept your original sound (no song in your music library could be used) · no on-screen text',
+        ? `added "${music.trackName}" from your music library — ${sound.decision.reason} · no on-screen text (add some in the editor if you like)`
+        : sound.decision.addSong
+          ? 'kept the clip as it is (no song in your music library could be used) · no on-screen text'
+          : `no song added — ${sound.decision.reason} · no on-screen text`,
     );
     return { kind: 'loaded', item: result };
   }

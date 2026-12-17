@@ -44,6 +44,11 @@ import {
   timeZoneLabel,
   accountErasureService,
   brandOrderUpdates,
+  analyzeClipColor,
+  coverFromImage,
+  coverFromVideo,
+  resolveFfmpegPath,
+  uploadCoverPhoto,
 } from '@baza/api';
 import type { ApprovalDestination, ConnectablePlatform, MoodboardContext } from '@baza/api';
 import { resolveRequestAccountId } from '../lib/account-context';
@@ -533,6 +538,56 @@ function isOwnBlobUrl(rawUrl: string): boolean {
 }
 
 /** True only for a file inside the given account's own music/<accountId>/ folder in this app's Blob store. */
+/** True only for a picture inside the given account's own cover-uploads/<accountId>/ folder in this app's Blob store. */
+function isOwnCoverUploadUrl(rawUrl: string, accountId: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    return (
+      url.protocol === 'https:' &&
+      url.hostname.endsWith(BLOB_HOST_SUFFIX) &&
+      decodeURIComponent(url.pathname).startsWith(`/cover-uploads/${accountId}/`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function describeColor(edit: ClipEdit): string | null {
+  const values = [edit.brightness, edit.contrast, edit.saturation, edit.warmth, edit.sharpen];
+  if (values.every((v) => Math.abs(v) < 0.005)) return null;
+  const named = edit.look !== 'none' && edit.look !== 'custom' ? `"${edit.look}" colour look` : 'colour adjusted';
+  return named;
+}
+
+/**
+ * "AI touch up" in the clip editor's Colour tool: looks at the light and
+ * colour of the clip (a few small frames, read straight from storage — the
+ * clip isn't downloaded in full) and suggests gentle slider settings. Free:
+ * it measures the picture itself, no paid AI service is called. Nothing is
+ * saved — the editor just moves its sliders; the owner still presses Save.
+ */
+export async function suggestClipTouchUp(
+  id: string,
+): Promise<{ color?: { brightness: number; contrast: number; saturation: number; warmth: number; sharpen: number }; notes?: string[]; error?: string }> {
+  if (!id) return { error: 'Missing clip' };
+  const contentItem = await prisma.contentItem.findUnique({ where: { id }, select: { brandId: true, rawAssetPath: true, editorState: true } });
+  if (!contentItem) return { error: 'Clip not found' };
+  const brand = await brandService.getById(contentItem.brandId);
+  if (brand.accountId !== (await resolveRequestAccountId())) return { error: 'Brand not found' };
+  const source = contentItem.rawAssetPath;
+  // Only this app's own stored files are handed to the video tool (or any
+  // address when running locally without Blob storage).
+  if (!source || (process.env.VERCEL && !isOwnBlobUrl(source))) return { error: 'This clip has no original footage saved to look at.' };
+  try {
+    const start = parseClipEdit(contentItem.editorState, '').trimStart;
+    const suggestion = await analyzeClipColor(await resolveFfmpegPath(), source, start);
+    return { color: suggestion.color, notes: suggestion.notes };
+  } catch (err) {
+    console.error('[suggestClipTouchUp] failed', err);
+    return { error: 'Could not look at the clip just now — try again.' };
+  }
+}
+
 function isOwnMusicUrl(rawUrl: string, accountId: string): boolean {
   try {
     const url = new URL(rawUrl);
@@ -551,14 +606,14 @@ function isOwnMusicUrl(rawUrl: string, accountId: string): boolean {
  * plus the Blob folder the browser must upload new songs into
  * (api/music/upload only issues a token for that exact prefix).
  */
-export async function listMusicTracks(): Promise<{ tracks: MusicTrackView[]; uploadPrefix: string }> {
+export async function listMusicTracks(): Promise<{ tracks: MusicTrackView[]; uploadPrefix: string; coverUploadPrefix: string }> {
   const accountId = await resolveRequestAccountId();
   const tracks = await prisma.musicTrack.findMany({
     where: { accountId },
     orderBy: { createdAt: 'desc' },
     select: { id: true, name: true, url: true },
   });
-  return { tracks, uploadPrefix: `music/${accountId}` };
+  return { tracks, uploadPrefix: `music/${accountId}`, coverUploadPrefix: `cover-uploads/${accountId}` };
 }
 
 /**
@@ -662,6 +717,7 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
       { startSeconds: edit.trimStart, endSeconds: edit.trimEnd ?? undefined },
       {
         strict: true,
+        maxSeconds: MAX_CLIP_SECONDS,
         music,
         originalVolume: edit.originalVolume,
         text: { position: edit.textPosition, size: edit.textSize, wholeClip: edit.textWholeClip },
@@ -672,9 +728,35 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
           offsetY: edit.offsetY,
           background: edit.background,
         },
+        color: { brightness: edit.brightness, contrast: edit.contrast, saturation: edit.saturation, warmth: edit.warmth, sharpen: edit.sharpen },
       },
     );
     const assetPath = await uploadDriveLibraryClip(brand.slug, `${id}-edit-${Date.now()}`, editedBytes);
+
+    // Cover photo: a moment from the finished video (so it matches what is
+    // posted — size, colour and text), or the owner's uploaded picture.
+    // A cover that can't be made never fails the save; the video is what matters.
+    let coverPath: string | null = null;
+    let coverNote: string | null = null;
+    if (edit.coverMode !== 'none') {
+      try {
+        const ffmpegPath = await resolveFfmpegPath();
+        let coverBytes: Buffer;
+        if (edit.coverMode === 'frame') {
+          coverBytes = await coverFromVideo(ffmpegPath, editedBytes, Math.max(0, edit.coverTime - edit.trimStart));
+        } else {
+          if (!edit.coverUploadUrl || !isOwnCoverUploadUrl(edit.coverUploadUrl, requestAccountId)) throw new Error('cover upload not verified');
+          const pictureResponse = await fetch(edit.coverUploadUrl);
+          if (!pictureResponse.ok) throw new Error(`HTTP ${pictureResponse.status}`);
+          coverBytes = await coverFromImage(ffmpegPath, Buffer.from(await pictureResponse.arrayBuffer()));
+        }
+        coverPath = await uploadCoverPhoto(brand.slug, `${id}-cover-${Date.now()}`, coverBytes);
+        coverNote = edit.coverMode === 'frame' ? `cover photo from ${edit.coverTime.toFixed(1)}s` : 'your own cover photo';
+      } catch (err) {
+        console.error('[saveClipEdit] cover photo failed', err);
+        coverNote = 'the cover photo could not be made, so each platform will pick its own';
+      }
+    }
 
     const saved: ClipEdit = { ...edit, musicTrackName: trackName };
     const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
@@ -683,6 +765,7 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
       hookOverlay: edit.text || null,
       musicAdded,
       editorState: JSON.stringify(saved),
+      coverPath,
     });
 
     const detail = [
@@ -691,6 +774,8 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
       edit.text ? `text at the ${edit.textPosition}${edit.textWholeClip ? ' for the whole clip' : ''}` : 'no on-screen text',
       edit.trimStart > 0 || edit.trimEnd != null ? `trimmed to ${edit.trimStart}s\u2013${edit.trimEnd ?? 'end'}${edit.trimEnd == null ? '' : 's'}` : null,
       describeFraming(edit),
+      describeColor(edit),
+      coverNote,
     ]
       .filter(Boolean)
       .join(' \u00b7 ');

@@ -34,7 +34,9 @@
     "test:brand-order": "node --import tsx/esm --test src/brand/brand-order.test.ts",
     "test:youtube-limit": "node --import tsx/esm --test src/pipeline/youtube-daily-limit.test.ts src/pipeline/youtube-daily-limit.db.test.ts",
     "test:framing": "node --import tsx/esm --test src/render/clip-framing.test.ts",
-    "test:library-music": "node --import tsx/esm --test src/render/library-music.test.ts"
+    "test:library-music": "node --import tsx/esm --test src/render/library-music.test.ts",
+    "test:color-cover": "node --import tsx/esm --test src/render/color-cover.test.ts",
+    "test:clip-sound": "node --import tsx/esm --test src/render/clip-sound.test.ts"
   },
   "dependencies": {
     "@baza/shared": "*",

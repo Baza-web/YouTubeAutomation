@@ -3,8 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { upload } from '@vercel/blob/client';
-import { checkClipEditLanded, deleteMusicTrack, listMusicTracks, registerMusicTrack, saveClipEdit } from './actions';
+import { checkClipEditLanded, deleteMusicTrack, listMusicTracks, registerMusicTrack, saveClipEdit, suggestClipTouchUp } from './actions';
 import {
+  COLOR_LOOKS,
+  colorCssFilter,
+  warmthMultipliers,
+  type ClipColorSettings,
+  type ClipCoverMode,
   FRAME_ASPECT,
   MAX_OFFSET,
   MAX_ZOOM,
@@ -30,15 +35,24 @@ import {
 const THUMBNAIL_COUNT = 8;
 const MIN_CLIP_SECONDS = 1;
 const MAX_MUSIC_UPLOAD_BYTES = 60 * 1024 * 1024;
+const MAX_COVER_UPLOAD_BYTES = 20 * 1024 * 1024;
+/** Quick length picks in the Trim panel, in seconds. */
+const LENGTH_PICKS: [number, string][] = [
+  [15, '15 s'],
+  [30, '30 s'],
+  [60, '1 min'],
+  [120, '2 min'],
+  [180, '3 min'],
+];
 /** How far a finger has to move before a touch on the video counts as moving it rather than a tap (play / pause). */
 const DRAG_THRESHOLD_PX = 6;
 /** Within this fraction of the frame from the centre line, the video snaps onto it. */
 const SNAP_FRACTION = 0.015;
 /** If the reply to Save never arrives, keep checking whether the save landed for this long. */
-const SAVE_CHECK_MS = 5 * 60 * 1000;
+const SAVE_CHECK_MS = 15 * 60 * 1000;
 const SAVE_CHECK_EVERY_MS = 8000;
 
-type Panel = 'frame' | 'trim' | 'audio' | 'text' | null;
+type Panel = 'frame' | 'trim' | 'audio' | 'text' | 'color' | 'cover' | null;
 
 interface ClipEditorProps {
   contentItemId: string;
@@ -97,6 +111,10 @@ function EditorScreen({
 
   const [tracks, setTracks] = useState<MusicTrackView[]>([]);
   const [uploadPrefix, setUploadPrefix] = useState('');
+  const [coverUploadPrefix, setCoverUploadPrefix] = useState('');
+  const [touchUp, setTouchUp] = useState<{ busy: boolean; notes: string[]; error: string | null }>({ busy: false, notes: [], error: null });
+  const [coverUploadProgress, setCoverUploadProgress] = useState<number | null>(null);
+  const [coverMessage, setCoverMessage] = useState<string | null>(null);
   const [libraryState, setLibraryState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [libraryMessage, setLibraryMessage] = useState<string | null>(null);
@@ -288,6 +306,7 @@ function EditorScreen({
         if (cancelled) return;
         setTracks(result.tracks);
         setUploadPrefix(result.uploadPrefix);
+        setCoverUploadPrefix(result.coverUploadPrefix);
         setLibraryState('ready');
         // A song that was on this clip but has since been deleted from the library can't be used again.
         setEdit((previous) =>
@@ -430,6 +449,56 @@ function EditorScreen({
     }
   };
 
+  // ---- colour ---------------------------------------------------------------
+
+  const setColor = (patch: Partial<ClipColorSettings>) => update({ ...patch, look: 'custom' });
+
+  const handleTouchUp = async () => {
+    setTouchUp({ busy: true, notes: [], error: null });
+    try {
+      const result = await suggestClipTouchUp(contentItemId);
+      if ('error' in result && result.error) {
+        setTouchUp({ busy: false, notes: [], error: result.error });
+        return;
+      }
+      if ('color' in result && result.color) {
+        update({ ...result.color, look: 'custom' });
+        setTouchUp({ busy: false, notes: result.notes ?? [], error: null });
+      }
+    } catch {
+      setTouchUp({ busy: false, notes: [], error: 'AI touch up didn’t answer. Check your connection and try again.' });
+    }
+  };
+
+  // ---- cover ----------------------------------------------------------------
+
+  const handleCoverUpload = async (file: File | undefined) => {
+    if (!file || !coverUploadPrefix) return;
+    if (file.size > MAX_COVER_UPLOAD_BYTES) {
+      setCoverMessage('That picture is over 20 MB — please pick a smaller one.');
+      return;
+    }
+    setCoverMessage(null);
+    setCoverUploadProgress(0);
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '-').slice(-80) || 'cover.jpg';
+      const blob = await upload(`${coverUploadPrefix}/${safeName}`, file, {
+        access: 'public',
+        handleUploadUrl: '/api/cover/upload',
+        onUploadProgress: ({ percentage }) => setCoverUploadProgress(Math.round(percentage)),
+      });
+      update({ coverMode: 'upload', coverUploadUrl: blob.url });
+    } catch (err) {
+      setCoverMessage(
+        err instanceof Error && /content type/i.test(err.message)
+          ? 'Use a JPG, PNG or WebP picture.'
+          : 'The upload didn’t finish. Check your connection and try again.',
+      );
+    } finally {
+      setCoverUploadProgress(null);
+    }
+  };
+
   const handleDeleteTrack = async (track: MusicTrackView) => {
     if (!window.confirm(`Remove “${track.name}” from your music library? Videos already saved with it keep their music.`)) return;
     if (previewingTrackId === track.id) stopTrackPreview();
@@ -510,6 +579,12 @@ function EditorScreen({
   const frame = fitInside({ width: frameAspect, height: 1 }, stageSize);
   const box = videoBoxInFrame(videoSize, frame, edit);
   const covers = frame.width > 0 && videoCoversFrame(box, frame);
+  const colorCss = colorCssFilter(edit);
+  const warmthTint = (() => {
+    if (Math.abs(edit.warmth) < 0.005) return null;
+    const [r, g, b] = warmthMultipliers(edit.warmth);
+    return `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
+  })();
   const showBackground = !covers && edit.background === 'blur';
   const backgroundSize = { width: 64, height: Math.max(8, Math.round(64 / frameAspect)) };
 
@@ -756,6 +831,7 @@ function EditorScreen({
             <canvas
               ref={backgroundRef}
               className="ce-bg"
+              style={colorCss ? { filter: `blur(14px) brightness(0.85) ${colorCss}` } : undefined}
               width={backgroundSize.width}
               height={backgroundSize.height}
               aria-hidden="true"
@@ -768,7 +844,7 @@ function EditorScreen({
             src={rawAssetPath}
             playsInline
             preload="auto"
-            style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+            style={{ left: box.left, top: box.top, width: box.width, height: box.height, filter: colorCss || undefined }}
             onSeeked={() => drawBackgroundRef.current()}
             onLoadedData={() => drawBackgroundRef.current()}
             onLoadedMetadata={(event) => {
@@ -791,6 +867,7 @@ function EditorScreen({
               }
             }}
           />
+          {warmthTint && <div className="ce-warmth" style={{ background: warmthTint }} aria-hidden="true" />}
           {textVisible && (
             <div
               className={`ce-text ce-text-${edit.textPosition}`}
@@ -990,6 +1067,14 @@ function EditorScreen({
           <span aria-hidden="true">T</span>
           Text
         </button>
+        <button type="button" onClick={() => setPanel('color')}>
+          <span aria-hidden="true">🎨</span>
+          Colour
+        </button>
+        <button type="button" onClick={() => setPanel('cover')}>
+          <span aria-hidden="true">▣</span>
+          Cover
+        </button>
       </nav>
 
       {panel && (
@@ -1065,6 +1150,34 @@ function EditorScreen({
 
           {panel === 'trim' && (
             <div className="ce-sheet-body">
+              <div className="ce-field">
+                <div className="ce-field-head">
+                  <span>Length</span>
+                  <span className="ce-dim">from the start point</span>
+                </div>
+                <div className="ce-segmented ce-wrap" role="group" aria-label="Video length">
+                  {LENGTH_PICKS.map(([seconds, label]) => {
+                    const fits = duration <= 0 || seconds <= duration + 0.05;
+                    const active = Math.abs(selectedSeconds - Math.min(seconds, duration)) < 0.15 && fits;
+                    return (
+                      <button
+                        key={seconds}
+                        type="button"
+                        className={active ? 'is-selected' : ''}
+                        disabled={!fits}
+                        title={fits ? undefined : 'Your clip is shorter than this'}
+                        onClick={() => {
+                          const start = Math.min(edit.trimStart, Math.max(0, duration - seconds));
+                          setTrim(start, start + seconds);
+                          seekTo(start);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <Stepper
                 label="Start"
                 value={formatTenths(edit.trimStart)}
@@ -1263,6 +1376,126 @@ function EditorScreen({
               )}
             </div>
           )}
+
+          {panel === 'color' && (
+            <div className="ce-sheet-body">
+              <div className="ce-looks" role="radiogroup" aria-label="Colour looks">
+                {COLOR_LOOKS.map((look) => (
+                  <button
+                    key={look.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={edit.look === look.id}
+                    className={`ce-look${edit.look === look.id ? ' is-selected' : ''}`}
+                    onClick={() => update({ ...look.color, look: look.id })}
+                  >
+                    <span className="ce-look-swatch" style={{ filter: colorCssFilter(look.color) || undefined }} aria-hidden="true">
+                      <span style={{ background: lookTint(look.color) }} />
+                    </span>
+                    {look.name}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="ce-primary-soft" onClick={handleTouchUp} disabled={touchUp.busy}>
+                {touchUp.busy ? 'Looking at your clip…' : '✨ AI touch up'}
+              </button>
+              {touchUp.error && <div className="ce-note ce-warn">{touchUp.error}</div>}
+              {touchUp.notes.length > 0 && <div className="ce-note">{touchUp.notes.join(' ')}</div>}
+              <SignedSlider label="Brightness" value={edit.brightness} max={0.4} onChange={(value) => setColor({ brightness: value })} />
+              <SignedSlider label="Contrast" value={edit.contrast} max={0.5} onChange={(value) => setColor({ contrast: value })} />
+              <SignedSlider label="Saturation" value={edit.saturation} max={1} onChange={(value) => setColor({ saturation: value })} />
+              <SignedSlider label="Warmth" value={edit.warmth} max={1} onChange={(value) => setColor({ warmth: value })} />
+              <div className="ce-field">
+                <div className="ce-field-head">
+                  <span>Sharpness</span>
+                  <span className="ce-dim">{Math.round(edit.sharpen * 100)}% · shows in the saved video</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round(edit.sharpen * 100)}
+                  aria-label="Sharpness"
+                  onChange={(event) => setColor({ sharpen: Number(event.target.value) / 100 })}
+                />
+              </div>
+              <button type="button" className="ce-ghost" onClick={() => update({ ...COLOR_LOOKS[0].color, look: 'none' })}>
+                Reset colour
+              </button>
+            </div>
+          )}
+
+          {panel === 'cover' && (
+            <div className="ce-sheet-body">
+              <Segmented<ClipCoverMode>
+                label="Cover photo"
+                value={edit.coverMode}
+                options={[
+                  ['none', 'Let each app pick'],
+                  ['frame', 'A moment'],
+                  ['upload', 'My picture'],
+                ]}
+                onChange={(value) => {
+                  if (value === 'frame' && edit.coverMode !== 'frame')
+                    update({ coverMode: 'frame', coverTime: roundTenth(videoRef.current?.currentTime ?? currentTime) });
+                  else update({ coverMode: value });
+                }}
+              />
+              {edit.coverMode === 'frame' && (
+                <>
+                  <div className="ce-note">
+                    Cover from <strong>{formatTenths(edit.coverTime)}</strong> into the clip. Play or drag the timeline to the
+                    moment you want, then press the button.
+                  </div>
+                  <button
+                    type="button"
+                    className="ce-primary-soft"
+                    onClick={() => {
+                      pause();
+                      update({ coverTime: roundTenth(videoRef.current?.currentTime ?? currentTime) });
+                    }}
+                  >
+                    Use this moment ({formatTenths(currentTime)})
+                  </button>
+                  <button type="button" className="ce-ghost" onClick={() => seekTo(edit.coverTime)}>
+                    Show the cover moment
+                  </button>
+                </>
+              )}
+              {edit.coverMode === 'upload' && (
+                <>
+                  {edit.coverUploadUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className="ce-cover-preview" src={edit.coverUploadUrl} alt="Your cover photo" />
+                  ) : (
+                    <div className="ce-note">Pick a photo from your phone — it is used as the cover, the video stays as it is.</div>
+                  )}
+                  <label className="ce-primary-soft ce-file">
+                    {coverUploadProgress != null
+                      ? `Uploading… ${coverUploadProgress}%`
+                      : edit.coverUploadUrl
+                        ? 'Choose a different picture'
+                        : 'Choose a picture'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={coverUploadProgress != null || !coverUploadPrefix}
+                      onChange={(event) => {
+                        void handleCoverUpload(event.target.files?.[0]);
+                        event.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {coverMessage && <div className="ce-note ce-warn">{coverMessage}</div>}
+                </>
+              )}
+              <div className="ce-note">
+                The cover is what people see before they tap — on Instagram Reels, Facebook videos and YouTube. Stories
+                don’t use a cover (they just start playing). It is made when you press Save.
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -1286,7 +1519,7 @@ function EditorScreen({
           ) : (
             <>
               <strong>Saving your video…</strong>
-              <span>This can take a minute or two for a long or very sharp clip. Keep this page open.</span>
+              <span>This can take a few minutes for a long or very sharp clip (up to about 6 minutes for 3 minutes of video). Keep this page open.</span>
             </>
           )}
         </div>
@@ -1300,7 +1533,38 @@ const PANEL_TITLES: Record<Exclude<Panel, null>, string> = {
   trim: 'Trim',
   audio: 'Audio',
   text: 'Text',
+  color: 'Colour',
+  cover: 'Cover photo',
 };
+
+/** The warm/cool tint a look adds, for its little swatch. */
+function lookTint(color: ClipColorSettings): string {
+  const [r, g, b] = warmthMultipliers(color.warmth);
+  return `linear-gradient(135deg, rgb(${Math.round(r * 230)}, ${Math.round(g * 190)}, ${Math.round(b * 120)}), rgb(${Math.round(r * 90)}, ${Math.round(g * 120)}, ${Math.round(b * 170)}))`;
+}
+
+/** A slider that runs from −100 to +100 with 0 in the middle. */
+function SignedSlider({ label, value, max, onChange }: { label: string; value: number; max: number; onChange: (value: number) => void }) {
+  const shown = Math.round((value / max) * 100);
+  return (
+    <div className="ce-field">
+      <div className="ce-field-head">
+        <span>{label}</span>
+        <span className="ce-dim">{shown > 0 ? `+${shown}` : shown}</span>
+      </div>
+      <input
+        type="range"
+        min={-100}
+        max={100}
+        step={5}
+        value={shown}
+        aria-label={label}
+        onChange={(event) => onChange(Math.round((Number(event.target.value) / 100) * max * 100) / 100)}
+        onDoubleClick={() => onChange(0)}
+      />
+    </div>
+  );
+}
 
 function Slider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
   return (

@@ -51,6 +51,7 @@ export class ComposioInstagramPublisher implements Publisher {
     caption?: string | null;
     assetPath: string;
     placement?: Placement;
+    coverUrl?: string | null;
   }): Promise<PublishResult> {
     const story = args.placement === 'STORY';
     const kind = story ? 'Story' : 'Reel';
@@ -75,6 +76,8 @@ export class ComposioInstagramPublisher implements Publisher {
             caption: postText(args, 2200),
             media_type: 'REELS',
             ...(args.placement ? { share_to_feed: args.placement === 'POST' } : {}),
+            // The owner's cover photo, shown on the Reel and in the grid before anyone taps play.
+            ...(isPublicHttps(args.coverUrl) ? { cover_url: args.coverUrl } : {}),
           },
     );
     const creationId = container.data?.id as string | undefined;
@@ -106,5 +109,15 @@ export class ComposioInstagramPublisher implements Publisher {
     }
 
     return { externalId: mediaId, url: permalink };
+  }
+}
+
+/** Only a public https address can be handed to a platform to fetch. */
+export function isPublicHttps(value: string | null | undefined): value is string {
+  if (!value) return false;
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
   }
 }

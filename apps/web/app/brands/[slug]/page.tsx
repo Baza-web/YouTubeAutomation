@@ -19,7 +19,10 @@ export const dynamic = 'force-dynamic';
 // on Vercel Hobby; now that this project is on Vercel Pro (up to 300s),
 // raised to give the new Drive-clip download step (drive-source.ts) real
 // headroom alongside everything else already in that one render step.
-export const maxDuration = 300;
+// 2026-12-17: the clip editor now saves videos up to 3 minutes long; with
+// fluid compute on Pro a request may run up to 800 s, which a 3-minute clip
+// with colour needs on one CPU (~6 min measured).
+export const maxDuration = 800;
 
 export default async function BrandEnginePage({
   params,

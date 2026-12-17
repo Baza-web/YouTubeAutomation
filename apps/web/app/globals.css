@@ -1134,6 +1134,7 @@ a { color: var(--accent); }
   flex: none;
   display: flex;
   justify-content: space-around;
+  overflow-x: auto;
   padding: 6px 8px max(8px, env(safe-area-inset-bottom));
   background: var(--ce-panel);
   border-top: 1px solid var(--ce-line);
@@ -1143,7 +1144,8 @@ a { color: var(--accent); }
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  min-width: 72px;
+  min-width: 54px;
+  flex: none;
   min-height: 48px;
   padding: 4px 8px;
   font-size: 12px;
@@ -1313,6 +1315,70 @@ a { color: var(--accent); }
   border-radius: 10px;
   font-size: 13.5px;
 }
+
+/* colour + cover */
+.ce-warmth {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.ce-root .ce-wrap { flex-wrap: wrap; }
+.ce-root .ce-wrap button { min-width: 56px; }
+.ce-root .ce-segmented button:disabled { opacity: 0.35; }
+.ce-looks {
+  flex: none;
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scroll-snap-type: x proximity;
+}
+.ce-root .ce-look {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ce-dim);
+  scroll-snap-align: start;
+}
+.ce-root .ce-look.is-selected { color: var(--ce-fg); font-weight: 700; }
+.ce-look-swatch {
+  display: block;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid transparent;
+}
+.ce-look.is-selected .ce-look-swatch { border-color: var(--ce-fg); }
+.ce-look-swatch span { display: block; width: 100%; height: 100%; }
+.ce-root .ce-primary-soft {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--ce-panel-2);
+  border: 1px solid #55555d;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ce-root .ce-primary-soft:disabled { opacity: 0.6; }
+.ce-file input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.ce-file { position: relative; }
+.ce-cover-preview {
+  align-self: center;
+  max-height: 160px;
+  max-width: 100%;
+  border-radius: 10px;
+  object-fit: contain;
+}
+.ce-root .ce-warn { color: var(--ce-error); }
 
 /* saving overlay */
 .ce-busy {
@@ -6868,3 +6934,6 @@ label.ads-check {
 .brand-sort-status.is-error {
   color: #f87171;
 }
+
+.cover-tag { text-decoration: none; color: inherit; }
+.cover-tag img { width: 18px; height: 24px; object-fit: cover; border-radius: 3px; }

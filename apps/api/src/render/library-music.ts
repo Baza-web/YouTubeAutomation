@@ -68,13 +68,13 @@ export async function pickLibraryMusic(brandId: string, random: () => number = M
  * the editor shows exactly what was rendered. Fields left out fall back to
  * the editor's own defaults.
  */
-export function automaticEditorState(music: LibraryMusicPick | null): string {
+export function automaticEditorState(music: LibraryMusicPick | null, originalVolume = 1): string {
   return JSON.stringify({
     text: '',
     musicTrackId: music?.trackId ?? null,
     musicTrackName: music?.trackName ?? null,
     musicVolume: AUTO_MUSIC_VOLUME,
     musicStart: 0,
-    originalVolume: 1,
+    originalVolume,
   });
 }

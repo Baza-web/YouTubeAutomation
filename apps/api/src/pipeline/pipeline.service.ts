@@ -296,6 +296,7 @@ export class ContentPipelineService {
           madeForKids: item.madeForKids,
           visibility: opts?.visibility,
           placement: unit.send,
+          coverUrl: item.coverPath,
         });
         for (const placement of unit.covers) {
           await prisma.publishLog.create({
@@ -432,6 +433,7 @@ export class ContentPipelineService {
               madeForKids: item.madeForKids,
               visibility: opts?.visibility,
               placement: unit.send,
+              coverUrl: item.coverPath,
             });
             for (const placement of unit.covers) {
               await prisma.publishLog.create({
