@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveFfmpegPath } from './ffmpeg-path.js';
 import { resolveFontsDir, STYLE_CHORDS, DEFAULT_CHORD } from './ffmpeg-video-renderer.js';
+import { buildFramingFilter, FRAME_SIZES, isPlainFraming, type ClipFraming } from './clip-framing.js';
 
 const execFileAsync = promisify(execFile);
 const FONTS_DIR = resolveFontsDir();
@@ -64,6 +65,12 @@ export interface PolishOptions {
   originalVolume?: number;
   /** Where/how the on-screen text sits. Defaults match the original hook card: top, medium, first 4 seconds. */
   text?: { position?: TextPosition; size?: TextSize; wholeClip?: boolean };
+  /**
+   * Zoom / move / reshape from the editor's Frame tool (clip-framing.ts).
+   * Left out, or left at "original shape, whole clip, centred", the picture
+   * is only scaled down as before.
+   */
+  framing?: ClipFraming;
   /**
    * Throw on failure instead of quietly returning the unpolished original —
    * for the manual editor, where "saved, but your music isn't on it" would
@@ -243,10 +250,18 @@ export async function polishDriveClip(
     const outHeight = Math.round((height * scale) / 2) * 2;
     const scaleFilter = scale < 1 ? `scale=${outWidth}:${outHeight},` : '';
 
+    // The finished frame: the clip's own (scaled) shape, or a fixed canvas
+    // when the Frame tool picked one.
+    const framed = !isPlainFraming(options.framing);
+    const canvas =
+      framed && options.framing && options.framing.frame !== 'original'
+        ? FRAME_SIZES[options.framing.frame]
+        : { width: outWidth, height: outHeight };
+
     const hasText = hookOverlay.trim().length > 0;
-    // Text is laid out against the frame it's drawn on — the scaled one.
+    // Text is laid out against the frame it's drawn on — the finished one.
     if (hasText) {
-      await writeFile(assPath, buildHookAss(hookOverlay, options.text, totalSeconds, { width: outWidth, height: outHeight }), 'utf8');
+      await writeFile(assPath, buildHookAss(hookOverlay, options.text, totalSeconds, canvas), 'utf8');
     }
 
     const originalVolume = clamp01(options.originalVolume ?? 1);
@@ -296,9 +311,13 @@ export async function polishDriveClip(
       audioFilter = hasAudio ? `[0:a]volume=${originalVolume}[aout]` : '';
     }
 
-    const videoFilter = hasText
-      ? `[0:v]${scaleFilter}subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout]`
-      : `[0:v]${scaleFilter}null[vout]`;
+    const videoFilter = framed
+      ? `${buildFramingFilter({ width, height }, canvas, options.framing!)};[framed]${
+          hasText ? `subtitles=${assPath}:fontsdir=${FONTS_DIR}` : 'null'
+        }[vout]`
+      : hasText
+        ? `[0:v]${scaleFilter}subtitles=${assPath}:fontsdir=${FONTS_DIR}[vout]`
+        : `[0:v]${scaleFilter}null[vout]`;
     const outputMaps = ['-map', '[vout]', ...(audioFilter ? ['-map', '[aout]'] : [])];
 
     await execFileAsync(
@@ -317,7 +336,7 @@ export async function polishDriveClip(
         '-movflags', '+faststart',
         outPath,
       ],
-      { timeout: 100_000, maxBuffer: 1024 * 1024 * 16 },
+      { timeout: 160_000, maxBuffer: 1024 * 1024 * 16 },
     );
 
     return { bytes: await readFile(outPath), musicAdded: addMusic || !!options.music };

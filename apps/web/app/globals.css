@@ -908,13 +908,55 @@ a { color: var(--accent); }
   border-radius: 6px;
   overflow: hidden;
 }
-.ce-frame > video {
+.ce-frame {
+  /* Pinch and drag move the video, not the page. */
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ce-frame:active { cursor: grabbing; }
+.ce-frame > video.ce-video {
+  position: absolute;
   display: block;
+  max-width: none;
+  object-fit: fill;
+  pointer-events: none;
+}
+/* A tiny copy of the current frame, stretched and blurred to fill the space the video doesn't reach. */
+.ce-bg {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  cursor: pointer;
+  filter: blur(14px) brightness(0.85);
+  transform: scale(1.12);
+  pointer-events: none;
 }
+.ce-outline {
+  position: absolute;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.ce-guide {
+  position: absolute;
+  background: #ffd54a;
+  pointer-events: none;
+}
+.ce-guide-v { top: 0; bottom: 0; left: calc(50% - 0.5px); width: 1px; }
+.ce-guide-h { left: 0; right: 0; top: calc(50% - 0.5px); height: 1px; }
+.ce-thumb-source {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+.ce-button-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.ce-root .ce-button-row .ce-ghost { flex: 1; min-width: 80px; align-self: auto; }
 .ce-text {
   position: absolute;
   left: 5%;
@@ -996,7 +1038,7 @@ a { color: var(--accent); }
   border-radius: 6px;
   overflow: hidden;
 }
-.ce-thumbs video {
+.ce-thumbs canvas {
   flex: 1;
   min-width: 0;
   height: 100%;

@@ -3,8 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { upload } from '@vercel/blob/client';
-import { deleteMusicTrack, listMusicTracks, registerMusicTrack, saveClipEdit } from './actions';
+import { checkClipEditLanded, deleteMusicTrack, listMusicTracks, registerMusicTrack, saveClipEdit } from './actions';
 import {
+  FRAME_ASPECT,
+  MAX_OFFSET,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  fillZoom,
+  videoBoxInFrame,
+  videoCoversFrame,
+  type ClipBackground,
+  type ClipFrameShape,
   MAX_CLIP_SECONDS,
   MAX_TEXT_LENGTH,
   TEXT_INTRO_SECONDS,
@@ -21,8 +30,15 @@ import {
 const THUMBNAIL_COUNT = 8;
 const MIN_CLIP_SECONDS = 1;
 const MAX_MUSIC_UPLOAD_BYTES = 60 * 1024 * 1024;
+/** How far a finger has to move before a touch on the video counts as moving it rather than a tap (play / pause). */
+const DRAG_THRESHOLD_PX = 6;
+/** Within this fraction of the frame from the centre line, the video snaps onto it. */
+const SNAP_FRACTION = 0.015;
+/** If the reply to Save never arrives, keep checking whether the save landed for this long. */
+const SAVE_CHECK_MS = 5 * 60 * 1000;
+const SAVE_CHECK_EVERY_MS = 8000;
 
-type Panel = 'trim' | 'audio' | 'text' | null;
+type Panel = 'frame' | 'trim' | 'audio' | 'text' | null;
 
 interface ClipEditorProps {
   contentItemId: string;
@@ -52,7 +68,7 @@ export function ClipEditor(props: ClipEditorProps) {
   return (
     <>
       <button type="button" className="ce-open" onClick={() => setOpen(true)}>
-        Edit video — music, text, trim
+        Edit video — size, music, text, trim
       </button>
       {open && createPortal(<EditorScreen {...props} onClose={() => setOpen(false)} />, document.body)}
     </>
@@ -89,13 +105,32 @@ function EditorScreen({
   const [volumeLocked, setVolumeLocked] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  /** True once the Save request itself failed and we're checking whether the save landed anyway. */
+  const [confirmingSave, setConfirmingSave] = useState(false);
+  const stopConfirmingRef = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /** Which centre lines the video is snapped to while it's being moved — drawn as guides. */
+  const [guides, setGuides] = useState<{ x: boolean; y: boolean } | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const musicRef = useRef<HTMLAudioElement>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const backgroundRef = useRef<HTMLCanvasElement>(null);
+  const thumbSourceRef = useRef<HTMLVideoElement>(null);
+  const thumbCanvasRefs = useRef<(HTMLCanvasElement | null)[]>([]);
+  /** Fingers / mouse currently on the video, and where the gesture started. */
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const gestureRef = useRef<{
+    moved: boolean;
+    startZoom: number;
+    startOffsetX: number;
+    startOffsetY: number;
+    startMid: { x: number; y: number };
+    startDistance: number;
+  } | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const draggingRef = useRef<'start' | 'end' | null>(null);
   const musicDurationRef = useRef(0);
@@ -111,6 +146,8 @@ function EditorScreen({
   const dirty = JSON.stringify(edit) !== JSON.stringify(initialEdit);
 
   const update = useCallback((patch: Partial<ClipEdit>) => setEdit((previous) => ({ ...previous, ...patch })), []);
+  /** Repaints the blurred background from the current video frame; replaced each render with one that knows the latest frame shape. */
+  const drawBackgroundRef = useRef<() => void>(() => undefined);
 
   // ---- playback -----------------------------------------------------------
 
@@ -178,6 +215,7 @@ function EditorScreen({
           if (video.paused) void video.play().catch(() => undefined);
         }
         setCurrentTime(video.currentTime);
+        drawBackgroundRef.current();
       }
       frame = requestAnimationFrame(tick);
     };
@@ -406,17 +444,42 @@ function EditorScreen({
 
   // ---- save -----------------------------------------------------------------
 
+  /**
+   * The reply to Save can go missing even when the save worked — a long
+   * render, a phone that locked, a dropped connection. Before telling the
+   * person it failed, keep asking the server whether this exact edit landed.
+   */
+  const confirmSaveLanded = async (sent: ClipEdit): Promise<boolean> => {
+    setConfirmingSave(true);
+    stopConfirmingRef.current = false;
+    const until = Date.now() + SAVE_CHECK_MS;
+    while (Date.now() < until && !stopConfirmingRef.current) {
+      try {
+        if ((await checkClipEditLanded(contentItemId, sent)).landed) return true;
+      } catch {
+        // Still offline — try again shortly.
+      }
+      // Wait before asking again, a second at a time so "Stop waiting" answers quickly.
+      for (let waited = 0; waited < SAVE_CHECK_EVERY_MS && !stopConfirmingRef.current; waited += 1000) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
+    return false;
+  };
+
   const handleSave = async () => {
     pause();
     stopTrackPreview();
     setSaving(true);
+    setConfirmingSave(false);
     setSaveError(null);
+    const sent: ClipEdit = {
+      ...edit,
+      trimEnd: duration > 0 && effectiveEnd >= duration - 0.05 ? null : roundTenth(effectiveEnd),
+      musicTrackName: selectedTrack?.name ?? null,
+    };
     try {
-      const result = await saveClipEdit(contentItemId, {
-        ...edit,
-        trimEnd: duration > 0 && effectiveEnd >= duration - 0.05 ? null : roundTenth(effectiveEnd),
-        musicTrackName: selectedTrack?.name ?? null,
-      });
+      const result = await saveClipEdit(contentItemId, sent);
       if (result.error) {
         setSaveError(result.error);
         setSaving(false);
@@ -425,14 +488,153 @@ function EditorScreen({
       // Full reload so the approval card shows the newly rendered file, not a cached preview.
       window.location.reload();
     } catch {
-      setSaveError('Saving didn’t finish — your changes are still here. Check your connection and press Save again.');
+      if (await confirmSaveLanded(sent)) {
+        window.location.reload();
+        return;
+      }
+      setConfirmingSave(false);
+      setSaveError(
+        stopConfirmingRef.current
+          ? 'Stopped waiting. If the video was still being made, it may still appear — reload the page to check, or press Save again.'
+          : 'Saving didn’t finish — your changes are still here. Check your connection and press Save again.',
+      );
       setSaving(false);
     }
   };
 
   // ---- layout numbers -------------------------------------------------------
 
-  const frame = fitInside(videoSize, stageSize);
+  // The frame is the finished video's shape — the clip's own, or the chosen
+  // fixed shape — and the video sits inside it at the chosen zoom/position.
+  const frameAspect = edit.frame === 'original' ? videoSize.width / videoSize.height : FRAME_ASPECT[edit.frame];
+  const frame = fitInside({ width: frameAspect, height: 1 }, stageSize);
+  const box = videoBoxInFrame(videoSize, frame, edit);
+  const covers = frame.width > 0 && videoCoversFrame(box, frame);
+  const showBackground = !covers && edit.background === 'blur';
+  const backgroundSize = { width: 64, height: Math.max(8, Math.round(64 / frameAspect)) };
+
+  drawBackgroundRef.current = () => {
+    const canvas = backgroundRef.current;
+    const video = videoRef.current;
+    if (!canvas || !video || video.readyState < 2 || !video.videoWidth) return;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    // Cover the small canvas; CSS blurs and stretches it to the frame.
+    const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+    const width = video.videoWidth * scale;
+    const height = video.videoHeight * scale;
+    try {
+      context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    } catch {
+      // Some browsers refuse to draw a frame that isn't decoded yet — it stays dark until the next one.
+    }
+  };
+
+  /** Keeps the video at least partly in view: its centre can't go further than half its own size past the frame edge. */
+  const clampOffsets = (zoom: number, offsetX: number, offsetY: number) => {
+    const drawn = videoBoxInFrame(videoSize, frame, { zoom, offsetX: 0, offsetY: 0 });
+    const limitX = Math.min(MAX_OFFSET, frame.width > 0 ? 0.5 + drawn.width / (2 * frame.width) - 0.1 : 0);
+    const limitY = Math.min(MAX_OFFSET, frame.height > 0 ? 0.5 + drawn.height / (2 * frame.height) - 0.1 : 0);
+    return {
+      offsetX: Math.min(limitX, Math.max(-limitX, offsetX)),
+      offsetY: Math.min(limitY, Math.max(-limitY, offsetY)),
+    };
+  };
+
+  const setFraming = (zoom: number, offsetX: number, offsetY: number, snap = false) => {
+    const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+    let { offsetX: x, offsetY: y } = clampOffsets(nextZoom, offsetX, offsetY);
+    const snapX = snap && Math.abs(x) < SNAP_FRACTION;
+    const snapY = snap && Math.abs(y) < SNAP_FRACTION;
+    if (snapX) x = 0;
+    if (snapY) y = 0;
+    if (snap) setGuides({ x: snapX, y: snapY });
+    update({ zoom: Math.round(nextZoom * 1000) / 1000, offsetX: Math.round(x * 10000) / 10000, offsetY: Math.round(y * 10000) / 10000 });
+  };
+
+  const fitVideo = () => setFraming(1, 0, 0);
+  const fillVideo = () => setFraming(frame.width > 0 ? fillZoom(videoSize, frame) : 1, 0, 0);
+
+  const pointerInFrame = (event: { clientX: number; clientY: number }) => {
+    const rect = frameRef.current?.getBoundingClientRect();
+    return rect ? { x: event.clientX - rect.left, y: event.clientY - rect.top } : { x: event.clientX, y: event.clientY };
+  };
+
+  const startGesture = () => {
+    const points = [...pointersRef.current.values()];
+    const mid = points.length >= 2 ? { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 } : points[0];
+    const distance = points.length >= 2 ? Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) : 0;
+    gestureRef.current = {
+      moved: gestureRef.current?.moved ?? false,
+      startZoom: editRef.current.zoom,
+      startOffsetX: editRef.current.offsetX,
+      startOffsetY: editRef.current.offsetY,
+      startMid: mid,
+      startDistance: distance,
+    };
+  };
+
+  const onFramePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (duration <= 0 || frame.width <= 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointersRef.current.set(event.pointerId, pointerInFrame(event));
+    if (pointersRef.current.size > 2) return;
+    if (pointersRef.current.size === 2 && gestureRef.current) gestureRef.current.moved = true;
+    startGesture();
+  };
+
+  const onFramePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = gestureRef.current;
+    if (!gesture || !pointersRef.current.has(event.pointerId)) return;
+    pointersRef.current.set(event.pointerId, pointerInFrame(event));
+    const points = [...pointersRef.current.values()].slice(0, 2);
+    const mid = points.length === 2 ? { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 } : points[0];
+    if (!gesture.moved && Math.hypot(mid.x - gesture.startMid.x, mid.y - gesture.startMid.y) < DRAG_THRESHOLD_PX) return;
+    if (!gesture.moved) {
+      gesture.moved = true;
+      pause();
+    }
+    let zoom = gesture.startZoom;
+    if (points.length === 2 && gesture.startDistance > 0) {
+      zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, gesture.startZoom * (Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) / gesture.startDistance)));
+    }
+    // Keep the spot that was under the fingers under the fingers: the video's
+    // centre moves with the fingers and scales away from them.
+    const ratio = zoom / gesture.startZoom;
+    const startCentreX = frame.width / 2 + gesture.startOffsetX * frame.width;
+    const startCentreY = frame.height / 2 + gesture.startOffsetY * frame.height;
+    const centreX = mid.x - (gesture.startMid.x - startCentreX) * ratio;
+    const centreY = mid.y - (gesture.startMid.y - startCentreY) * ratio;
+    setFraming(zoom, (centreX - frame.width / 2) / frame.width, (centreY - frame.height / 2) / frame.height, true);
+  };
+
+  const onFramePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointersRef.current.has(event.pointerId)) return;
+    pointersRef.current.delete(event.pointerId);
+    const gesture = gestureRef.current;
+    if (pointersRef.current.size > 0) {
+      // One finger lifted from a pinch: carry on moving with the other.
+      startGesture();
+      return;
+    }
+    gestureRef.current = null;
+    setGuides(null);
+    // A tap that didn't move anything plays / pauses, as before.
+    if (gesture && !gesture.moved && event.type === 'pointerup') {
+      if (playing) pause();
+      else play();
+    }
+  };
+
+  const onFrameWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    if (duration <= 0 || frame.width <= 0) return;
+    const point = pointerInFrame(event);
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, edit.zoom * Math.exp(-event.deltaY * 0.0015)));
+    const ratio = zoom / edit.zoom;
+    const centreX = point.x - (point.x - (frame.width / 2 + edit.offsetX * frame.width)) * ratio;
+    const centreY = point.y - (point.y - (frame.height / 2 + edit.offsetY * frame.height)) * ratio;
+    setFraming(zoom, (centreX - frame.width / 2) / frame.width, (centreY - frame.height / 2) / frame.height);
+  };
   const sizing = TEXT_SIZING[edit.textSize];
   const fontPx = Math.min(frame.width, frame.height) * sizing.fraction;
   const textLines = edit.text ? wrapTextLines(edit.text, sizing.wrapColumns) : [];
@@ -445,6 +647,80 @@ function EditorScreen({
     [duration],
   );
   const muted = edit.originalVolume === 0;
+
+  // Repaint the blurred background whenever the frame changes shape or size.
+  useEffect(() => {
+    if (showBackground) drawBackgroundRef.current();
+  }, [showBackground, backgroundSize.width, backgroundSize.height, frame.width, frame.height]);
+
+  // iPhone Safari zooms the whole page on a pinch unless its own gesture event is stopped.
+  useEffect(() => {
+    const element = frameRef.current;
+    if (!element) return;
+    const stop = (event: Event) => event.preventDefault();
+    element.addEventListener('gesturestart', stop);
+    element.addEventListener('gesturechange', stop);
+    return () => {
+      element.removeEventListener('gesturestart', stop);
+      element.removeEventListener('gesturechange', stop);
+    };
+  }, [frame.width > 0]);
+
+  // Timeline pictures: one hidden copy of the clip steps through the
+  // thumbnail times and paints each frame onto its own little canvas.
+  // (A row of separate <video> elements shows black on iPhone.)
+  useEffect(() => {
+    const source = thumbSourceRef.current;
+    if (!source || thumbnailTimes.length === 0) return;
+    let cancelled = false;
+    let index = 0;
+    const paint = () => {
+      const canvas = thumbCanvasRefs.current[index];
+      const context = canvas?.getContext('2d');
+      if (canvas && context && source.videoWidth) {
+        const scale = Math.max(canvas.width / source.videoWidth, canvas.height / source.videoHeight);
+        const width = source.videoWidth * scale;
+        const height = source.videoHeight * scale;
+        try {
+          context.drawImage(source, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+        } catch {
+          // Leave this one dark.
+        }
+      }
+    };
+    const next = () => {
+      if (cancelled || index >= thumbnailTimes.length) return;
+      source.currentTime = thumbnailTimes[index];
+    };
+    const onSeeked = () => {
+      if (cancelled) return;
+      paint();
+      index += 1;
+      next();
+    };
+    const begin = () => {
+      if (cancelled) return;
+      source.removeEventListener('loadeddata', begin);
+      next();
+    };
+    source.addEventListener('seeked', onSeeked);
+    if (source.readyState >= 2) begin();
+    else {
+      source.addEventListener('loadeddata', begin);
+      // iPhone only loads a video's pictures once it has been asked to play; muted, that's allowed.
+      void source
+        .play()
+        .then(() => source.pause())
+        .catch(() => undefined);
+    }
+    return () => {
+      cancelled = true;
+      source.removeEventListener('seeked', onSeeked);
+      source.removeEventListener('loadeddata', begin);
+    };
+  }, [thumbnailTimes]);
+
+  const frameActive = panel === 'frame' || guides !== null;
 
   return (
     <div className="ce-root" role="dialog" aria-modal="true" aria-label={`Edit video: ${topic}`}>
@@ -465,14 +741,36 @@ function EditorScreen({
       )}
 
       <div className="ce-stage" ref={stageRef}>
-        <div className="ce-frame" style={{ width: frame.width, height: frame.height }}>
+        <div
+          className={`ce-frame${frameActive ? ' is-active' : ''}`}
+          ref={frameRef}
+          style={{ width: frame.width, height: frame.height }}
+          onPointerDown={onFramePointerDown}
+          onPointerMove={onFramePointerMove}
+          onPointerUp={onFramePointerUp}
+          onPointerCancel={onFramePointerUp}
+          onWheel={onFrameWheel}
+          aria-label="Video preview. Tap to play or pause; drag to move it; pinch to zoom."
+        >
+          {showBackground && (
+            <canvas
+              ref={backgroundRef}
+              className="ce-bg"
+              width={backgroundSize.width}
+              height={backgroundSize.height}
+              aria-hidden="true"
+            />
+          )}
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           <video
             ref={videoRef}
+            className="ce-video"
             src={rawAssetPath}
             playsInline
             preload="auto"
-            onClick={() => (playing ? pause() : play())}
+            style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+            onSeeked={() => drawBackgroundRef.current()}
+            onLoadedData={() => drawBackgroundRef.current()}
             onLoadedMetadata={(event) => {
               const video = event.currentTarget;
               setDuration(video.duration);
@@ -508,9 +806,21 @@ function EditorScreen({
               ))}
             </div>
           )}
+          {guides?.x && <div className="ce-guide ce-guide-v" aria-hidden="true" />}
+          {guides?.y && <div className="ce-guide ce-guide-h" aria-hidden="true" />}
+          {frameActive && (
+            <div
+              className="ce-outline"
+              aria-hidden="true"
+              style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+            />
+          )}
           {duration <= 0 && <div className="ce-loading">Loading your clip…</div>}
         </div>
       </div>
+      {/* Hidden copy used only to paint the timeline pictures. */}
+      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+      <video ref={thumbSourceRef} className="ce-thumb-source" src={rawAssetPath} muted playsInline preload="auto" tabIndex={-1} aria-hidden="true" />
 
       {selectedTrack && (
         // eslint-disable-next-line jsx-a11y/media-has-caption
@@ -569,14 +879,14 @@ function EditorScreen({
             }}
           >
             <div className="ce-thumbs" aria-hidden="true">
-              {thumbnailTimes.map((time) => (
-                <video
+              {thumbnailTimes.map((time, index) => (
+                <canvas
                   key={time}
-                  src={`${rawAssetPath}#t=${time.toFixed(2)}`}
-                  preload="metadata"
-                  muted
-                  playsInline
-                  tabIndex={-1}
+                  ref={(element) => {
+                    thumbCanvasRefs.current[index] = element;
+                  }}
+                  width={96}
+                  height={108}
                 />
               ))}
             </div>
@@ -664,6 +974,10 @@ function EditorScreen({
       </div>
 
       <nav className="ce-toolbar" aria-label="Editing tools" hidden={panel !== null}>
+        <button type="button" onClick={() => setPanel('frame')}>
+          <span aria-hidden="true">⤢</span>
+          Size
+        </button>
         <button type="button" onClick={() => setPanel('trim')}>
           <span aria-hidden="true">✂</span>
           Trim
@@ -679,9 +993,9 @@ function EditorScreen({
       </nav>
 
       {panel && (
-        <section className="ce-sheet" aria-label={panel === 'trim' ? 'Trim' : panel === 'audio' ? 'Audio' : 'Text'}>
+        <section className="ce-sheet" aria-label={PANEL_TITLES[panel]}>
           <div className="ce-sheet-head">
-            <strong>{panel === 'trim' ? 'Trim' : panel === 'audio' ? 'Audio' : 'Text'}</strong>
+            <strong>{PANEL_TITLES[panel]}</strong>
             <button
               type="button"
               className="ce-done"
@@ -693,6 +1007,61 @@ function EditorScreen({
               Done
             </button>
           </div>
+
+          {panel === 'frame' && (
+            <div className="ce-sheet-body">
+              <Segmented<ClipFrameShape>
+                label="Size"
+                value={edit.frame}
+                options={[
+                  ['9:16', 'Story 9:16'],
+                  ['4:5', 'Post 4:5'],
+                  ['1:1', 'Square 1:1'],
+                  ['original', 'As filmed'],
+                ]}
+                onChange={(value) => update({ frame: value, zoom: 1, offsetX: 0, offsetY: 0 })}
+              />
+              <div className="ce-button-row">
+                <button type="button" className="ce-ghost" onClick={fitVideo}>
+                  Fit
+                </button>
+                <button type="button" className="ce-ghost" onClick={fillVideo}>
+                  Fill
+                </button>
+                <button type="button" className="ce-ghost" onClick={() => setFraming(edit.zoom, 0, 0)}>
+                  Centre
+                </button>
+              </div>
+              <div className="ce-field">
+                <div className="ce-field-head">
+                  <span>Zoom</span>
+                  <span className="ce-dim">{Math.round(edit.zoom * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={Math.round(MIN_ZOOM * 100)}
+                  max={Math.round(MAX_ZOOM * 100)}
+                  step={5}
+                  value={Math.round(edit.zoom * 100)}
+                  aria-label="Zoom"
+                  onChange={(event) => setFraming(Number(event.target.value) / 100, edit.offsetX, edit.offsetY)}
+                />
+              </div>
+              <Segmented<ClipBackground>
+                label={covers ? 'Background (hidden — the video fills the frame)' : 'Background'}
+                value={edit.background}
+                options={[
+                  ['blur', 'Blurred'],
+                  ['black', 'Black'],
+                ]}
+                onChange={(value) => update({ background: value })}
+              />
+              <div className="ce-note">
+                Pinch the video above to zoom, drag it to move it. It snaps to the middle. Tap it to play or pause.
+                9:16 is the tall shape for Shorts, Reels, TikTok and Stories.
+              </div>
+            </div>
+          )}
 
           {panel === 'trim' && (
             <div className="ce-sheet-body">
@@ -900,13 +1269,38 @@ function EditorScreen({
       {saving && (
         <div className="ce-busy" role="status" aria-live="polite">
           <div className="ce-spinner" aria-hidden="true" />
-          <strong>Saving your video…</strong>
-          <span>This can take up to a minute. Keep this page open.</span>
+          {confirmingSave ? (
+            <>
+              <strong>Still finishing your video…</strong>
+              <span>The connection dropped, so we’re checking whether it saved. This page reloads by itself when it has.</span>
+              <button
+                type="button"
+                className="ce-ghost"
+                onClick={() => {
+                  stopConfirmingRef.current = true;
+                }}
+              >
+                Stop waiting
+              </button>
+            </>
+          ) : (
+            <>
+              <strong>Saving your video…</strong>
+              <span>This can take a minute or two for a long or very sharp clip. Keep this page open.</span>
+            </>
+          )}
         </div>
       )}
     </div>
   );
 }
+
+const PANEL_TITLES: Record<Exclude<Panel, null>, string> = {
+  frame: 'Size & frame',
+  trim: 'Trim',
+  audio: 'Audio',
+  text: 'Text',
+};
 
 function Slider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
   return (

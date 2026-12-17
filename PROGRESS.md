@@ -1960,3 +1960,30 @@ upload limit was used up (429 "Video Uploads per day").
   videos and photos separately.
 - Nothing in Drive is changed: listing and downloading only.
 - Tests: `test:photos` (2), `test:deep-search` (23).
+
+## Video editor: Size & frame tool, save that confirms itself, your song on every video (2026-12-17)
+
+- **Size & frame** (editor toolbar "Size"): Story 9:16, Post 4:5, Square 1:1 or As filmed.
+  Drag the video to move it, pinch (or mouse wheel) to zoom, it snaps to the middle with yellow
+  guides; Fit / Fill / Centre buttons and a zoom slider; the gap is filled with a blurred copy
+  of the video or black. Tap the video to play/pause. Switching size works both ways
+  (Post ↔ Story). Stored in `editorState` (`frame, zoom, offsetX, offsetY, background`).
+- Server render: `render/clip-framing.ts` builds the ffmpeg crop/scale/overlay from the same
+  maths the editor shows (only the visible part of the source is scaled, so a 4K clip stays
+  fast). Canvases 1080x1920 / 1080x1350 / 1080x1080. Tests: `test:framing` (5).
+- **"Saving didn't finish" when it had**: the 3:15 UTC save of the pink emerald-cut ring
+  actually worked; the reply was lost (a 170 MB 4K clip plus a page refresh inside the save
+  ran too long). Now the save no longer refreshes the whole brand page inside the request,
+  the page allows 300 s, and when the reply is lost the editor asks the server
+  (`checkClipEditLanded`) every 8 s for up to 5 minutes whether the save landed, then reloads.
+  "Stop waiting" is offered. Checked locally by dropping the reply on purpose.
+- Timeline thumbnails are now drawn from one hidden video onto small canvases (they were
+  black on iPhone).
+- **Owner's rule: every automatically made Human Studio video gets a song from the music
+  library, and no POV/hook text.** `render/library-music.ts` picks one of the account's own
+  songs at random (one song in the library = every video gets it) and mixes it at 80% under
+  the clip's own sound. Nothing is burned in as text; the owner adds text in the editor. The
+  editor opens showing that song and an empty text box. Empty library or a song that won't
+  load = the video is made without added music, never blocked. Tests: `test:library-music` (2).
+- Not changed: videos already waiting (open one in the editor and Save to redo it), Auto Post
+  (posts the Drive file exactly as uploaded, by design), and AI Studio narrated reels.

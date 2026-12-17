@@ -4,6 +4,7 @@ import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.rep
 import { claimNextDriveClip, downloadDriveClip, recordNicheRuling, returnClipToQueue } from '../render/drive-source.js';
 import { judgeClip, loadNicheContext } from '../agents/niche-judge.js';
 import { polishDriveClip } from '../render/drive-clip-polish.js';
+import { AUTO_MUSIC_VOLUME, automaticEditorState, pickLibraryMusic } from '../render/library-music.js';
 import { extractPreviewFrames } from '../render/drive-frame-extractor.js';
 import type { DriveCaptionWriter } from '../render/drive-caption-writer.interface.js';
 import { logActivity } from '../activity/activity-log.service.js';
@@ -23,9 +24,9 @@ export type DriveIngestOutcome =
  * drive-source.ts), downloads it, pulls a few real preview frames from it
  * (drive-frame-extractor.ts) so the caption writer can actually look at the
  * footage instead of guessing from the filename, has it title the clip
- * (also writing the short on-screen hook line), runs a finishing pass
- * (drive-clip-polish.ts: burns in that hook line + mixes in a royalty-free
- * music bed under the clip's own audio), uploads both the pristine original
+ * runs a finishing pass (drive-clip-polish.ts: mixes a song from the
+ * business's own music library under the clip's own audio, no on-screen
+ * text — see the comment at the call below), uploads both the pristine original
  * (rawAssetPath — so "Regenerate", actions.ts, can re-polish from scratch
  * with different wording instead of stacking onto an already-polished
  * video) and the polished result (assetPath, what the publisher actually
@@ -104,7 +105,9 @@ export class DriveLibraryIngestService {
       platform,
       previewFrames,
     });
-    let { topic, caption, hookOverlay } = draft;
+    // The writer also suggests an on-screen hook line; it is not used —
+    // the owner adds on-screen text themselves in the clip editor.
+    let { topic, caption } = draft;
 
     // Content Creator's draft is created as an item right away (not just
     // held in memory) so the Manager review below — and any revision —
@@ -124,7 +127,7 @@ export class DriveLibraryIngestService {
     await logActivity(
       item.id,
       'Content Creator',
-      'Wrote the title, caption and on-screen hook',
+      'Wrote the title and caption',
       previewFrames.length > 0
         ? `looked at ${previewFrames.length} real frames from your clip "${claimed.fileName}"${claimed.folderName ? ` (Drive folder "${claimed.folderName}")` : ''}`
         : `no preview frames available — went off the filename "${claimed.fileName}" only`,
@@ -147,7 +150,7 @@ export class DriveLibraryIngestService {
           audience: this.brandAudience,
           toneNotes,
           topic,
-          contentText: `Caption: ${caption}\nOn-screen hook: ${hookOverlay}`,
+          contentText: `Caption: ${caption}`,
         });
 
     if (!review.approved) {
@@ -170,7 +173,6 @@ export class DriveLibraryIngestService {
       });
       topic = revised.topic;
       caption = revised.caption;
-      hookOverlay = revised.hookOverlay;
       // Trusted without a second review call — bounds this to one extra
       // AI round-trip worst case, same reasoning as pipeline.service.ts's
       // generateScript(). The human approver is the real backstop either way.
@@ -179,15 +181,18 @@ export class DriveLibraryIngestService {
       await logActivity(item.id, 'Manager', 'Approved', review.feedback);
     }
 
-    // Finishing pass: burns in the (possibly revised) hook line above and
-    // leaves the clip's own sound exactly as shot (see drive-clip-polish.ts).
-    // Drafts used to get the procedural chord-pad bed mixed in here too;
-    // that was dropped on the owner's request — it isn't music anyone
-    // would choose to publish. Real music is now a human choice, added in
-    // the in-page clip editor (apps/web/app/clip-editor.tsx) from the
-    // account's own library before approving. Best-effort — falls back to
-    // the raw clip unmodified on any failure, never blocks ingestion.
-    const { bytes: polishedBytes, musicAdded } = await polishDriveClip(rawBytes, this.brandRenderStyle, hookOverlay, false);
+    // Finishing pass (owner's rules): no on-screen text is burned in — the
+    // owner adds a POV/hook line themselves in the clip editor when they
+    // want one — and a song from the business's own music library (the
+    // songs uploaded in the clip editor) is mixed under the clip's own
+    // sound. With one song in the library every video gets it; with more,
+    // one is picked at random (render/library-music.ts). Best-effort — an
+    // empty library or a song that will not load means no added music, and
+    // any render failure falls back to the raw clip; never blocks ingestion.
+    const music = await pickLibraryMusic(this.brandId);
+    const { bytes: polishedBytes, musicAdded } = await polishDriveClip(rawBytes, this.brandRenderStyle, '', false, undefined, {
+      music: music ? { bytes: music.bytes, extension: music.extension, volume: AUTO_MUSIC_VOLUME, startSeconds: 0 } : undefined,
+    });
     const [rawAssetPath, assetPath] = await Promise.all([
       uploadClip(this.brandSlug, `${claimed.driveFileId}-raw`, rawBytes),
       uploadClip(this.brandSlug, claimed.driveFileId, polishedBytes),
@@ -198,22 +203,27 @@ export class DriveLibraryIngestService {
       caption,
       assetPath,
       rawAssetPath,
-      hookOverlay,
+      // Nothing is burned in, so nothing is recorded as on-screen text; the
+      // editor opens with the song that was used and an empty text box.
+      hookOverlay: null,
       musicAdded,
+      editorState: automaticEditorState(musicAdded ? music : null),
     });
     if (claimed.isPhoto) {
       await logActivity(
         item.id,
         'Video Editor',
         'Turned your photo into a short moving clip',
-        `"${claimed.fileName}": the whole photo in the middle of a tall frame, with a slow push-in. Add music in the editor if you like.`,
+        `"${claimed.fileName}": the whole photo in the middle of a tall frame, with a slow push-in.`,
       );
     }
     await logActivity(
       item.id,
       'Video Editor',
       'Polished your clip',
-      musicAdded ? 'burned in the hook text and mixed in music' : 'burned in the hook text, kept your original sound — add music in the editor',
+      musicAdded && music
+        ? `mixed in "${music.trackName}" from your music library under the clip's own sound · no on-screen text (add some in the editor if you like)`
+        : 'kept your original sound (no song in your music library could be used) · no on-screen text',
     );
     return { kind: 'loaded', item: result };
   }

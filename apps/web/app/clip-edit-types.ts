@@ -6,6 +6,10 @@
 
 export type ClipTextPosition = 'top' | 'middle' | 'bottom';
 export type ClipTextSize = 's' | 'm' | 'l';
+/** The shape of the finished video. 'original' keeps the clip's own shape; the others put it on a fixed canvas, like CapCut's ratio picker. */
+export type ClipFrameShape = 'original' | '9:16' | '4:5' | '1:1';
+/** What fills the canvas where the video doesn't reach. */
+export type ClipBackground = 'blur' | 'black';
 
 /** Everything the editor lets a person change — also what gets stored as ContentItem.editorState so reopening picks up where they left off. */
 export interface ClipEdit {
@@ -27,6 +31,14 @@ export interface ClipEdit {
   musicStart: number;
   /** 0–1; 0 = the clip's own sound is muted. */
   originalVolume: number;
+  /** Shape of the finished video. */
+  frame: ClipFrameShape;
+  /** 1 = the whole video just fits inside the frame; above 1 zooms in (crops), below 1 shrinks it. */
+  zoom: number;
+  /** Where the video's centre sits, as a fraction of the frame's width / height away from the frame's centre (0 = centred). */
+  offsetX: number;
+  offsetY: number;
+  background: ClipBackground;
 }
 
 export interface MusicTrackView {
@@ -47,7 +59,75 @@ export const DEFAULT_CLIP_EDIT: ClipEdit = {
   musicVolume: 0.8,
   musicStart: 0,
   originalVolume: 1,
+  frame: 'original',
+  zoom: 1,
+  offsetX: 0,
+  offsetY: 0,
+  background: 'blur',
 };
+
+export const MIN_ZOOM = 0.5;
+export const MAX_ZOOM = 5;
+/** Offsets are kept inside this, so the video can't be pushed entirely out of the frame. */
+export const MAX_OFFSET = 1;
+
+/**
+ * Width / height of each fixed frame shape. Mirrors FRAME_SIZES in
+ * apps/api/src/render/clip-framing.ts (the finished video is 1080 wide).
+ */
+export const FRAME_ASPECT: Record<Exclude<ClipFrameShape, 'original'>, number> = {
+  '9:16': 9 / 16,
+  '4:5': 4 / 5,
+  '1:1': 1,
+};
+
+export interface FrameBox {
+  /** Where the video's top-left corner lands, and its drawn size — in the same units as the frame given. */
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Where the video sits inside a frame of the given size. The same sum as
+ * layoutClipInFrame in apps/api/src/render/clip-framing.ts, so the
+ * preview and the saved video match. If one changes, change both.
+ */
+export function videoBoxInFrame(
+  video: { width: number; height: number },
+  frameSize: { width: number; height: number },
+  edit: Pick<ClipEdit, 'zoom' | 'offsetX' | 'offsetY'>,
+): FrameBox {
+  const fit = Math.min(frameSize.width / video.width, frameSize.height / video.height);
+  const scale = fit * edit.zoom;
+  const width = video.width * scale;
+  const height = video.height * scale;
+  return {
+    width,
+    height,
+    left: frameSize.width / 2 + edit.offsetX * frameSize.width - width / 2,
+    top: frameSize.height / 2 + edit.offsetY * frameSize.height - height / 2,
+  };
+}
+
+/** The zoom at which the video just covers the whole frame, with nothing showing behind it. */
+export function fillZoom(video: { width: number; height: number }, frameSize: { width: number; height: number }): number {
+  const fit = Math.min(frameSize.width / video.width, frameSize.height / video.height);
+  const cover = Math.max(frameSize.width / video.width, frameSize.height / video.height);
+  return cover / fit;
+}
+
+/** True when the video leaves nothing showing behind it (so the background choice doesn't matter). */
+export function videoCoversFrame(box: FrameBox, frameSize: { width: number; height: number }): boolean {
+  const slack = 0.5;
+  return box.left <= slack && box.top <= slack && box.left + box.width >= frameSize.width - slack && box.top + box.height >= frameSize.height - slack;
+}
+
+/** True when the edit changes nothing about the picture's framing — the render keeps its plain, faster path. */
+export function isPlainFraming(edit: Pick<ClipEdit, 'frame' | 'zoom' | 'offsetX' | 'offsetY'>): boolean {
+  return edit.frame === 'original' && Math.abs(edit.zoom - 1) < 0.001 && Math.abs(edit.offsetX) < 0.0005 && Math.abs(edit.offsetY) < 0.0005;
+}
 
 /** Longest clip the render step will produce — mirrors MAX_DURATION_SECONDS in apps/api/src/render/drive-clip-polish.ts. */
 export const MAX_CLIP_SECONDS = 48;
@@ -114,5 +194,10 @@ export function sanitizeClipEdit(input: Partial<ClipEdit>): ClipEdit {
     musicVolume: clamp01(input.musicVolume, DEFAULT_CLIP_EDIT.musicVolume),
     musicStart: Math.max(0, num(input.musicStart, 0)),
     originalVolume: clamp01(input.originalVolume, 1),
+    frame: input.frame === '9:16' || input.frame === '4:5' || input.frame === '1:1' ? input.frame : 'original',
+    zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, num(input.zoom, 1))),
+    offsetX: Math.min(MAX_OFFSET, Math.max(-MAX_OFFSET, num(input.offsetX, 0))),
+    offsetY: Math.min(MAX_OFFSET, Math.max(-MAX_OFFSET, num(input.offsetY, 0))),
+    background: input.background === 'black' ? 'black' : 'blur',
   };
 }

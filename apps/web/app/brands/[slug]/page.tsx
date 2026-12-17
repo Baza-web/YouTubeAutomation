@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 // on Vercel Hobby; now that this project is on Vercel Pro (up to 300s),
 // raised to give the new Drive-clip download step (drive-source.ts) real
 // headroom alongside everything else already in that one render step.
-export const maxDuration = 180;
+export const maxDuration = 300;
 
 export default async function BrandEnginePage({
   params,

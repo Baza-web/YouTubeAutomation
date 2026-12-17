@@ -47,7 +47,7 @@ import {
 } from '@baza/api';
 import type { ApprovalDestination, ConnectablePlatform, MoodboardContext } from '@baza/api';
 import { resolveRequestAccountId } from '../lib/account-context';
-import { sanitizeClipEdit, MAX_CLIP_SECONDS, type ClipEdit, type MusicTrackView } from './clip-edit-types';
+import { sanitizeClipEdit, parseClipEdit, MAX_CLIP_SECONDS, type ClipEdit, type MusicTrackView } from './clip-edit-types';
 import { TIKTOK_HAND_POSTED, TIKTOK_HAND_STATUSES, TIKTOK_HAND_UNDONE } from './tiktok-hand-mark';
 
 function brandArgs(brand: {
@@ -665,6 +665,13 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
         music,
         originalVolume: edit.originalVolume,
         text: { position: edit.textPosition, size: edit.textSize, wholeClip: edit.textWholeClip },
+        framing: {
+          frame: edit.frame,
+          zoom: edit.zoom,
+          offsetX: edit.offsetX,
+          offsetY: edit.offsetY,
+          background: edit.background,
+        },
       },
     );
     const assetPath = await uploadDriveLibraryClip(brand.slug, `${id}-edit-${Date.now()}`, editedBytes);
@@ -683,6 +690,7 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
       edit.originalVolume === 0 ? 'original sound muted' : `original sound at ${Math.round(edit.originalVolume * 100)}%`,
       edit.text ? `text at the ${edit.textPosition}${edit.textWholeClip ? ' for the whole clip' : ''}` : 'no on-screen text',
       edit.trimStart > 0 || edit.trimEnd != null ? `trimmed to ${edit.trimStart}s\u2013${edit.trimEnd ?? 'end'}${edit.trimEnd == null ? '' : 's'}` : null,
+      describeFraming(edit),
     ]
       .filter(Boolean)
       .join(' \u00b7 ');
@@ -698,8 +706,52 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
     };
   }
 
-  revalidatePath(`/brands/${brand.slug}`);
+  // No revalidatePath here on purpose: the editor reloads the page itself
+  // once this returns, and refreshing the (large) brand page inside this
+  // same request made a long save run past the time limit after the video
+  // was already saved — the phone then showed "Saving didn't finish" for a
+  // save that had worked.
   return {};
+}
+
+/** One line for the activity log about the Frame tool, or null when it wasn't used. */
+function describeFraming(edit: ClipEdit): string | null {
+  if (edit.frame === 'original' && edit.zoom === 1 && edit.offsetX === 0 && edit.offsetY === 0) return null;
+  const shape =
+    edit.frame === 'original' ? 'as filmed' : edit.frame === '9:16' ? 'Story size (9:16)' : edit.frame === '4:5' ? 'Post size (4:5)' : 'Square (1:1)';
+  const moved = edit.offsetX !== 0 || edit.offsetY !== 0 ? ', moved off centre' : '';
+  return `${shape} at ${Math.round(edit.zoom * 100)}% zoom${moved}`;
+}
+
+/**
+ * Asked by the editor when the reply to saveClipEdit never arrived (phone
+ * locked, connection dropped, or the request ran long): has that save
+ * actually landed? True when this clip's stored edit matches what was sent
+ * and it was saved by hand in the last 10 minutes. Same ownership check as
+ * saveClipEdit.
+ */
+export async function checkClipEditLanded(id: string, input: ClipEdit): Promise<{ landed: boolean }> {
+  if (!id) return { landed: false };
+  const contentItem = await prisma.contentItem.findUnique({ where: { id }, select: { brandId: true, editorState: true } });
+  if (!contentItem) return { landed: false };
+  const brand = await brandService.getById(contentItem.brandId);
+  if (brand.accountId !== (await resolveRequestAccountId())) return { landed: false };
+
+  const strip = (edit: ClipEdit) => JSON.stringify({ ...edit, musicTrackName: null });
+  const sent = sanitizeClipEdit(input);
+  const stored = parseClipEdit(contentItem.editorState, '');
+  if (!contentItem.editorState || strip(stored) !== strip(sent)) return { landed: false };
+
+  const recent = await prisma.activityLogEntry.findFirst({
+    where: {
+      contentItemId: id,
+      role: 'Video Editor',
+      action: 'Edited by hand in the clip editor',
+      createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+    },
+    select: { id: true },
+  });
+  return { landed: !!recent };
 }
 
 function numberOrUndefined(raw: FormDataEntryValue | null): number | undefined {
