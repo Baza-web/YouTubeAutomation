@@ -158,7 +158,13 @@ function storyGroups(posts: PlatformPost[], ours: OurVideo[]): DuplicateGroup[] 
 
 export function findDuplicateGroups(posts: PlatformPost[], ours: OurVideo[]): DuplicateGroup[] {
   if (ours.length === 0) return [];
-  return [...captionGroups(posts, ours), ...storyGroups(posts, ours)];
+  // A post our app recorded as sent was made on purpose (for example the
+  // same video as a Facebook Post AND a Reel, which Facebook lists as two
+  // reels). Those are never extras — only copies nobody recorded are.
+  const recorded = new Set(ours.flatMap((video) => video.sentIds));
+  return [...captionGroups(posts, ours), ...storyGroups(posts, ours)]
+    .map((group) => ({ ...group, extras: group.extras.filter((post) => !recorded.has(post.id)) }))
+    .filter((group) => group.extras.length > 0);
 }
 
 /**

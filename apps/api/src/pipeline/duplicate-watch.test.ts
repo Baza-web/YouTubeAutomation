@@ -71,6 +71,17 @@ test('Stories: same picture inside the window our Story was due → extras; a di
   assert.equal(findDuplicateGroups(posts, [video({ placements: ['STORY'], dueAt: at('18:30') })]).length, 0);
 });
 
+test('copies our app recorded on purpose (Facebook Post + Reel of one video) are never extras', () => {
+  const text = 'Two little pendants I could not stop looking at';
+  const posts = [post('fb-post', '13:30', { kind: 'REEL', text }), post('fb-reel', '13:30', { kind: 'REEL', text })];
+  const ours = [video({ caption: text, placements: ['POST', 'REEL'], sentIds: ['fb-post', 'fb-reel'] })];
+  assert.equal(findDuplicateGroups(posts, ours).length, 0);
+  // A third, unrecorded copy is still found.
+  const third = [...posts, post('fb-extra', '13:35', { kind: 'REEL', text })];
+  const groups = findDuplicateGroups(third, ours);
+  assert.deepEqual(groups.map((g) => g.extras.map((p) => p.id)), [['fb-extra']]);
+});
+
 test('difference hash: a 9x8 gradient gives all ones, a flat picture all zeros', () => {
   const ramp = new Uint8Array(72).map((_, i) => 255 - (i % 9) * 20);
   assert.equal(differenceHash(ramp), (1n << 64n) - 1n);
@@ -91,8 +102,8 @@ test('the agent deletes extras once, tells the card, and reports by hand what th
   await prisma.publishLog.create({ data: { contentItemId: item.id, platform: 'YOUTUBE', externalId: 'yt-kept', url: 'https://youtube.com/watch?v=yt-kept' } });
   const now = Date.now();
   const deleted: string[] = [];
-  const ytPosts = ['yt-1', 'yt-kept', 'yt-2'].map((id, i) => ({ ...post(id, '10:00'), postedAt: new Date(now - (20 - i) * 60_000) }));
-  const igPosts = ['ig-1', 'ig-2'].map((id, i) => ({ ...post(id, '10:00', { kind: 'REEL' as const }), postedAt: new Date(now - (20 - i) * 60_000) }));
+  const ytPosts = [`yt-1-${slug}`, 'yt-kept', `yt-2-${slug}`].map((id, i) => ({ ...post(id, '10:00'), postedAt: new Date(now - (20 - i) * 60_000) }));
+  const igPosts = [`ig-1-${slug}`, `ig-2-${slug}`].map((id, i) => ({ ...post(id, '10:00', { kind: 'REEL' as const }), postedAt: new Date(now - (20 - i) * 60_000) }));
   const clientFor = async (_b: string, platform: string) =>
     platform === 'YOUTUBE'
       ? { list: async () => ytPosts.filter((p) => !deleted.includes(p.id)), remove: async (p: PlatformPost) => (deleted.push(p.id), { removed: true }) }
@@ -103,7 +114,7 @@ test('the agent deletes extras once, tells the card, and reports by hand what th
   assert.deepEqual(dry.find((r) => r.platform === 'YOUTUBE')!.groups[0].extras.map((e) => e.outcome), ['would remove', 'would remove']);
 
   await runDuplicateWatch({ apply: true, brandSlugs: [slug], clientFor });
-  assert.deepEqual(deleted.sort(), ['yt-1', 'yt-2']);
+  assert.deepEqual(deleted.sort(), [`yt-1-${slug}`, `yt-2-${slug}`]);
   const notes = await prisma.activityLogEntry.findMany({ where: { contentItemId: { in: [item.id, igItem.id] } } });
   assert.ok(notes.some((n) => n.contentItemId === item.id && n.action === 'Removed 2 extra copies on YouTube'));
   assert.ok(notes.some((n) => n.contentItemId === igItem.id && /1 extra copy on Instagram Reels — please delete by hand/.test(n.action)));

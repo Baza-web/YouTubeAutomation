@@ -35,6 +35,10 @@
     {
       "path": "/api/cron/reshuffle-fill",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/duplicate-watch",
+      "schedule": "3,18,33,48 * * * *"
     }
   ]
 }
