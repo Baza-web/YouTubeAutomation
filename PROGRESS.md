@@ -2018,3 +2018,16 @@ upload limit was used up (429 "Video Uploads per day").
 - **Split & delete** (editor "Split" tool): split the clip at the playhead (0.1 s nudges), pick a part, delete it or bring it back. Deleted parts show striped on the timeline, are skipped while previewing, and are left out of the saved video. Stored as `ClipEdit.splits` / `ClipEdit.cuts` (seconds in the original clip; overlapping cuts merged). Render: `apps/api/src/render/clip-parts.ts` trims each kept part and joins them (`concat`) before size, colour, overlay and text; music runs on through the joined video. The cover moment maps to finished-video time.
 - **Overlay** (editor "Overlay" tool): a second video or photo on top (picture in picture) — drag to move, size slider (15–100% of width), show from / until in finished-video time. Overlay videos play silently. Uploaded straight from the phone to `overlays/<accountId>/` (`/api/overlay/upload`, MP4/MOV/WebM/JPG/PNG/WebP up to 100 MB); Save refuses any overlay address outside the account's own folder. Drawn after colour, under the text.
 - Tests: `npm run test:clip-parts` (kept parts maths; a real render with two parts deleted + a photo on top; cuts + video overlay + 9:16 + colour + text + song together). Local phone check: playback jumped 2.1 s → 4.9 s over the deleted part; saved video 5.2 s from the 8 s clip.
+
+## Fix: the same video posted many times (2026-12-17)
+
+**What happened:** on 17 Dec the 10:30 UTC run uploaded large videos to YouTube/Instagram/Facebook. Each run was stopped by Vercel's 3-minute limit *after* the platform had accepted the upload but *before* we recorded it. The next run (every 5 minutes) saw the video still "approved" and posted it again — about 8 times. Leftover temporary files from the stopped runs also filled the disk (ENOSPC), and Instagram "Request timed out" answers were for posts that had in fact gone live.
+
+**Fix:**
+- `ContentItem.publishClaimedAt` (live DB altered by hand: `ALTER TABLE "ContentItem" ADD COLUMN IF NOT EXISTS "publishClaimedAt" TIMESTAMP(3);`). `publish()` / `publishToAllEnabled()` claim the video with one atomic update before sending anything and release it when finished; a second run gets `PublishInProgressError` and sends nothing.
+- If every placement already has a PublishLog, the video is marked Published instead of being sent again.
+- The scheduled-publish cron now has 800 s (was 180 s), skips claimed videos, posts two at a time and stops starting new ones after 9 minutes.
+- A claim older than 20 minutes means the run was cut off: the video is set to Failed with "Posting was cut off part-way — it may already be on X. Check the account before pressing Try publishing again". It is never re-sent automatically.
+- Leftover temp files (older than 30 min) from cut-off runs are cleared at the start of each scheduled run, so the disk does not fill up.
+- Instagram publish timeouts are treated as "probably posted" (UploadedButIncompleteError): recorded, flagged for checking, not re-sent.
+- Tests: `test:multi-post` cases 13–14.

@@ -295,3 +295,43 @@ test('approving without the social picker behaves exactly as before', async () =
 after(async () => {
   await prisma.$disconnect();
 });
+
+test('a video that is already being posted is never sent a second time', async () => {
+  const { brand, pipeline, publishers } = await setUp();
+  const clip = await pendingClip(brand.id, 'YOUTUBE');
+  await prisma.contentItem.update({ where: { id: clip.id }, data: { status: 'APPROVED' } });
+
+  // Another run started posting it and was cut off (its lock is still there).
+  await prisma.contentItem.update({ where: { id: clip.id }, data: { publishClaimedAt: new Date() } });
+  const before = publishers.get('YOUTUBE')!.sent.length;
+  await assert.rejects(() => pipeline.publish(clip.id), (err: Error) => err.name === 'PublishInProgressError');
+  assert.equal(publishers.get('YOUTUBE')!.sent.length, before, 'nothing was sent');
+
+  // Without the lock it goes out once, and the lock is released afterwards.
+  await prisma.contentItem.update({ where: { id: clip.id }, data: { publishClaimedAt: null } });
+  await pipeline.publish(clip.id);
+  assert.equal(publishers.get('YOUTUBE')!.sent.length, before + 1);
+  const done = await prisma.contentItem.findUniqueOrThrow({ where: { id: clip.id } });
+  assert.equal(done.status, 'PUBLISHED');
+  assert.equal(done.publishClaimedAt, null);
+
+  // Two runs at the same moment: only one of them posts.
+  const twin = await pendingClip(brand.id, 'YOUTUBE');
+  await prisma.contentItem.update({ where: { id: twin.id }, data: { status: 'APPROVED' } });
+  const outcomes = await Promise.allSettled([pipeline.publish(twin.id), pipeline.publish(twin.id)]);
+  assert.equal(outcomes.filter((o) => o.status === 'fulfilled').length, 1);
+  assert.equal(publishers.get('YOUTUBE')!.sent.length, before + 2);
+});
+
+test('a video already recorded as sent is marked posted, not sent again', async () => {
+  const { brand, pipeline, publishers } = await setUp();
+  const clip = await pendingClip(brand.id, 'YOUTUBE');
+  await prisma.contentItem.update({ where: { id: clip.id }, data: { status: 'APPROVED' } });
+  await prisma.publishLog.create({ data: { contentItemId: clip.id, platform: 'YOUTUBE', externalId: 'x', url: 'https://youtube.com/watch?v=x' } });
+  const before = publishers.get('YOUTUBE')!.sent.length;
+  await assert.rejects(() => pipeline.publish(clip.id));
+  assert.equal(publishers.get('YOUTUBE')!.sent.length, before);
+  const done = await prisma.contentItem.findUniqueOrThrow({ where: { id: clip.id } });
+  assert.equal(done.status, 'PUBLISHED');
+  assert.equal(done.publishedUrl, 'https://youtube.com/watch?v=x');
+});

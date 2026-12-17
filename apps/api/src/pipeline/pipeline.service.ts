@@ -20,6 +20,14 @@ import type { ManagerReviewer } from '../review/manager-reviewer.interface.js';
  * VideoRenderer, Publisher), so Phase 1 swaps mocks for real adapters
  * without changing this file.
  */
+/** Another run is already posting this video right now; nothing was sent. */
+export class PublishInProgressError extends Error {
+  constructor(contentItemId: string) {
+    super(`Content item ${contentItemId} is already being posted — not sending it a second time`);
+    this.name = 'PublishInProgressError';
+  }
+}
+
 export class ContentPipelineService {
   constructor(
     private readonly contentRepo: BrandScopedContentRepository,
@@ -276,11 +284,45 @@ export class ContentPipelineService {
     if (!item.assetPath) throw new Error(`Content item ${contentItemId} has no rendered asset`);
 
     const platform = item.platform as Platform;
-    const publisher = this.publisherFor(platform);
     const { units, firstUrlOut } = await this.uploadsOwed(item, platform);
     if (units.length === 0) {
+      // Everything it was meant to send is already recorded as sent (a run
+      // that posted and was then cut off before it could say so). Say so on
+      // the card instead of trying again on every run.
+      if (firstUrlOut) {
+        await this.contentRepo.setStatus(contentItemId, 'PUBLISHED', { publishedUrl: firstUrlOut });
+        await logActivity(contentItemId, 'Publishing', `Already on ${platform}`, firstUrlOut);
+      }
       throw new Error(`Content item ${contentItemId} already went out to ${platform}${firstUrlOut ? ` (${firstUrlOut})` : ''} — not sending it twice`);
     }
+
+    // One run at a time per video. The platforms keep going even if this
+    // request is stopped (the upload is handed to them), so a run cut off by
+    // the time limit must never be followed by another run sending it again.
+    const claim = await prisma.contentItem.updateMany({
+      where: { id: contentItemId, status: 'APPROVED', publishClaimedAt: null },
+      data: { publishClaimedAt: new Date() },
+    });
+    if (claim.count === 0) throw new PublishInProgressError(contentItemId);
+    try {
+      return await this.publishClaimed(contentItemId, item, platform, units, firstUrlOut, opts);
+    } finally {
+      await prisma.contentItem.updateMany({ where: { id: contentItemId }, data: { publishClaimedAt: null } }).catch((err) => {
+        console.error('[pipeline] could not release the publish claim', contentItemId, err);
+      });
+    }
+  }
+
+  private async publishClaimed(
+    contentItemId: string,
+    item: Awaited<ReturnType<BrandScopedContentRepository['findById']>>,
+    platform: Platform,
+    units: Array<{ send?: Placement; covers: Array<Placement | null> }>,
+    firstUrlOut: string | null,
+    opts?: { visibility?: 'public' | 'private' },
+  ) {
+    const publisher = this.publisherFor(platform);
+    if (!item.assetPath) throw new Error(`Content item ${contentItemId} has no rendered asset`);
 
     let firstUrl = firstUrlOut;
     let dailyLimitHit = false;
@@ -406,6 +448,20 @@ export class ContentPipelineService {
    * On Instagram / Facebook it goes to the brand's default placements.
    */
   async publishToAllEnabled(contentItemId: string, platforms: Platform[], opts?: { visibility?: 'public' | 'private' }) {
+    // Same one-run-at-a-time lock as publish().
+    const claim = await prisma.contentItem.updateMany({
+      where: { id: contentItemId, status: 'APPROVED', publishClaimedAt: null },
+      data: { publishClaimedAt: new Date() },
+    });
+    if (claim.count === 0) throw new PublishInProgressError(contentItemId);
+    try {
+      return await this.publishToAllEnabledClaimed(contentItemId, platforms, opts);
+    } finally {
+      await prisma.contentItem.updateMany({ where: { id: contentItemId }, data: { publishClaimedAt: null } }).catch(() => undefined);
+    }
+  }
+
+  private async publishToAllEnabledClaimed(contentItemId: string, platforms: Platform[], opts?: { visibility?: 'public' | 'private' }) {
     const item = await this.contentRepo.findById(contentItemId);
     if (item.status !== 'APPROVED') {
       throw new Error(`Content item ${contentItemId} is "${item.status}", not approved for publish`);

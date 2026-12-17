@@ -1,6 +1,6 @@
 import { Composio } from '@composio/core';
 import type { Placement } from '@baza/shared';
-import { postText, type Publisher, type PublishResult } from './publisher.interface.js';
+import { postText, UploadedButIncompleteError, type Publisher, type PublishResult } from './publisher.interface.js';
 
 export interface ComposioInstagramPublisherOptions {
   /** See ComposioYouTubePublisherOptions — same Composio API key convention. */
@@ -85,17 +85,35 @@ export class ComposioInstagramPublisher implements Publisher {
       throw new Error(`Instagram did not return a media container id: ${JSON.stringify(container)}`);
     }
 
-    const published = await session.execute('INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH', {
-      ig_user_id: igUserId,
-      creation_id: creationId,
-      max_wait_seconds: 90,
-    });
+    const username = typeof userInfo.data?.username === 'string' ? userInfo.data.username : null;
+    // Instagram keeps publishing a container after the request gives up
+    // waiting, so a timeout here usually means the post IS going up. Record
+    // it as sent-but-unconfirmed: "Try publishing again" must not post it a
+    // second time — the owner checks the account instead.
+    const unconfirmed = (detail: string) =>
+      new UploadedButIncompleteError(
+        `Instagram took too long to confirm this ${kind}, so it has probably been posted anyway. Check the Instagram account — it will not be sent again by itself. (${detail.slice(0, 200)})`,
+        { externalId: `unconfirmed-${creationId}`, url: username ? `https://www.instagram.com/${username}/` : 'https://www.instagram.com/' },
+      );
+    let published: Awaited<ReturnType<typeof session.execute>>;
+    try {
+      published = await session.execute('INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH', {
+        ig_user_id: igUserId,
+        creation_id: creationId,
+        max_wait_seconds: 90,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (/timed? ?out|timeout/i.test(message)) throw unconfirmed(message);
+      throw err;
+    }
     const mediaId = published.data?.id as string | undefined;
     if (published.resultType !== 'completed' || !mediaId) {
-      throw new Error(`Instagram did not publish the ${kind}: ${JSON.stringify(published)}`);
+      const text = JSON.stringify(published);
+      if (/timed? ?out|timeout/i.test(text)) throw unconfirmed(text);
+      throw new Error(`Instagram did not publish the ${kind}: ${text}`);
     }
 
-    const username = typeof userInfo.data?.username === 'string' ? userInfo.data.username : null;
     let permalink = story
       ? username
         ? `https://www.instagram.com/stories/${username}/`

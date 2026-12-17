@@ -1,13 +1,27 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { prisma, brandService, buildAgentPipelineForBrand, bestTimeService } from '@baza/api';
+import { prisma, brandService, buildAgentPipelineForBrand, bestTimeService, logActivity } from '@baza/api';
 import type { Platform } from '@baza/shared';
+import { readdir, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // Just a publish per due item (upload to the brand's connected account) —
 // no AI calls, no ffmpeg — so this can run often; see vercel.json. Each
 // item is still a download + a hand-off of the whole video file, and
 // several can be due at once, so it gets the same headroom as the brand
 // page's manual Publish rather than 60s.
-export const maxDuration = 180;
+export const maxDuration = 800;
+
+/**
+ * A run that is stopped part-way (time limit, crash) leaves its videos
+ * locked (ContentItem.publishClaimedAt). Older than this, the lock can only
+ * be from such a run — longer than any run can last.
+ */
+const STALE_CLAIM_MS = 20 * 60 * 1000;
+/** Don't start another video after this long into a run; it waits for the next run (every 5 minutes). */
+const START_BUDGET_MS = 9 * 60 * 1000;
+/** Videos posted at the same time (each is a download + upload; too many at once fills the disk). */
+const CONCURRENCY = 2;
 
 /** When publishes from the site switched from Private to Public (the owner's decision). */
 const PUBLIC_SINCE = new Date('2026-12-06T03:30:00Z');
@@ -42,13 +56,54 @@ export async function GET(request: NextRequest) {
     console.error('[publish-scheduled] timing agent failed', err);
   }
 
+  const startedAt = Date.now();
+
+  // A run that was cut off never got to delete its downloaded video, and
+  // the next run on the same machine then ran out of disk ("ENOSPC").
+  // Anything of ours left in the temp folder for over 30 minutes is from
+  // such a run (no run lasts that long).
+  await clearLeftoverTempFiles();
+
+  // A run that was cut off while posting: the platform may well have the
+  // post already, so it is never sent again by itself. The owner is told to
+  // check, and can use "Try publishing again" (which skips anything recorded
+  // as sent).
+  const stale = await prisma.contentItem.findMany({
+    where: { status: 'APPROVED', publishClaimedAt: { lt: new Date(Date.now() - STALE_CLAIM_MS) } },
+    select: { id: true, platform: true },
+  });
+  for (const item of stale) {
+    const updated = await prisma.contentItem.updateMany({
+      where: { id: item.id, status: 'APPROVED', publishClaimedAt: { lt: new Date(Date.now() - STALE_CLAIM_MS) } },
+      data: { status: 'FAILED', publishClaimedAt: null },
+    });
+    if (updated.count > 0) {
+      await logActivity(
+        item.id,
+        'Publishing',
+        'Posting was cut off part-way',
+        `It may already be on ${item.platform}. Check the account before pressing "Try publishing again", so it isn't posted twice.`,
+      );
+    }
+  }
+
   const due = await prisma.contentItem.findMany({
-    where: { status: 'APPROVED', scheduledFor: { lte: new Date() } },
+    where: { status: 'APPROVED', scheduledFor: { lte: new Date() }, publishClaimedAt: null },
     orderBy: { scheduledFor: 'asc' },
   });
 
-  const results = await Promise.all(
-    due.map(async (item) => {
+  const queue = [...due];
+  const results: Array<Record<string, unknown>> = [];
+  const worker = async () => {
+    for (let item = queue.shift(); item; item = queue.shift()) {
+      if (Date.now() - startedAt > START_BUDGET_MS) {
+        results.push({ contentItemId: item.id, skipped: 'left for the next run' });
+        continue;
+      }
+      results.push(await publishOne(item));
+    }
+  };
+  const publishOne = async (item: (typeof due)[number]) => {
       try {
         const brand = await brandService.getById(item.brandId);
         const { pipeline } = await buildAgentPipelineForBrand({
@@ -76,8 +131,27 @@ export async function GET(request: NextRequest) {
       } catch (err) {
         return { contentItemId: item.id, error: err instanceof Error ? err.message : String(err) };
       }
-    }),
-  );
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 
-  return NextResponse.json({ ranAt: new Date().toISOString(), retimed, results });
+  return NextResponse.json({ ranAt: new Date().toISOString(), retimed, staleCutOff: stale.length, results });
+}
+
+const LEFTOVER_PREFIXES = ['baza-publish-', 'baza-polish-', 'baza-frames-', 'baza-photo-', 'baza-cover-', 'clip-sound-'];
+const LEFTOVER_AGE_MS = 30 * 60 * 1000;
+
+async function clearLeftoverTempFiles(): Promise<void> {
+  try {
+    const dir = tmpdir();
+    for (const name of await readdir(dir)) {
+      if (!LEFTOVER_PREFIXES.some((prefix) => name.startsWith(prefix))) continue;
+      const path = join(dir, name);
+      const info = await stat(path).catch(() => null);
+      if (info && Date.now() - info.mtimeMs > LEFTOVER_AGE_MS) {
+        await rm(path, { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+  } catch (err) {
+    console.error('[publish-scheduled] could not tidy the temp folder', err);
+  }
 }
