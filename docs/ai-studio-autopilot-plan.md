@@ -95,6 +95,8 @@ Tavi & Mallow launches on **six YouTube channels**, one per language. Each video
 - Instagram and Facebook stay English (and possibly Spanish) at first; the other languages are YouTube only.
 - Check that "Tavi" and "Mallow" mean nothing odd in each language.
 
+**Created on the live site (17 December 2026):** five empty AI Studio brands, slugs `tavi-mallow-es`, `tavi-mallow-pt`, `tavi-mallow-hi`, `tavi-mallow-id`, `tavi-mallow-ar`. Each is Made for Kids, YouTube only, `kids-bright` style, with the time zone above. They have no moodboard on purpose, so the daily brainstorm skips them until the language-versions step feeds them. No accounts are connected yet.
+
 **NEW engine pieces:** a link from each language brand to the master brand, plus a "language versions" step (translate, voice, re-render the words in the right font and direction) between the quality agent and the auto-scheduler.
 
 ## 6. The quality checklist (what the quality agent checks on every video)
