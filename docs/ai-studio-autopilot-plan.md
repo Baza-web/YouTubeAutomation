@@ -73,6 +73,30 @@ Once Tavi & Mallow works, every new channel follows the same five steps on the s
 
 A new channel should take about an hour of a person's time to set up, then minutes per week to watch.
 
+## 5b. One reel, six languages (decided 17 December 2026)
+
+Tavi & Mallow launches on **six YouTube channels**, one per language. Each video is made **once** (Higgsfield credits are spent once), then the engine makes six language versions and posts each on its own channel.
+
+| Channel | Language | Posting time zone (timing agent) | On-screen font |
+|---|---|---|---|
+| Tavi & Mallow (main) | English | the brand's current setting | Baloo 2 |
+| Tavi & Mallow Español | Spanish | America/Mexico_City | Baloo 2 |
+| Tavi & Mallow Português | Portuguese (Brazil) | America/Sao_Paulo | Baloo 2 |
+| Tavi & Mallow Hindi | Hindi | Asia/Kolkata | Baloo 2 (has Devanagari) |
+| Tavi & Mallow Indonesia | Indonesian | Asia/Jakarta | Baloo 2 |
+| Tavi & Mallow Arabic | Arabic (right to left) | Asia/Riyadh | Baloo Bhaijaan 2 |
+
+**How it runs:** the English brand is the master. Every reel that passes the quality check is translated (script, voice, the one big word, "Your turn!" / "You did it!", title, caption, hashtags), voiced in that language, and rendered as a new version that goes into that language brand's own queue. From there each channel's own auto-scheduler, timing agent (in that country's time zone) and publisher take over, exactly like the master.
+
+**Rules:**
+- Each language brand is a separate AI Studio brand with its own YouTube connection, Made for Kids on.
+- A native speaker checks the first few videos of each language (words, voice, catchphrases) before that channel's autopilot starts. The 10 training-wheel videos apply per channel.
+- Translations for each language are normal localisation. The same language is never posted on two channels.
+- Instagram and Facebook stay English (and possibly Spanish) at first; the other languages are YouTube only.
+- Check that "Tavi" and "Mallow" mean nothing odd in each language.
+
+**NEW engine pieces:** a link from each language brand to the master brand, plus a "language versions" step (translate, voice, re-render the words in the right font and direction) between the quality agent and the auto-scheduler.
+
 ## 6. The quality checklist (what the quality agent checks on every video)
 
 1. **Accurate:** right colour, count, word and spelling; five fingers on every paw; the number of objects matches the number said.
