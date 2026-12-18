@@ -2040,3 +2040,18 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - Owner check: `/api/duplicate-check?check=1` (report only), `&apply=1` (remove). Cron `/api/cron/duplicate-watch` every 15 minutes.
 - Only deletes social posts; never touches Drive or files.
 - Tests: `test:duplicate-watch` (7).
+
+## 2026-12-18 — Post alert agent (owner's bell)
+
+- **What it does:** each time the publish-scheduled cron sends a scheduled video, the post alert agent
+  (`apps/api/src/notifications/post-alert.ts`) writes one note: "Silver Boutique — posted to Instagram Reel and
+  Instagram Story", with the topic, the time, "Open post" and "Open brand". If only some places went out it says
+  "partly posted" and points to the brand. Nothing went out (held for YouTube's daily limit, failed) → no note.
+- **Who sees it:** only the owner (admin sign-in acting as the house business). `/api/notifications` answers 404 to
+  everyone else, so the bell (`apps/web/app/notification-bell.tsx`, in the top bar on every page) draws nothing for them.
+  Opening the bell marks the notes read; read notes older than 60 days are tidied away.
+- **Safety:** the agent only reads PublishLog rows and writes a Notification row; it never publishes, retries or
+  changes a video, and it never throws into the publish run. One note per video and outcome (unique key).
+- **Database:** new table `Notification` (added to Supabase, additive). Added to the account-delete plan, along with
+  `DuplicatePost`, which the erase check showed had been missed.
+- **Tests:** `npm run test:post-alert` (5 pass), `npm run test:erasure` (7 pass), web build passes.

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { prisma, brandService, buildAgentPipelineForBrand, bestTimeService, logActivity } from '@baza/api';
+import { prisma, brandService, buildAgentPipelineForBrand, bestTimeService, logActivity, alertScheduledPost } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -100,7 +100,11 @@ export async function GET(request: NextRequest) {
         results.push({ contentItemId: item.id, skipped: 'left for the next run' });
         continue;
       }
+      // A few seconds early, in case the database clock runs a little behind ours.
+      const triedAt = new Date(Date.now() - 5000);
       results.push(await publishOne(item));
+      // Post alert agent: a note on the owner's bell for whatever went out.
+      await alertScheduledPost(item.id, triedAt);
     }
   };
   const publishOne = async (item: (typeof due)[number]) => {

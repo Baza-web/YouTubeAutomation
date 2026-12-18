@@ -35,9 +35,10 @@ model Account {
   subscriptionStatus   String   @default("ACTIVE")
   createdAt            DateTime @default(now())
 
-  brands      Brand[]
-  connections AccountConnection[]
-  musicTracks MusicTrack[]
+  brands        Brand[]
+  connections   AccountConnection[]
+  musicTracks   MusicTrack[]
+  notifications Notification[]
 }
 
 // The account's own music library for the in-page clip editor
@@ -1189,4 +1190,28 @@ model DuplicatePost {
   createdAt     DateTime @default(now())
 
   @@index([brandId])
+}
+
+/// A note for the owner's bell at the top of the site (post alert agent,
+/// notifications/post-alert.ts): one per scheduled video that went out.
+/// Only ever written after the post is on the platform; never decides or
+/// sends anything itself.
+model Notification {
+  id            String    @id @default(cuid())
+  accountId     String
+  account       Account   @relation(fields: [accountId], references: [id])
+  brandId       String
+  contentItemId String
+  /// "POSTED" (everything went out) | "PARTLY_POSTED" (some places failed)
+  kind          String
+  title         String
+  body          String
+  /// The first live post, when the platform gave a link.
+  url           String?
+  createdAt     DateTime  @default(now())
+  readAt        DateTime?
+
+  /// One alert per video and outcome, even if two runs race.
+  @@unique([contentItemId, kind])
+  @@index([accountId, createdAt])
 }

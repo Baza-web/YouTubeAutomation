@@ -60,6 +60,8 @@ const byAccountOnly: WhereBuilder = ({ accountId }) => (accountId ? { accountId 
  * is missing here, so a table added later cannot be forgotten.
  */
 export const ERASE_PLAN: ReadonlyArray<readonly [Prisma.ModelName, WhereBuilder]> = [
+  ['Notification', byBrandOrAccount],
+  ['DuplicatePost', byBrand],
   ['ActivityLogEntry', byContentItem],
   ['ApprovalDecision', byContentItem],
   ['PublishLog', byContentItem],

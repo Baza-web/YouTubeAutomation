@@ -48,3 +48,15 @@ async function existingAccountId(accountId: string | null): Promise<string | nul
   const account = await prisma.account.findUnique({ where: { id: accountId }, select: { id: true } });
   return account?.id ?? null;
 }
+
+/**
+ * The owner's own (house) business when the owner is signed in and is not
+ * acting as a signed-in business; null for everyone else. Used for things
+ * only the owner gets, such as the post alert bell.
+ */
+export async function resolveOwnerAccountId(): Promise<string | null> {
+  const cookieStore = await cookies();
+  if (!verifyAdminSessionCookieValue(cookieStore.get(ADMIN_SESSION_COOKIE)?.value)) return null;
+  if (await resolveTenantAccountId()) return null;
+  return brandService.getHouseAccountId();
+}

@@ -101,3 +101,5 @@ export { isTimingAnalystReal, parseDebateAnswer } from './schedule/best-time-deb
 export { brandOrderUpdates, BRAND_LIST_ORDER, MAX_BRANDS_IN_ORDER } from './brand/brand-order.js';
 export { isYouTubeDailyLimit, nextYouTubeLimitReset, YouTubeDailyLimitError } from './pipeline/youtube-daily-limit.js';
 export { runDuplicateWatch, type DuplicateWatchReport } from './pipeline/duplicate-watch.service.js';
+export { alertScheduledPost, listAlerts, markAlertsRead, alertText, describePlaces } from './notifications/post-alert.js';
+export type { AlertKind, BellItem } from './notifications/post-alert.js';

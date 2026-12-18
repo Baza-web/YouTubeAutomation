@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon } from './icons';
+import { NotificationBell } from './notification-bell';
 
 /**
  * The bar that stays at the top of the Brands page and every brand page:
@@ -43,6 +44,7 @@ export function SiteNav({
           </a>
         ))}
       </div>
+      <NotificationBell />
       {right && <div className="site-right">{right}</div>}
     </nav>
   );
