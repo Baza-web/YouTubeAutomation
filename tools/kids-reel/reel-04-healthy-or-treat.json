@@ -2,7 +2,7 @@
   "id": "reel-04-healthy-or-treat",
   "series": "This or That?",
   "background": "cheerful pastel kitchen",
-  "status": "script ready; pictures not made yet",
+  "status": "pictures and clips made 19 Dec 2026; beat times set from the real clips",
   "clips": {
     "clip1": "backups/characters/reel-04-healthy-or-treat/clip1.mp4",
     "clip2": "backups/characters/reel-04-healthy-or-treat/clip2.mp4",
@@ -70,8 +70,8 @@
     {
       "seg": "apple",
       "clip": "clip1",
-      "from": 1.0,
-      "to": 3.4,
+      "from": 1.5,
+      "to": 4.0,
       "say": [
         "apple"
       ],
@@ -94,8 +94,8 @@
     {
       "seg": "treat",
       "clip": "clip1",
-      "from": 4.2,
-      "to": 7.0,
+      "from": 5.0,
+      "to": 7.8,
       "say": [
         "treat"
       ],
@@ -218,7 +218,7 @@
       "endImage": null,
       "prompt": "Same kitchen. The small otter turns to face the camera and raises one paw beside its ear, listening and holding still. Then the big calf leans in and takes one happy little bite of the red apple, chewing contentedly with its gold bell swinging, and does a small slow hop; then both settle back to their starting poses. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
     },
-    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+    "jobs": "Higgsfield start frame and clips saved in backups/characters/reel-04-healthy-or-treat"
   },
   "note": "The cupcake is never called \"bad\": it is a \"sometimes\" treat. No health claims. An early-years expert should check this series before it goes out. The plan's third line (\"every day... sometimes\") was dropped to keep the reel at 15 s.",
   "languages": {

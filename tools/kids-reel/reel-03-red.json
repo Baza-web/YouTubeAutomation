@@ -2,7 +2,7 @@
   "id": "reel-03-red",
   "series": "Colour Drop",
   "background": "sunny playroom with a red basket",
-  "status": "script ready; pictures not made yet",
+  "status": "pictures and clips made 19 Dec 2026; beat times set from the real clips",
   "clips": {
     "clip1": "backups/characters/reel-03-red/clip1.mp4",
     "clip2": "backups/characters/reel-03-red/clip2.mp4",
@@ -100,8 +100,8 @@
     {
       "seg": "drop2",
       "clip": "clip1",
-      "from": 4.4,
-      "to": 6.6,
+      "from": 4.8,
+      "to": 7.0,
       "say": [
         "drop2"
       ],
@@ -131,7 +131,7 @@
       "seg": "drop3",
       "clip": "clip2",
       "from": 0.0,
-      "to": 1.8,
+      "to": 1.6,
       "say": [
         "drop3"
       ],
@@ -160,8 +160,8 @@
     {
       "seg": "turn",
       "clip": "clip2",
-      "from": 2.0,
-      "to": 3.0,
+      "from": 1.6,
+      "to": 2.8,
       "say": [
         "turn"
       ],
@@ -179,7 +179,7 @@
     {
       "seg": "pause",
       "clip": "clip2",
-      "freezeAt": 3.0,
+      "freezeAt": 2.8,
       "length": 2.5,
       "minLength": 2.0,
       "pause": true,
@@ -196,7 +196,7 @@
     {
       "seg": "praise",
       "clip": "clip2",
-      "from": 3.4,
+      "from": 3.0,
       "to": 6.0,
       "say": [
         "praise"
@@ -259,7 +259,7 @@
       "endImage": "startFrame",
       "prompt": "Same playroom. The small otter picks up the red sock and drops it into the red basket, then turns to face the camera and raises one paw beside its ear, listening and holding still. Then the big calf does one slow happy hop, its little gold bell swinging, and both settle back to their starting poses. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
     },
-    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+    "jobs": "Higgsfield start frame and clips saved in backups/characters/reel-03-red"
   },
   "note": "All three things and the basket must be a true red (#E53935), not orange or pink; colour-correct any that drift. The colour word is shown in red; the thing word under it in white.",
   "languages": {

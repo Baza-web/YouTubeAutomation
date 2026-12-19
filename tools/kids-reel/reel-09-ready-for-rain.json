@@ -2,7 +2,7 @@
   "id": "reel-09-ready-for-rain",
   "series": "Say It!",
   "background": "cosy hallway by a rainy window",
-  "status": "script ready; pictures not made yet",
+  "status": "pictures and clips made 19 Dec 2026; beat times set from the real clips",
   "clips": {
     "clip1": "backups/characters/reel-09-ready-for-rain/clip1.mp4",
     "clip2": "backups/characters/reel-09-ready-for-rain/clip2.mp4",
@@ -94,8 +94,8 @@
     {
       "seg": "boots",
       "clip": "clip1",
-      "from": 4.4,
-      "to": 6.1,
+      "from": 5.0,
+      "to": 6.7,
       "say": [
         "boots"
       ],
@@ -118,8 +118,8 @@
     {
       "seg": "brolly",
       "clip": "clip2",
-      "from": 0.0,
-      "to": 1.6,
+      "from": 1.4,
+      "to": 3.0,
       "say": [
         "brolly"
       ],
@@ -143,8 +143,8 @@
     {
       "seg": "turn",
       "clip": "clip2",
-      "from": 2.0,
-      "to": 3.0,
+      "from": 3.0,
+      "to": 4.0,
       "say": [
         "turn"
       ],
@@ -162,7 +162,7 @@
     {
       "seg": "pause",
       "clip": "clip2",
-      "freezeAt": 3.0,
+      "freezeAt": 4.0,
       "length": 2.0,
       "minLength": 2.0,
       "pause": true,
@@ -179,7 +179,7 @@
     {
       "seg": "praise",
       "clip": "clip2",
-      "from": 3.4,
+      "from": 4.0,
       "to": 6.0,
       "say": [
         "praise"
@@ -242,7 +242,7 @@
       "endImage": null,
       "prompt": "Same hallway. The small otter picks up the small aqua umbrella and opens it slowly above its head, smiling. Then it turns to face the camera, holding the umbrella, and raises its other paw beside its ear, listening and holding still. Then the big calf does one slow happy hop, its gold bell swinging. Rain falls gently outside the window. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
     },
-    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+    "jobs": "Higgsfield start frame and clips saved in backups/characters/reel-09-ready-for-rain"
   },
   "note": "The plan had snow (winter clothes). Five of our six audiences live where it rarely snows (Mexico, Brazil, India, Indonesia, Saudi Arabia, and Sri Lanka for English), so this reel uses rain instead, as the plan allows. Fill-in-the-gap: the child says the last item in the pause.",
   "languages": {

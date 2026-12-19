@@ -2,7 +2,7 @@
   "id": "reel-02-say-ball",
   "series": "Say It!",
   "background": "bright cosy playroom",
-  "status": "script ready; pictures not made yet",
+  "status": "pictures and clips made 19 Dec 2026; beat times set from the real clips",
   "clips": {
     "clip1": "backups/characters/reel-02-say-ball/clip1.mp4",
     "clip2": "backups/characters/reel-02-say-ball/clip2.mp4",
@@ -69,8 +69,8 @@
     {
       "seg": "teach1",
       "clip": "clip1",
-      "from": 2.0,
-      "to": 4.4,
+      "from": 4.5,
+      "to": 7.0,
       "say": [
         "teach1"
       ],
@@ -119,8 +119,8 @@
     {
       "seg": "turn",
       "clip": "clip2",
-      "from": 2.2,
-      "to": 3.3,
+      "from": 2.4,
+      "to": 3.6,
       "say": [
         "turn"
       ],
@@ -138,7 +138,7 @@
     {
       "seg": "pause",
       "clip": "clip2",
-      "freezeAt": 3.3,
+      "freezeAt": 3.6,
       "length": 2.5,
       "minLength": 2.0,
       "pause": true,
@@ -155,7 +155,7 @@
     {
       "seg": "praise",
       "clip": "clip2",
-      "from": 3.6,
+      "from": 3.8,
       "to": 6.0,
       "say": [
         "praise"
@@ -218,7 +218,7 @@
       "endImage": "startFrame",
       "prompt": "Same playroom. The small otter bounces the blue ball gently once on the rug and catches it with both paws, then holds it out toward the camera and raises its other paw beside its ear, listening and holding still. Then the big calf leans in slowly from the right, smiling, its little gold bell swinging, and both settle back to their starting poses with the ball resting on the rug at the left. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
     },
-    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+    "jobs": "Higgsfield start frame and clips saved in backups/characters/reel-02-say-ball"
   },
   "note": "Any sound from the child counts as a try. The ball is plain (no face): things that roll stay plain.",
   "languages": {

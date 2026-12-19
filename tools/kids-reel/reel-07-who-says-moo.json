@@ -2,7 +2,7 @@
   "id": "reel-07-who-says-moo",
   "series": "Guess Who?",
   "background": "sunny garden with a round flowering bush",
-  "status": "script ready; pictures not made yet",
+  "status": "pictures and clips made 19 Dec 2026; beat times set from the real clips",
   "clips": {
     "clip1": "backups/characters/reel-07-who-says-moo/clip1.mp4",
     "clip2": "backups/characters/reel-07-who-says-moo/clip2.mp4",
@@ -144,8 +144,8 @@
     {
       "seg": "praise",
       "clip": "clip2",
-      "from": 0.0,
-      "to": 4.0,
+      "from": 0.5,
+      "to": 4.5,
       "say": [
         "praise"
       ],
@@ -214,7 +214,7 @@
       "endImage": "startFrame",
       "prompt": "Same garden. The big fluffy cream highland calf with tiny rounded horn nubs, a coral ribbon and a little gold bell, exactly as in the reference pictures, steps slowly out from behind the flowering bush, smiling, and does one slow happy hop, its gold bell swinging. The small otter claps its paws, delighted. Then the calf steps slowly back behind the bush until only its tail shows. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
     },
-    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+    "jobs": "Higgsfield start frame and clips saved in backups/characters/reel-07-who-says-moo"
   },
   "note": "Mallow's \"Moo!\" is the same in every language (a character sound). Clip 1 ends on the held listening frame, so the pause is a still of clip 1; clip 2 is the reveal.",
   "languages": {

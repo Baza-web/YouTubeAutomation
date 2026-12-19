@@ -2,7 +2,7 @@
   "id": "reel-06-happy-face",
   "series": "Copy My Face",
   "background": "cosy sunny bedroom corner",
-  "status": "script ready; pictures not made yet",
+  "status": "pictures and clips made 19 Dec 2026; beat times set from the real clips",
   "clips": {
     "clip1": "backups/characters/reel-06-happy-face/clip1.mp4",
     "clip2": "backups/characters/reel-06-happy-face/clip2.mp4",
@@ -90,8 +90,8 @@
     {
       "seg": "feel",
       "clip": "clip1",
-      "from": 5.0,
-      "to": 7.0,
+      "from": 6.0,
+      "to": 8.0,
       "say": [
         "feel"
       ],
@@ -115,8 +115,8 @@
     {
       "seg": "turn",
       "clip": "clip2",
-      "from": 0.0,
-      "to": 1.5,
+      "from": 0.5,
+      "to": 1.6,
       "say": [
         "turn"
       ],
@@ -134,7 +134,7 @@
     {
       "seg": "pause",
       "clip": "clip2",
-      "freezeAt": 1.5,
+      "freezeAt": 1.6,
       "length": 2.5,
       "minLength": 2.0,
       "pause": true,
@@ -215,7 +215,7 @@
       "endImage": "startFrame",
       "prompt": "Same bedroom. The small otter, still beaming, raises one paw beside its ear, listening and holding still. Then it gives a big happy smile and a little wiggle of joy; the big calf does one slow happy hop, its gold bell swinging; both settle back to their starting poses. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
     },
-    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+    "jobs": "Higgsfield start frame and clips saved in backups/characters/reel-06-happy-face"
   },
   "note": "The pause shows a smiling face symbol. Arabic uses the masculine default forms (سعيد, يشاركني), as in Reel 1; a native speaker checks. Hindi uses a past-tense line so Mallow needs no he/she.",
   "languages": {

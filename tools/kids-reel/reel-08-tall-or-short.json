@@ -2,7 +2,7 @@
   "id": "reel-08-tall-or-short",
   "series": "Big & Small",
   "background": "sunny flower garden",
-  "status": "script ready; pictures not made yet",
+  "status": "pictures and clips made 19 Dec 2026; beat times set from the real clips",
   "clips": {
     "clip1": "backups/characters/reel-08-tall-or-short/clip1.mp4",
     "clip2": "backups/characters/reel-08-tall-or-short/clip2.mp4",
@@ -24,12 +24,12 @@
       540
     ],
     "tallThing": [
-      760,
+      430,
       560
     ],
     "shortThing": [
-      260,
-      1000
+      230,
+      1250
     ]
   },
   "music": {
@@ -78,8 +78,8 @@
     {
       "seg": "tall",
       "clip": "clip1",
-      "from": 1.0,
-      "to": 3.3,
+      "from": 1.3,
+      "to": 3.6,
       "say": [
         "tall"
       ],
@@ -102,8 +102,8 @@
     {
       "seg": "short",
       "clip": "clip1",
-      "from": 4.6,
-      "to": 6.1,
+      "from": 5.7,
+      "to": 7.2,
       "say": [
         "short"
       ],
@@ -261,7 +261,7 @@
       "endImage": "startFrame",
       "prompt": "Same garden. The small otter turns to face the camera and raises one paw beside its ear, listening and holding still. Then the big calf nods slowly and does one small happy hop, its gold bell swinging, and both settle back to their starting poses. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
     },
-    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+    "jobs": "Higgsfield start frame and clips saved in backups/characters/reel-08-tall-or-short"
   },
   "note": "The \"short\" word agrees with the daisy (feminine) in Spanish, Portuguese, Hindi and Arabic. Word points (tallThing, shortThing) are guesses until the clips exist.",
   "languages": {

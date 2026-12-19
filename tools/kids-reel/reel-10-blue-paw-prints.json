@@ -2,7 +2,7 @@
   "id": "reel-10-blue-paw-prints",
   "series": "Colour Drop",
   "background": "sunny art corner",
-  "status": "script ready; pictures not made yet",
+  "status": "pictures and clips made 19 Dec 2026; beat times set from the real clips",
   "clips": {
     "clip1": "backups/characters/reel-10-blue-paw-prints/clip1.mp4",
     "clip2": "backups/characters/reel-10-blue-paw-prints/clip2.mp4",
@@ -101,8 +101,8 @@
     {
       "seg": "paw",
       "clip": "clip1",
-      "from": 4.0,
-      "to": 6.0,
+      "from": 3.0,
+      "to": 5.0,
       "say": [
         "paw"
       ],
@@ -130,8 +130,8 @@
     {
       "seg": "print",
       "clip": "clip2",
-      "from": 0.0,
-      "to": 2.0,
+      "from": 0.6,
+      "to": 2.6,
       "say": [
         "print"
       ],
@@ -160,8 +160,8 @@
     {
       "seg": "turn",
       "clip": "clip2",
-      "from": 2.2,
-      "to": 3.2,
+      "from": 2.8,
+      "to": 3.8,
       "say": [
         "turn"
       ],
@@ -179,7 +179,7 @@
     {
       "seg": "pause",
       "clip": "clip2",
-      "freezeAt": 3.2,
+      "freezeAt": 3.8,
       "length": 2.5,
       "minLength": 2.0,
       "pause": true,
@@ -196,7 +196,7 @@
     {
       "seg": "praise",
       "clip": "clip2",
-      "from": 3.6,
+      "from": 4.0,
       "to": 6.0,
       "say": [
         "praise"
@@ -259,7 +259,7 @@
       "endImage": null,
       "prompt": "Same art corner. The small otter presses its blue paw onto the paper two more times, leaving a neat row of three blue paw prints, then turns to face the camera and raises its clean paw beside its ear, listening and holding still. Then the big calf does one slow happy hop, its gold bell swinging. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
     },
-    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+    "jobs": "Higgsfield start frame and clips saved in backups/characters/reel-10-blue-paw-prints"
   },
   "note": "The paint, paw and prints must read as a true blue (#1E88E5); the scene keeps other blues out (the sky is not in frame). The colour word is shown in blue.",
   "languages": {
