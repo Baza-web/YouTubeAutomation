@@ -1,0 +1,77 @@
+{
+  "id": "reel-01-big-or-small",
+  "series": "Big & Small",
+  "background": "#E3D4FF",
+  "clips": {
+    "clip1": "backups/characters/reel-01-big-or-small/clip1-big-small.mp4",
+    "clip2": "backups/characters/reel-01-big-or-small/clip2-your-turn.mp4",
+    "startFrame": "backups/characters/reel-01-big-or-small/start-frame-lilac.png"
+  },
+  "timeline": [
+    { "seg": "hook",   "clip": "clip1", "from": 0.0, "to": 1.5 },
+    { "seg": "big",    "clip": "clip1", "from": 2.0, "to": 5.5 },
+    { "seg": "small",  "clip": "clip1", "from": 6.0, "to": 8.0 },
+    { "seg": "both",   "clip": "clip2", "from": 0.0, "to": 1.5 },
+    { "seg": "turn",   "clip": "clip2", "from": 1.5, "to": 3.0 },
+    { "seg": "pause",  "clip": "clip2", "freezeAt": 3.0, "length": 2.5 },
+    { "seg": "praise", "clip": "clip2", "from": 3.0, "to": 5.5 }
+  ],
+  "note": "Tavi is kept neither boy nor girl. In Spanish, Portuguese, Hindi and Arabic the word for 'small' has to take a form; we use the everyday default form. A native speaker checks every language before it goes out.",
+  "languages": {
+    "en": {
+      "voice": "en-US-AnaNeural", "rate": "-5%", "pitch": "+0Hz", "font": "Baloo2-ExtraBold.ttf", "rtl": false,
+      "say":    { "hook": "Big?", "big": "Mallow is BIG! Big!", "small": "Tavi is small!", "both": "Big... and small!", "turn": "Your turn! Who is BIG?", "praise": "Mallow! You did it!" },
+      "screen": { "hook": "BIG?", "big": "BIG", "small": "small", "turn": "Who is BIG?", "praise": "BIG" },
+      "title": "Big or Small? Learn Opposites for Toddlers 🐮",
+      "caption": "Opposites: BIG and small. When Tavi asks, pause and let your little one point or say \"Mallow!\" Then find something big and something small at home together. Skill: opposites, ages 2-4.",
+      "hashtags": "#toddlerlearning #opposites #preschool #learnenglish #TaviAndMallow",
+      "disclosure": "Animated with AI tools; lessons written and checked by people."
+    },
+    "es": {
+      "voice": "es-MX-DaliaNeural", "rate": "-8%", "pitch": "+25Hz", "font": "Baloo2-ExtraBold.ttf", "rtl": false,
+      "say":    { "hook": "¿Grande?", "big": "¡Mallow es GRANDE! ¡Grande!", "small": "¡Tavi es pequeño!", "both": "¡Grande... y pequeño!", "turn": "¡Tu turno! ¿Quién es GRANDE?", "praise": "¡Mallow! ¡Lo lograste!" },
+      "screen": { "hook": "¿GRANDE?", "big": "GRANDE", "small": "pequeño", "turn": "¿Quién es GRANDE?", "praise": "GRANDE" },
+      "title": "¿Grande o pequeño? Aprende opuestos para niños pequeños 🐮",
+      "caption": "Opuestos: GRANDE y pequeño. Cuando Tavi pregunte, haz una pausa y deja que tu peque señale o diga \"¡Mallow!\" Luego busquen juntos algo grande y algo pequeño en casa. Habilidad: opuestos, de 2 a 4 años.",
+      "hashtags": "#aprendizajeinfantil #opuestos #preescolar #aprenderjugando #TaviAndMallow",
+      "disclosure": "Animado con herramientas de IA; lecciones escritas y revisadas por personas."
+    },
+    "pt": {
+      "voice": "pt-BR-FranciscaNeural", "rate": "-8%", "pitch": "+25Hz", "font": "Baloo2-ExtraBold.ttf", "rtl": false,
+      "say":    { "hook": "Grande?", "big": "Mallow é GRANDE! Grande!", "small": "Tavi é pequeno!", "both": "Grande... e pequeno!", "turn": "Sua vez! Quem é GRANDE?", "praise": "Mallow! Você conseguiu!" },
+      "screen": { "hook": "GRANDE?", "big": "GRANDE", "small": "pequeno", "turn": "Quem é GRANDE?", "praise": "GRANDE" },
+      "title": "Grande ou pequeno? Aprenda opostos para crianças pequenas 🐮",
+      "caption": "Opostos: GRANDE e pequeno. Quando o Tavi perguntar, faça uma pausa e deixe seu pequeno apontar ou dizer \"Mallow!\" Depois procurem juntos algo grande e algo pequeno em casa. Habilidade: opostos, de 2 a 4 anos.",
+      "hashtags": "#educacaoinfantil #opostos #preescolar #aprenderbrincando #TaviAndMallow",
+      "disclosure": "Animado com ferramentas de IA; lições escritas e revisadas por pessoas."
+    },
+    "hi": {
+      "voice": "hi-IN-SwaraNeural", "rate": "-8%", "pitch": "+25Hz", "font": "Baloo2-ExtraBold.ttf", "rtl": false,
+      "say":    { "hook": "बड़ा?", "big": "मैलो बड़ा है! बड़ा!", "small": "टावी छोटा है!", "both": "बड़ा... और छोटा!", "turn": "अब तुम्हारी बारी! बड़ा कौन है?", "praise": "मैलो! शाबाश!" },
+      "screen": { "hook": "बड़ा?", "big": "बड़ा", "small": "छोटा", "turn": "बड़ा कौन है?", "praise": "बड़ा" },
+      "title": "बड़ा या छोटा? छोटे बच्चों के लिए विपरीत शब्द सीखें 🐮",
+      "caption": "विपरीत शब्द: बड़ा और छोटा। जब टावी पूछे, तो रुकें और अपने बच्चे को उंगली दिखाने या \"मैलो!\" कहने दें। फिर घर में साथ मिलकर कुछ बड़ा और कुछ छोटा ढूँढें। कौशल: विपरीत शब्द, उम्र 2-4 साल।",
+      "hashtags": "#बच्चोंकीपढ़ाई #विपरीतशब्द #preschool #learnhindi #TaviAndMallow",
+      "disclosure": "AI टूल्स से एनिमेट किया गया; पाठ लोगों द्वारा लिखे और जाँचे गए।"
+    },
+    "id": {
+      "voice": "id-ID-GadisNeural", "rate": "-8%", "pitch": "+25Hz", "font": "Baloo2-ExtraBold.ttf", "rtl": false,
+      "say":    { "hook": "Besar?", "big": "Mallow BESAR! Besar!", "small": "Tavi kecil!", "both": "Besar... dan kecil!", "turn": "Giliranmu! Siapa yang BESAR?", "praise": "Mallow! Kamu hebat!" },
+      "screen": { "hook": "BESAR?", "big": "BESAR", "small": "kecil", "turn": "Siapa yang BESAR?", "praise": "BESAR" },
+      "title": "Besar atau Kecil? Belajar Lawan Kata untuk Balita 🐮",
+      "caption": "Lawan kata: BESAR dan kecil. Saat Tavi bertanya, berhenti sebentar dan biarkan si kecil menunjuk atau bilang \"Mallow!\" Lalu cari sesuatu yang besar dan yang kecil di rumah bersama. Keterampilan: lawan kata, usia 2-4 tahun.",
+      "hashtags": "#belajaranak #lawankata #balita #paud #TaviAndMallow",
+      "disclosure": "Dianimasikan dengan alat AI; pelajaran ditulis dan diperiksa oleh manusia."
+    },
+    "ar": {
+      "voice": "ar-SA-ZariyahNeural", "rate": "-10%", "pitch": "+25Hz", "font": "BalooBhaijaan2-ExtraBold.ttf", "rtl": true,
+      "say":    { "hook": "كبير؟", "big": "مالو كبير! كبير!", "small": "تافي صغير!", "both": "كبير... وصغير!", "turn": "دورك! مَن الكبير؟", "praise": "مالو! أحسنت!" },
+      "screen": { "hook": "كبير؟", "big": "كبير", "small": "صغير", "turn": "مَن الكبير؟", "praise": "كبير" },
+      "title": "كبير أم صغير؟ تعلّم الأضداد للأطفال الصغار 🐮",
+      "caption": "الأضداد: كبير وصغير. عندما يسأل تافي، توقّف قليلًا ودع طفلك يشير أو يقول \"مالو!\" ثم ابحثا معًا عن شيء كبير وشيء صغير في البيت. المهارة: الأضداد، من عمر سنتين إلى 4 سنوات.",
+      "hashtags": "#تعليم_الأطفال #الأضداد #رياض_الأطفال #تعلم_العربية #TaviAndMallow",
+      "disclosure": "رسوم متحركة بأدوات الذكاء الاصطناعي؛ الدروس كتبها وراجعها أشخاص."
+    }
+  },
+  "mallowSay": { "voice": "en-US-GuyNeural", "rate": "-10%", "pitch": "-5Hz", "text": "Moo-hoo!" }
+}
