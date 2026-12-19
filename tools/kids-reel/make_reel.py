@@ -415,14 +415,21 @@ def render_language(spec, lang, out_dir, stand_in=False, plan_only=False):
                 s0 = vt[wd['withSay']] if 'withSay' in wd else st + wd.get('delay', 0.0)
                 until = wd.get('until')
                 s1 = end if until == 'end' else seg_end[until] if until else st + ln
+                rtl = L.get('rtl', False)
                 if 'nextTo' in wd:
+                    # After the named word in reading order: to its right, or to its left in
+                    # right-to-left languages; under it when there is no room.
                     ox, oy, ow, oh = boxes[wd['nextTo']]
-                    cx, cy = ox + ow + 10 + ww // 2, oy + oh // 2 + wd.get('dy', 0)
-                    if cx + ww // 2 > W - 20:   # no room on the right: go under it
+                    # Word images carry see-through edges for the outline, so they may overlap a little.
+                    cx = ox + 30 - ww // 2 if rtl else ox + ow - 30 + ww // 2
+                    cy = oy + oh // 2 + wd.get('dy', 0)
+                    if cx - ww // 2 < 0 or cx + ww // 2 > W:
                         cx, cy = ox + ow // 2, oy + oh + wh // 2
                 else:
+                    # 'row' words (a counted row of numbers) read right to left in rtl languages.
+                    dx = wd.get('dx', 0) * (-1 if rtl and wd.get('row') else 1)
                     px, py = spec['points'][wd.get('at', 'top')]
-                    cx, cy = px + wd.get('dx', 0), py + wd.get('dy', 0)
+                    cx, cy = px + dx, py + wd.get('dy', 0)
                 x = int(min(max(cx - ww // 2, 10), W - ww - 10))
                 y = int(cy - wh // 2)
                 if 'name' in wd:

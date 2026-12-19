@@ -96,7 +96,8 @@
           "size": 190,
           "fill": "#FFD23F",
           "withSay": 1,
-          "until": "end"
+          "until": "end",
+          "row": true
         },
         {
           "key": "n2",
@@ -105,7 +106,8 @@
           "size": 190,
           "fill": "#FFD23F",
           "withSay": 2,
-          "until": "end"
+          "until": "end",
+          "row": true
         },
         {
           "key": "n3",
@@ -114,7 +116,8 @@
           "size": 190,
           "fill": "#FFD23F",
           "withSay": 3,
-          "until": "end"
+          "until": "end",
+          "row": true
         }
       ]
     },
@@ -183,7 +186,8 @@
           "size": 190,
           "fill": "#FFD23F",
           "withSay": 0,
-          "until": "end"
+          "until": "end",
+          "row": true
         },
         {
           "key": "n5",
@@ -192,7 +196,8 @@
           "size": 190,
           "fill": "#FFD23F",
           "withSay": 1,
-          "until": "end"
+          "until": "end",
+          "row": true
         },
         {
           "text": "✓",
