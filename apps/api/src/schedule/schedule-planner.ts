@@ -16,6 +16,8 @@ import { addCalendarDays, localParts, zonedTimeToUtc } from './time-zone.js';
  *     out, the video goes to the next day, and so on.
  *  4. Nothing is ever placed in the past, and if no slot turns up inside
  *     the search window the video keeps its own time.
+ *  4b. With a daily limit, a day that already has that many posts on the
+ *     account is full: the video goes to the next day with room.
  *  5. Fair testing: when several free hours of a day are nearly as strong
  *     as each other, the one this account has posted in least is chosen.
  *     Always taking the single top hour would mean the account never finds
@@ -30,6 +32,8 @@ export interface PlanInput {
   /** [weekday 0=Sunday][hour] → 0..1 */
   grid: number[][];
   minGapHours: number;
+  /** The most posts on this account in one day of the audience's calendar. 0 or left out = no limit. */
+  maxPerDay?: number;
   /** Times on this account that will not move: pinned videos, videos placed earlier, posts that just went out. */
   taken: Date[];
   items: Array<{ id: string; scheduledFor: Date }>;
@@ -70,7 +74,13 @@ export function planSchedule(input: PlanInput): PlanResult[] {
   const horizon = input.horizonDays ?? 14;
   const weekBest = Math.max(...grid.flat(), 0.0001);
   const taken = input.taken.map((date) => date.getTime());
-  const clear = (time: number) => taken.every((other) => Math.abs(other - time) >= gapMs);
+  const maxPerDay = input.maxPerDay && input.maxPerDay > 0 ? input.maxPerDay : 0;
+  const dayKey = (time: number) => {
+    const parts = localParts(new Date(time), timeZone);
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  };
+  const roomOnDay = (time: number) => !maxPerDay || taken.filter((other) => dayKey(other) === dayKey(time)).length < maxPerDay;
+  const clear = (time: number) => taken.every((other) => Math.abs(other - time) >= gapMs) && roomOnDay(time);
   const scoreAt = (date: Date) => {
     const parts = localParts(date, timeZone);
     return grid[parts.weekday]?.[parts.hour] ?? 0;

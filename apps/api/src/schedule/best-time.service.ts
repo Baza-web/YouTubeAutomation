@@ -167,6 +167,11 @@ export function plainRuling(platform: Platform, evidence: Evidence, connected: b
   return { generalCase, accountCase, verdict, summary, confidence };
 }
 
+/** Posts that already went out within this many hours still count against the gap and the daily limit. */
+function lookbackHours(brand: { minPostGapHours: number; maxPostsPerDay?: number }): number {
+  return Math.max(brand.minPostGapHours, brand.maxPostsPerDay ? 24 : 0);
+}
+
 function zoneOf(brand: { audienceTimeZone: string }): string {
   return isValidTimeZone(brand.audienceTimeZone) ? brand.audienceTimeZone : 'UTC';
 }
@@ -431,6 +436,7 @@ export class BestTimeService {
   }
 
   /** Times on one account that will not move, as the planner needs them. */
+  /** `gapHours`: how far back posts that already went out still count — the gap, or a whole day when there is a daily limit. */
   private async takenTimes(brandId: string, platform: Platform, gapHours: number, now: Date, exceptIds: string[]): Promise<Date[]> {
     const [scheduled, recent] = await Promise.all([
       prisma.contentItem.findMany({
@@ -454,7 +460,7 @@ export class BestTimeService {
   async optimizeBrand(brandId: string, now = new Date()): Promise<ScheduleMove[]> {
     const brand = await prisma.brand.findUnique({
       where: { id: brandId },
-      select: { id: true, timingAgent: true, audienceTimeZone: true, minPostGapHours: true, audience: true },
+      select: { id: true, timingAgent: true, audienceTimeZone: true, minPostGapHours: true, maxPostsPerDay: true, audience: true },
     });
     if (!brand?.timingAgent) return [];
     const waiting = await prisma.contentItem.findMany({
@@ -473,7 +479,7 @@ export class BestTimeService {
   async reviewBrand(brandId: string, platforms: Platform[], now = new Date()): Promise<ScheduleMove[]> {
     const brand = await prisma.brand.findUnique({
       where: { id: brandId },
-      select: { id: true, timingAgent: true, audienceTimeZone: true, minPostGapHours: true, audience: true },
+      select: { id: true, timingAgent: true, audienceTimeZone: true, minPostGapHours: true, maxPostsPerDay: true, audience: true },
     });
     if (!brand?.timingAgent || platforms.length === 0) return [];
     const placed = await prisma.contentItem.findMany({
@@ -491,7 +497,7 @@ export class BestTimeService {
   }
 
   private async place(
-    brand: { id: string; audienceTimeZone: string; minPostGapHours: number; audience?: string },
+    brand: { id: string; audienceTimeZone: string; minPostGapHours: number; maxPostsPerDay?: number; audience?: string },
     waiting: Array<{ id: string; platform: string; scheduledFor: Date | null; requestedFor: Date | null }>,
     now: Date,
     review: boolean,
@@ -508,7 +514,8 @@ export class BestTimeService {
         grid,
         tried,
         minGapHours: brand.minPostGapHours,
-        taken: await this.takenTimes(brand.id, platform, brand.minPostGapHours, now, items.map((item) => item.id)),
+        maxPerDay: brand.maxPostsPerDay ?? 0,
+        taken: await this.takenTimes(brand.id, platform, lookbackHours(brand), now, items.map((item) => item.id)),
         items,
       });
       for (const result of plan) {
@@ -560,7 +567,7 @@ export class BestTimeService {
 
   /** The next strong, free time on each platform — what the approval form is prefilled with. */
   async suggestTimes(
-    brand: { id: string; audienceTimeZone: string; minPostGapHours: number; audience?: string },
+    brand: { id: string; audienceTimeZone: string; minPostGapHours: number; maxPostsPerDay?: number; audience?: string },
     platforms: Platform[],
     now = new Date(),
   ): Promise<Partial<Record<Platform, Date>>> {
@@ -574,7 +581,8 @@ export class BestTimeService {
         grid,
         tried,
         minGapHours: brand.minPostGapHours,
-        taken: await this.takenTimes(brand.id, platform, brand.minPostGapHours, now, []),
+        maxPerDay: brand.maxPostsPerDay ?? 0,
+        taken: await this.takenTimes(brand.id, platform, lookbackHours(brand), now, []),
         items: [{ id: 'next', scheduledFor: now }],
         leadMinutes: 30,
         alwaysPick: true,

@@ -2418,6 +2418,7 @@ const sameHoursEveryDay = (view: BestTimeView) => view.topHours.every((day) => d
 /** Monday first — how the week is shown, while the scores themselves are stored Sunday first. */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const GAP_CHOICES = [2, 3, 4, 6];
+const PER_DAY_CHOICES = [0, 1, 2, 3, 4];
 
 /**
  * The brand's posting plan: where Instagram / Facebook videos go by
@@ -2453,7 +2454,8 @@ function PostingPlan({
       <p className="section-hint">
         The timing agent works out the best hours for each of this brand&apos;s accounts separately. It weighs
         general research against that account&apos;s own results, gives a verdict, and keeps every scheduled video
-        at a strong hour, at least {brand.minPostGapHours} hours from the next one. It measures each video a day
+        at a strong hour, at least {brand.minPostGapHours} hours from the next one
+        {brand.maxPostsPerDay ? <>, and never more than {brand.maxPostsPerDay === 1 ? 'one video' : `${brand.maxPostsPerDay} videos`} a day on one account</> : null}. It measures each video a day
         after it goes out and tries the strongest hours in turn, so the answer keeps getting more exact.
       </p>
 
@@ -2492,6 +2494,16 @@ function PostingPlan({
               {gapChoices.map((hours) => (
                 <option key={hours} value={hours}>
                   At least {hours} hours
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="plan-per-day">Most videos per day on one account</label>
+            <select id="plan-per-day" name="maxPostsPerDay" defaultValue={brand.maxPostsPerDay ?? 0}>
+              {PER_DAY_CHOICES.map((count) => (
+                <option key={count} value={count}>
+                  {count === 0 ? 'No limit' : count === 1 ? 'One a day' : `Up to ${count} a day`}
                 </option>
               ))}
             </select>

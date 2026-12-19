@@ -115,6 +115,9 @@ model Brand {
   // on their clock, not the server's.
   audienceTimeZone  String   @default("Asia/Colombo")
   minPostGapHours   Int      @default(3)
+  // The most videos the timing agent puts on one account in one day (on the
+  // audience's clock). 0 = no limit, only the gap above applies.
+  maxPostsPerDay    Int      @default(0)
   // "AUTOMATED" (Ai Studio — brainstorm -> AI script -> ffmpeg render),
   // "DRIVE_LIBRARY" (Human Studio — raw Drive footage, AI drafts hook/
   // caption/music, a human finishes + one-click approves before it posts),

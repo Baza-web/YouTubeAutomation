@@ -1712,6 +1712,12 @@ export async function savePostingPlan(formData: FormData) {
     redirect(`${back}?error=${encodeURIComponent('The gap between posts must be between 1 and 12 hours.')}#timing`);
   }
 
+  // Older pages do not send the daily limit; keep what is stored then.
+  const perDay = formData.has('maxPostsPerDay') ? Number(formData.get('maxPostsPerDay')) : brand.maxPostsPerDay;
+  if (!Number.isInteger(perDay) || perDay < 0 || perDay > 4) {
+    redirect(`${back}?error=${encodeURIComponent('Choose how many videos a day from the list.')}#timing`);
+  }
+
   const defaults: Record<string, string[]> = {};
   for (const platform of Object.keys(PLACEMENT_OPTIONS) as Platform[]) {
     if (!formData.has(`placementsShown-${platform}`)) continue;
@@ -1735,6 +1741,7 @@ export async function savePostingPlan(formData: FormData) {
       timingAgent,
       audienceTimeZone: timeZone,
       minPostGapHours: gap,
+      maxPostsPerDay: perDay,
       defaultPlacements: JSON.stringify({ ...stored, ...defaults }),
     },
   });
