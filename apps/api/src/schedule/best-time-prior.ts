@@ -23,6 +23,63 @@ import type { Platform } from '@baza/shared';
 
 type Curve = { hours: number[]; weekdays: number[] };
 
+/**
+ * Made-for-kids YouTube and TikTok: young children watch with a parent
+ * nearby, so the day follows a family's day rather than an office
+ * worker's. Read 2026-12-19:
+ *
+ *  - AIR Media-Tech, kids & teens uploads (2026): Friday did best (379%
+ *    more views than Wednesday, the weakest day); strong upload hours
+ *    16:00 and 23:00 UTC; family viewing mid-morning and early evening,
+ *    weekend mornings, weekday afternoons after nap or school.
+ *    https://air.io/en/youtube-hacks/best-time-to-post-youtube-kids-videos
+ *  - Buffer (1M+ videos, all content): weekdays 3–5pm.
+ *    https://buffer.com/library/best-time-to-post-on-youtube/
+ *
+ * So: a morning bump (breakfast, before nursery), a quiet nap-time dip,
+ * the strongest stretch after nap and before dinner, a short bedtime
+ * window, and nothing late at night. Weekend mornings count extra.
+ */
+// prettier-ignore
+const KIDS_VIDEO: Curve = {
+  //      0     1     2     3     4     5     6     7     8     9    10    11    12    13    14    15    16    17    18    19    20    21    22    23
+  hours: [0.04, 0.03, 0.03, 0.03, 0.04, 0.10, 0.35, 0.65, 0.80, 0.75, 0.70, 0.62, 0.55, 0.48, 0.50, 0.72, 1.00, 0.97, 0.88, 0.70, 0.45, 0.22, 0.10, 0.06],
+  //         Sun   Mon   Tue   Wed   Thu   Fri   Sat
+  weekdays: [0.93, 0.84, 0.84, 0.80, 0.88, 1.00, 0.96],
+};
+/** Breakfast-time viewing is stronger on days off. */
+const KIDS_WEEKEND_MORNING = { hours: [7, 8, 9, 10, 11], factor: 1.18 };
+
+/**
+ * Zones whose weekend is Friday + Saturday (working week Sunday–Thursday).
+ * The studies above are from Saturday + Sunday weekends, so in these
+ * zones each day takes the role of the day after it: Friday behaves like
+ * a Saturday, Thursday like a Friday (the last school day before the
+ * weekend), and so on. The UAE moved to Saturday + Sunday in 2022 and is
+ * not here.
+ * https://www.thenationalnews.com/mena/2021/12/07/when-is-the-weekend-in-the-arab-world
+ */
+const FRIDAY_SATURDAY_WEEKEND = new Set([
+  'Asia/Riyadh', 'Asia/Kuwait', 'Asia/Qatar', 'Asia/Bahrain', 'Asia/Muscat', 'Asia/Baghdad',
+  'Africa/Cairo', 'Africa/Algiers', 'Africa/Tripoli', 'Asia/Amman', 'Asia/Aden',
+]);
+
+export function hasFridaySaturdayWeekend(timeZone: string | undefined): boolean {
+  return !!timeZone && FRIDAY_SATURDAY_WEEKEND.has(timeZone);
+}
+
+/** 0 = Sunday. Saturday and Sunday, or Friday and Saturday in the zones above. */
+export function weekendDays(timeZone: string | undefined): number[] {
+  return hasFridaySaturdayWeekend(timeZone) ? [5, 6] : [6, 0];
+}
+
+export interface PriorContext {
+  /** Brand.audience — "MADE_FOR_KIDS" switches YouTube and TikTok to the family-day curve. */
+  audience?: string;
+  /** Brand.audienceTimeZone — decides which days are the weekend. */
+  timeZone?: string;
+}
+
 // prettier-ignore
 const CURVES: Record<Platform, Curve> = {
   INSTAGRAM: {
@@ -45,10 +102,29 @@ const CURVES: Record<Platform, Curve> = {
   },
 };
 
-/** [weekday 0=Sunday][hour] → 0..1, on the audience's own clock. */
-export function priorGrid(platform: Platform): number[][] {
-  const curve = CURVES[platform] ?? CURVES.INSTAGRAM;
-  return curve.weekdays.map((dayWeight) => curve.hours.map((hourWeight) => round(dayWeight * hourWeight)));
+/** Whether this brand's starting point is the family-day curve. */
+export function usesKidsCurve(platform: Platform, context: PriorContext = {}): boolean {
+  return context.audience === 'MADE_FOR_KIDS' && (platform === 'YOUTUBE' || platform === 'TIKTOK');
+}
+
+/**
+ * [weekday 0=Sunday][hour] → 0..1, on the audience's own clock. With no
+ * context this is the general curve on a Saturday + Sunday weekend.
+ */
+export function priorGrid(platform: Platform, context: PriorContext = {}): number[][] {
+  const kids = usesKidsCurve(platform, context);
+  const curve = kids ? KIDS_VIDEO : (CURVES[platform] ?? CURVES.INSTAGRAM);
+  // In a Friday + Saturday zone, day d plays the part day d+1 has in the studies.
+  const shift = hasFridaySaturdayWeekend(context.timeZone) ? 1 : 0;
+  const weekend = new Set(weekendDays(context.timeZone));
+  const grid = [0, 1, 2, 3, 4, 5, 6].map((day) => {
+    const dayWeight = curve.weekdays[(day + shift) % 7]!;
+    return curve.hours.map((hourWeight, hour) => {
+      const boost = kids && weekend.has(day) && KIDS_WEEKEND_MORNING.hours.includes(hour) ? KIDS_WEEKEND_MORNING.factor : 1;
+      return dayWeight * hourWeight * boost;
+    });
+  });
+  return kids ? normalizeGrid(grid) : grid.map((row) => row.map(round));
 }
 
 export function round(value: number): number {

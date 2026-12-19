@@ -1,4 +1,5 @@
 import type { Audience, Platform } from '@baza/shared';
+import { hasFridaySaturdayWeekend } from './best-time-prior.js';
 import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js';
 import { WEEKDAY_NAMES } from './time-zone.js';
 
@@ -164,6 +165,12 @@ export async function debateBestTimes(input: DebateInput): Promise<DebateOutput>
     `Niche: ${input.niche}`,
     `Audience: ${input.audience === 'MADE_FOR_KIDS' ? 'made for kids (under 13) and their parents' : 'general audience'}`,
     `Audience time zone: ${input.timeZone}`,
+    ...(input.audience === 'MADE_FOR_KIDS'
+      ? ['Note: on YouTube and TikTok the GENERAL side is already the family-day curve for young children watching with a parent (morning, after nap time before dinner, weekend mornings), not adult habits. Do not adjust it for that again.']
+      : []),
+    ...(hasFridaySaturdayWeekend(input.timeZone)
+      ? ['Note: this country\'s weekend is Friday and Saturday (work and school run Sunday to Thursday). The GENERAL side has already been moved onto that week.']
+      : []),
     '',
     ...input.platforms.flatMap(describe),
   ];

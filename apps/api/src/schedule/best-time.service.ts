@@ -5,7 +5,7 @@ import { logActivity } from '../activity/activity-log.service.js';
 import { noteAgentRun } from '../agents/agent-run.js';
 import { collectAccountStats, type AccountAccess } from './account-stats.js';
 import { debateBestTimes, type Boost, type Confidence, type DebateOutput, type DebatePlatformInput, type Ruling } from './best-time-debate.js';
-import { isGrid, normalizeGrid, priorGrid } from './best-time-prior.js';
+import { hasFridaySaturdayWeekend, isGrid, normalizeGrid, priorGrid, usesKidsCurve, type PriorContext } from './best-time-prior.js';
 import { buildEvidence, evidenceKey, type AccountNumbers, type Evidence } from './evidence.js';
 import { measureDuePosts, withMeasurements } from './result-tracker.js';
 import { planSchedule, topHoursByWeekday, type PlanReason } from './schedule-planner.js';
@@ -126,9 +126,19 @@ function strongestTimes(grid: number[][]): string {
 }
 
 /** The ruling written straight from the numbers — used when no model answered, and for anything a model left blank. */
-export function plainRuling(platform: Platform, evidence: Evidence, connected: boolean, timeZone: string): Omit<Ruling, 'boosts' | 'accountWeight'> & { confidence: Confidence } {
+/** Plain words for where the starting point comes from (lower case, no full stop). */
+function researchSource(platform: Platform, context: PriorContext): string {
   const name = PLATFORM_NAME[platform];
-  const generalCase = `Large published studies of ${name} point to ${strongestTimes(evidence.general)} (${timeZoneLabel(timeZone)} time) as the strongest times.`;
+  const base = usesKidsCurve(platform, context)
+    ? `published research on when families watch kids' videos on ${name} (young children watch with a parent: mornings, and most of all after nap time, before dinner)`
+    : `published research on when people use ${name}`;
+  return hasFridaySaturdayWeekend(context.timeZone) ? `${base}, moved onto this country's Friday and Saturday weekend` : base;
+}
+
+export function plainRuling(platform: Platform, evidence: Evidence, connected: boolean, timeZone: string, audience?: string): Omit<Ruling, 'boosts' | 'accountWeight'> & { confidence: Confidence } {
+  const name = PLATFORM_NAME[platform];
+  const source = researchSource(platform, { audience, timeZone });
+  const generalCase = `Going by ${source}, the strongest times are ${strongestTimes(evidence.general)} (${timeZoneLabel(timeZone)} time).`;
   const share = Math.round(evidence.weight * 100);
   let accountCase: string;
   let verdict: string;
@@ -206,7 +216,7 @@ export class BestTimeService {
         const access = await this.accessFor(brand, platform);
         let numbers = access ? await withTimeout(collectAccountStats(platform, access, timeZone, now), 30_000, EMPTY_NUMBERS) : EMPTY_NUMBERS;
         if (platform === 'YOUTUBE') numbers = { ...numbers, posts: await withMeasurements(brand.id, platform, numbers.posts).catch(() => numbers.posts) };
-        const prior = priorGrid(platform);
+        const prior = priorGrid(platform, { audience: brand.audience, timeZone });
         // Scored first against the bare research, so the fingerprint does not depend on an earlier ruling.
         const first = buildEvidence({ general: prior, numbers, timeZone, now });
         const key = evidenceKey({ context: [brand.niche, brand.audience, timeZone, platform, access ? 'connected' : 'not'].join('|'), evidence: first });
@@ -250,7 +260,7 @@ export class BestTimeService {
       const general = boosts.length ? applyBoosts(entry.prior, boosts) : entry.prior;
       const chosenWeight = entry.settled ? profile!.accountWeight : (ruling?.accountWeight ?? undefined);
       const evidence = buildEvidence({ general, numbers: entry.numbers, timeZone, now, weight: chosenWeight });
-      const plain = plainRuling(platform, evidence, entry.connected, timeZone);
+      const plain = plainRuling(platform, evidence, entry.connected, timeZone, brand.audience);
       // A verdict cannot be surer than its evidence: with no account side it is never "high".
       let confidence: Confidence = entry.settled ? (profile!.confidence as Confidence) : (ruling?.confidence ?? plain.confidence);
       if (!evidence.account && confidence === 'HIGH') confidence = 'MEDIUM';
@@ -259,7 +269,7 @@ export class BestTimeService {
       const gridChanged = !profile || profile.grid !== grid || profile.timeZone !== timeZone;
       if (gridChanged) changed.push(platform);
       const used = [
-        `published research on when people use ${PLATFORM_NAME[platform]}`,
+        researchSource(platform, { audience: brand.audience, timeZone }),
         ...(evidence.postsAnalyzed ? [`how ${evidence.postsAnalyzed} of this account's own posts did`] : []),
         ...(evidence.hasFollowerActivity ? ["the hours this account's followers are online"] : []),
       ];
@@ -358,15 +368,16 @@ export class BestTimeService {
   }
 
   /** What the agent currently believes, per platform the brand posts to — stored research, or the starting point before any has run. */
-  async viewsForBrand(brand: { id: string; enabledPlatforms: string; audienceTimeZone: string; minPostGapHours: number }): Promise<BestTimeView[]> {
+  async viewsForBrand(brand: { id: string; enabledPlatforms: string; audienceTimeZone: string; minPostGapHours: number; audience?: string }): Promise<BestTimeView[]> {
     const timeZone = zoneOf(brand);
+    const context: PriorContext = { audience: brand.audience, timeZone };
     const stored = await prisma.bestTimeProfile.findMany({ where: { brandId: brand.id } });
     const top = (grid: number[][]) => topHoursByWeekday(grid, 3, brand.minPostGapHours);
     return enabledPlatforms(brand).map((platform) => {
       const profile = stored.find((row) => row.platform === platform && row.timeZone === timeZone);
       const grid = profile ? safeGrid(profile.grid) : null;
       if (profile && grid) {
-        const generalGrid = (profile.generalGrid && safeGrid(profile.generalGrid)) || priorGrid(platform);
+        const generalGrid = (profile.generalGrid && safeGrid(profile.generalGrid)) || priorGrid(platform, context);
         const accountGrid = profile.accountGrid ? safeGrid(profile.accountGrid) : null;
         return {
           platform,
@@ -389,11 +400,11 @@ export class BestTimeService {
           judgedBy: profile.judgedBy,
         };
       }
-      const prior = priorGrid(platform);
+      const prior = priorGrid(platform, context);
       return {
         platform,
         source: 'GENERAL',
-        basis: `Based on published research on when people use ${PLATFORM_NAME[platform]}.`,
+        basis: `Based on ${researchSource(platform, context)}.`,
         summary: `Strongest times on ${PLATFORM_NAME[platform]} (${timeZoneLabel(timeZone)} time): ${strongestTimes(prior)}. The agent has not read this account yet — it does so within the hour.`,
         postsAnalyzed: 0,
         researchedAt: null,
@@ -413,10 +424,10 @@ export class BestTimeService {
     });
   }
 
-  private async profileFor(brandId: string, platform: Platform, timeZone: string): Promise<{ grid: number[][]; tried: number[] | undefined }> {
+  private async profileFor(brandId: string, platform: Platform, timeZone: string, audience?: string): Promise<{ grid: number[][]; tried: number[] | undefined }> {
     const profile = await prisma.bestTimeProfile.findUnique({ where: { brandId_platform: { brandId, platform } } });
     const usable = profile && profile.timeZone === timeZone ? safeGrid(profile.grid) : null;
-    return { grid: usable || priorGrid(platform), tried: usable ? safeTried(profile!.tried) : undefined };
+    return { grid: usable || priorGrid(platform, { audience, timeZone }), tried: usable ? safeTried(profile!.tried) : undefined };
   }
 
   /** Times on one account that will not move, as the planner needs them. */
@@ -443,7 +454,7 @@ export class BestTimeService {
   async optimizeBrand(brandId: string, now = new Date()): Promise<ScheduleMove[]> {
     const brand = await prisma.brand.findUnique({
       where: { id: brandId },
-      select: { id: true, timingAgent: true, audienceTimeZone: true, minPostGapHours: true },
+      select: { id: true, timingAgent: true, audienceTimeZone: true, minPostGapHours: true, audience: true },
     });
     if (!brand?.timingAgent) return [];
     const waiting = await prisma.contentItem.findMany({
@@ -462,7 +473,7 @@ export class BestTimeService {
   async reviewBrand(brandId: string, platforms: Platform[], now = new Date()): Promise<ScheduleMove[]> {
     const brand = await prisma.brand.findUnique({
       where: { id: brandId },
-      select: { id: true, timingAgent: true, audienceTimeZone: true, minPostGapHours: true },
+      select: { id: true, timingAgent: true, audienceTimeZone: true, minPostGapHours: true, audience: true },
     });
     if (!brand?.timingAgent || platforms.length === 0) return [];
     const placed = await prisma.contentItem.findMany({
@@ -480,7 +491,7 @@ export class BestTimeService {
   }
 
   private async place(
-    brand: { id: string; audienceTimeZone: string; minPostGapHours: number },
+    brand: { id: string; audienceTimeZone: string; minPostGapHours: number; audience?: string },
     waiting: Array<{ id: string; platform: string; scheduledFor: Date | null; requestedFor: Date | null }>,
     now: Date,
     review: boolean,
@@ -490,7 +501,7 @@ export class BestTimeService {
     for (const platform of [...new Set(waiting.map((item) => item.platform as Platform))]) {
       const mine = waiting.filter((item) => item.platform === platform);
       const items = mine.map((item) => ({ id: item.id, scheduledFor: item.scheduledFor! }));
-      const { grid, tried } = await this.profileFor(brand.id, platform, timeZone);
+      const { grid, tried } = await this.profileFor(brand.id, platform, timeZone, brand.audience);
       const plan = planSchedule({
         now,
         timeZone,
@@ -549,14 +560,14 @@ export class BestTimeService {
 
   /** The next strong, free time on each platform — what the approval form is prefilled with. */
   async suggestTimes(
-    brand: { id: string; audienceTimeZone: string; minPostGapHours: number },
+    brand: { id: string; audienceTimeZone: string; minPostGapHours: number; audience?: string },
     platforms: Platform[],
     now = new Date(),
   ): Promise<Partial<Record<Platform, Date>>> {
     const timeZone = zoneOf(brand);
     const suggestions: Partial<Record<Platform, Date>> = {};
     for (const platform of platforms) {
-      const { grid, tried } = await this.profileFor(brand.id, platform, timeZone);
+      const { grid, tried } = await this.profileFor(brand.id, platform, timeZone, brand.audience);
       const [plan] = planSchedule({
         now,
         timeZone,
