@@ -1,0 +1,325 @@
+{
+  "id": "reel-06-happy-face",
+  "series": "Copy My Face",
+  "background": "cosy sunny bedroom corner",
+  "status": "script ready; pictures not made yet",
+  "clips": {
+    "clip1": "backups/characters/reel-06-happy-face/clip1.mp4",
+    "clip2": "backups/characters/reel-06-happy-face/clip2.mp4",
+    "startFrame": "backups/characters/reel-06-happy-face/start-frame.png"
+  },
+  "voiceDir": "reel-06",
+  "outDir": "backups/characters/reel-06-happy-face/finished",
+  "points": {
+    "top": [
+      540,
+      330
+    ],
+    "q": [
+      540,
+      640
+    ],
+    "top2": [
+      540,
+      540
+    ]
+  },
+  "music": {
+    "bpm": 94,
+    "chords": [
+      "F",
+      "Dm",
+      "Bb",
+      "C"
+    ],
+    "lead": "marimba",
+    "melody": [
+      "A5",
+      "C6",
+      "D6",
+      "C6",
+      "A5",
+      "G5",
+      "F5",
+      "G5",
+      "A5",
+      "C6",
+      "A5",
+      "F5"
+    ],
+    "seed": 6
+  },
+  "beats": [
+    {
+      "seg": "hook",
+      "clip": "clip1",
+      "from": 0.0,
+      "to": 1.0,
+      "say": [
+        "hook"
+      ],
+      "padAfter": 0.1,
+      "words": [
+        {
+          "key": "hook",
+          "at": "top",
+          "size": 220
+        }
+      ]
+    },
+    {
+      "seg": "share",
+      "clip": "clip1",
+      "from": 1.0,
+      "to": 3.6,
+      "say": [
+        "share"
+      ],
+      "padAfter": 0.3,
+      "words": [
+        {
+          "text": "♥",
+          "font": "symbol",
+          "at": "top",
+          "size": 200,
+          "fill": "#FF7A6B",
+          "delay": 0.3
+        }
+      ]
+    },
+    {
+      "seg": "feel",
+      "clip": "clip1",
+      "from": 5.0,
+      "to": 7.0,
+      "say": [
+        "feel"
+      ],
+      "padAfter": 0.3,
+      "words": [
+        {
+          "key": "happy",
+          "at": "top",
+          "size": 240,
+          "fill": "#FFD23F"
+        }
+      ],
+      "sfx": [
+        {
+          "type": "sparkle",
+          "at": 0.2,
+          "gain": 0.4
+        }
+      ]
+    },
+    {
+      "seg": "turn",
+      "clip": "clip2",
+      "from": 0.0,
+      "to": 1.5,
+      "say": [
+        "turn"
+      ],
+      "voiceAt": 0.05,
+      "padAfter": 0.05,
+      "words": [
+        {
+          "key": "turn",
+          "at": "top",
+          "size": 140,
+          "until": "pause"
+        }
+      ]
+    },
+    {
+      "seg": "pause",
+      "clip": "clip2",
+      "freezeAt": 1.5,
+      "length": 2.5,
+      "minLength": 2.0,
+      "pause": true,
+      "words": [
+        {
+          "text": "☺",
+          "at": "q",
+          "size": 330,
+          "fill": "#FFD23F",
+          "delay": 0.2,
+          "font": "symbol"
+        }
+      ]
+    },
+    {
+      "seg": "praise",
+      "clip": "clip2",
+      "from": 2.0,
+      "to": 5.0,
+      "say": [
+        "praise"
+      ],
+      "voiceAt": 0.1,
+      "padAfter": 0.05,
+      "praise": true,
+      "words": [
+        {
+          "key": "happy",
+          "at": "top",
+          "size": 220,
+          "maxW": 760,
+          "fill": "#FFD23F",
+          "until": "end",
+          "name": "answer"
+        },
+        {
+          "text": "✓",
+          "font": "symbol",
+          "size": 200,
+          "fill": "#2EB872",
+          "stroke": "#FFFFFF",
+          "nextTo": "answer",
+          "delay": 0.05,
+          "until": "end"
+        }
+      ]
+    }
+  ],
+  "pictures": {
+    "estimatedCredits": 22.5,
+    "startFrame": {
+      "model": "seedream_5_5",
+      "aspect": "9:16",
+      "credits": 1.5,
+      "references": [
+        "64c432ab-b004-44bb-8798-871f2686e1f9",
+        "b671ce53-d3da-42a1-955d-22b3b65c0abc",
+        "75235267-34cb-44ce-89db-f1ae6e35586b"
+      ],
+      "prompt": "Vertical 9:16 glossy 3D animated kids-show frame, bright cheerful preschool style, rich saturated but soft colours, warm light, depth of field keeps the characters sharp and the background slightly soft. A cosy sunny bedroom corner: soft lilac walls with little painted clouds and stars, a round rainbow-striped rug, big soft floor cushions, a small bookshelf with picture books, warm sunshine through a window. Tavi, the small caramel-brown otter pup with cream face and tummy and a teal knitted scarf; Mallow, the big fluffy cream highland calf with tiny rounded horn nubs, a coral ribbon and a little gold bell, about twice Tavi's height. Both characters exactly as in the reference pictures, full bodies visible, soft contact shadows. Tavi sits on the rug in the lower middle, facing the camera with a calm neutral face. Mallow sits on the rug at the right, with one ripe red strawberry on the rug in front of its nose. Keep the top third of the frame calm and uncluttered for on-screen words. No text, no logos, no people."
+    },
+    "clip1": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 8,
+      "credits": 12,
+      "startImage": "startFrame",
+      "prompt": "In a cosy sunny bedroom. The big calf gently nudges the strawberry across the rug toward the small otter with its nose. The otter picks it up, looks at the calf, and its face lights up into a big, bright, happy smile, then it looks at the camera, beaming, cheeks lifted, eyes crinkled with joy. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "clip2": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 6,
+      "credits": 9,
+      "startImage": "startFrame",
+      "endImage": "startFrame",
+      "prompt": "Same bedroom. The small otter, still beaming, raises one paw beside its ear, listening and holding still. Then it gives a big happy smile and a little wiggle of joy; the big calf does one slow happy hop, its gold bell swinging; both settle back to their starting poses. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+  },
+  "note": "The pause shows a smiling face symbol. Arabic uses the masculine default forms (سعيد, يشاركني), as in Reel 1; a native speaker checks. Hindi uses a past-tense line so Mallow needs no he/she.",
+  "languages": {
+    "en": {
+      "say": {
+        "hook": "Happy?",
+        "share": "Mallow shares with me!",
+        "feel": "I feel happy!",
+        "turn": "Your turn! Make a happy face!",
+        "praise": "Happy face! You did it!"
+      },
+      "screen": {
+        "hook": "happy?",
+        "happy": "happy",
+        "turn": "Happy face!"
+      },
+      "title": "Happy Face! Feelings for Toddlers 😊",
+      "caption": "Feelings: HAPPY. When Tavi says \"Your turn\", make a happy face together in a mirror. Then talk about it: \"What makes you happy?\" Ages 2-4.",
+      "hashtags": "#feelings #emotionalintelligence #toddlerlearning #preschool #learnenglish #TaviAndMallow"
+    },
+    "es": {
+      "say": {
+        "hook": "¿Feliz?",
+        "share": "¡Mallow comparte conmigo!",
+        "feel": "¡Estoy feliz!",
+        "turn": "¡Tu turno! ¡Pon cara feliz!",
+        "praise": "¡Cara feliz! ¡Lo lograste!"
+      },
+      "screen": {
+        "hook": "¿feliz?",
+        "happy": "feliz",
+        "turn": "¡Cara feliz!"
+      },
+      "title": "¡Cara feliz! Emociones para niños pequeños 😊",
+      "caption": "Emociones: FELIZ. Cuando Tavi diga \"Tu turno\", pongan juntos cara feliz frente a un espejo. Luego conversen: \"¿Qué te hace feliz?\" De 2 a 4 años.",
+      "hashtags": "#emociones #educacionemocional #aprendizajeinfantil #preescolar #aprenderjugando #TaviAndMallow"
+    },
+    "pt": {
+      "say": {
+        "hook": "Feliz?",
+        "share": "Mallow divide comigo!",
+        "feel": "Estou feliz!",
+        "turn": "Sua vez! Faça cara feliz!",
+        "praise": "Cara feliz! Você conseguiu!"
+      },
+      "screen": {
+        "hook": "feliz?",
+        "happy": "feliz",
+        "turn": "Cara feliz!"
+      },
+      "title": "Cara feliz! Emoções para crianças pequenas 😊",
+      "caption": "Emoções: FELIZ. Quando o Tavi disser \"Sua vez\", façam juntos uma cara feliz no espelho. Depois conversem: \"O que te deixa feliz?\" De 2 a 4 anos.",
+      "hashtags": "#emocoes #educacaoemocional #educacaoinfantil #criancas #aprenderbrincando #TaviAndMallow"
+    },
+    "hi": {
+      "say": {
+        "hook": "खुश?",
+        "share": "मैलो ने मेरे साथ बाँटा!",
+        "feel": "मैं खुश हूँ!",
+        "turn": "तुम्हारी बारी! खुश चेहरा बनाओ!",
+        "praise": "खुश चेहरा! शाबाश!"
+      },
+      "screen": {
+        "hook": "खुश?",
+        "happy": "खुश",
+        "turn": "खुश चेहरा!"
+      },
+      "title": "खुश चेहरा! छोटे बच्चों के लिए भावनाएँ 😊",
+      "caption": "भावनाएँ: खुश। जब टावी कहे \"तुम्हारी बारी\", तो आईने के सामने साथ में खुश चेहरा बनाएँ। फिर बात करें: \"तुम्हें किस चीज़ से खुशी मिलती है?\" उम्र 2-4 साल।",
+      "hashtags": "#भावनाएँ #खुशी #बच्चोंकीपढ़ाई #preschool #learnhindi #TaviAndMallow"
+    },
+    "id": {
+      "say": {
+        "hook": "Senang?",
+        "share": "Mallow berbagi denganku!",
+        "feel": "Aku senang!",
+        "turn": "Giliranmu! Buat wajah senang!",
+        "praise": "Wajah senang! Kamu hebat!"
+      },
+      "screen": {
+        "hook": "senang?",
+        "happy": "senang",
+        "turn": "Wajah senang!"
+      },
+      "title": "Wajah Senang! Belajar Perasaan untuk Balita 😊",
+      "caption": "Perasaan: SENANG. Saat Tavi bilang \"Giliranmu\", buat wajah senang bersama di depan cermin. Lalu ngobrol: \"Apa yang bikin kamu senang?\" Usia 2-4 tahun.",
+      "hashtags": "#perasaan #kecerdasanemosional #belajaranak #balita #paud #TaviAndMallow"
+    },
+    "ar": {
+      "say": {
+        "hook": "سعيد؟",
+        "share": "مالو يشاركني!",
+        "feel": "أنا سعيد!",
+        "turn": "دورك! اصنع وجهًا سعيدًا!",
+        "praise": "وجه سعيد! أحسنت!"
+      },
+      "screen": {
+        "hook": "سعيد؟",
+        "happy": "سعيد",
+        "turn": "وجه سعيد!"
+      },
+      "title": "وجه سعيد! المشاعر للأطفال الصغار 😊",
+      "caption": "المشاعر: السعادة. عندما يقول تافي \"دورك\"، اصنعا معًا وجهًا سعيدًا أمام المرآة. ثم تحدّثا: \"ما الذي يجعلك سعيدًا؟\" من سنتين إلى 4 سنوات.",
+      "hashtags": "#المشاعر #الذكاء_العاطفي #تعليم_الأطفال #رياض_الأطفال #تعلم_العربية #TaviAndMallow"
+    }
+  }
+}

@@ -1,0 +1,387 @@
+{
+  "id": "reel-10-blue-paw-prints",
+  "series": "Colour Drop",
+  "background": "sunny art corner",
+  "status": "script ready; pictures not made yet",
+  "clips": {
+    "clip1": "backups/characters/reel-10-blue-paw-prints/clip1.mp4",
+    "clip2": "backups/characters/reel-10-blue-paw-prints/clip2.mp4",
+    "startFrame": "backups/characters/reel-10-blue-paw-prints/start-frame.png"
+  },
+  "voiceDir": "reel-10",
+  "outDir": "backups/characters/reel-10-blue-paw-prints/finished",
+  "points": {
+    "top": [
+      540,
+      330
+    ],
+    "q": [
+      540,
+      640
+    ],
+    "top2": [
+      540,
+      540
+    ]
+  },
+  "music": {
+    "bpm": 95,
+    "chords": [
+      "C",
+      "Am",
+      "F",
+      "G"
+    ],
+    "lead": "xylophone",
+    "melody": [
+      "C6",
+      "G5",
+      "E5",
+      "G5",
+      "A5",
+      "F5",
+      "G5",
+      "E5",
+      "D5",
+      "G5",
+      "E5",
+      "C5"
+    ],
+    "seed": 12
+  },
+  "beats": [
+    {
+      "seg": "hook",
+      "clip": "clip1",
+      "from": 0.0,
+      "to": 1.0,
+      "say": [
+        "hook"
+      ],
+      "padAfter": 0.1,
+      "words": [
+        {
+          "key": "colour",
+          "at": "top",
+          "size": 260,
+          "fill": "#1E88E5"
+        }
+      ]
+    },
+    {
+      "seg": "paint",
+      "clip": "clip1",
+      "from": 1.0,
+      "to": 3.2,
+      "say": [
+        "paint"
+      ],
+      "padAfter": 0.3,
+      "words": [
+        {
+          "key": "colour",
+          "at": "top",
+          "size": 230,
+          "fill": "#1E88E5"
+        },
+        {
+          "key": "thing1",
+          "at": "top2",
+          "size": 140
+        }
+      ],
+      "sfx": [
+        {
+          "type": "plop",
+          "at": 1.2,
+          "gain": 0.5
+        }
+      ]
+    },
+    {
+      "seg": "paw",
+      "clip": "clip1",
+      "from": 4.0,
+      "to": 6.0,
+      "say": [
+        "paw"
+      ],
+      "padAfter": 0.3,
+      "words": [
+        {
+          "key": "colour",
+          "at": "top",
+          "size": 230,
+          "fill": "#1E88E5"
+        },
+        {
+          "key": "thing2",
+          "at": "top2",
+          "size": 140
+        }
+      ],
+      "sfx": [
+        {
+          "type": "clap",
+          "at": 0.2
+        }
+      ]
+    },
+    {
+      "seg": "print",
+      "clip": "clip2",
+      "from": 0.0,
+      "to": 2.0,
+      "say": [
+        "print"
+      ],
+      "padAfter": 0.25,
+      "words": [
+        {
+          "key": "colour",
+          "at": "top",
+          "size": 230,
+          "fill": "#1E88E5"
+        },
+        {
+          "key": "thing3",
+          "at": "top2",
+          "size": 140
+        }
+      ],
+      "sfx": [
+        {
+          "type": "plop",
+          "at": 0.8,
+          "gain": 0.6
+        }
+      ]
+    },
+    {
+      "seg": "turn",
+      "clip": "clip2",
+      "from": 2.2,
+      "to": 3.2,
+      "say": [
+        "turn"
+      ],
+      "voiceAt": 0.05,
+      "padAfter": 0.05,
+      "words": [
+        {
+          "key": "turn",
+          "at": "top",
+          "size": 150,
+          "until": "pause"
+        }
+      ]
+    },
+    {
+      "seg": "pause",
+      "clip": "clip2",
+      "freezeAt": 3.2,
+      "length": 2.5,
+      "minLength": 2.0,
+      "pause": true,
+      "words": [
+        {
+          "text": "?",
+          "at": "q",
+          "size": 330,
+          "fill": "#FFD23F",
+          "delay": 0.2
+        }
+      ]
+    },
+    {
+      "seg": "praise",
+      "clip": "clip2",
+      "from": 3.6,
+      "to": 6.0,
+      "say": [
+        "praise"
+      ],
+      "voiceAt": 0.1,
+      "padAfter": 0.05,
+      "praise": true,
+      "words": [
+        {
+          "key": "colour",
+          "at": "top",
+          "size": 240,
+          "maxW": 760,
+          "fill": "#1E88E5",
+          "until": "end",
+          "name": "answer"
+        },
+        {
+          "text": "✓",
+          "font": "symbol",
+          "size": 200,
+          "fill": "#2EB872",
+          "stroke": "#FFFFFF",
+          "nextTo": "answer",
+          "delay": 0.05,
+          "until": "end"
+        }
+      ]
+    }
+  ],
+  "pictures": {
+    "estimatedCredits": 22.5,
+    "startFrame": {
+      "model": "seedream_5_5",
+      "aspect": "9:16",
+      "credits": 1.5,
+      "references": [
+        "64c432ab-b004-44bb-8798-871f2686e1f9",
+        "b671ce53-d3da-42a1-955d-22b3b65c0abc",
+        "75235267-34cb-44ce-89db-f1ae6e35586b"
+      ],
+      "prompt": "Vertical 9:16 glossy 3D animated kids-show frame, bright cheerful preschool style, rich saturated but soft colours, warm light, depth of field keeps the characters sharp and the background slightly soft. A sunny art corner: warm cream walls with children's paintings pinned up, a small wooden easel, jars of chunky crayons, a low round table with a big sheet of white paper and one shallow tray of bright true-blue paint (#1E88E5), warm sunshine from a window. Tavi, the small caramel-brown otter pup with cream face and tummy and a teal knitted scarf; Mallow, the big fluffy cream highland calf with tiny rounded horn nubs, a coral ribbon and a little gold bell, about twice Tavi's height. Both characters exactly as in the reference pictures, full bodies visible, soft contact shadows. Tavi stands at the table in the lower middle, facing the camera with an excited smile, one clean paw raised over the blue paint tray. Mallow sits calmly at the right. Nothing else in the scene is bright blue. Keep the top third of the frame calm and uncluttered for on-screen words. No text, no logos, no people."
+    },
+    "clip1": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 8,
+      "credits": 12,
+      "startImage": "startFrame",
+      "prompt": "In a sunny art corner. The small otter gently dips one paw into the tray of blue paint, lifts it and shows the blue paw to the camera, delighted. Then it presses the paw gently onto the white paper and lifts it, leaving one clear blue paw print. Slow, calm, no splashing. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "clip2": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 6,
+      "credits": 9,
+      "startImage": "startFrame",
+      "endImage": null,
+      "prompt": "Same art corner. The small otter presses its blue paw onto the paper two more times, leaving a neat row of three blue paw prints, then turns to face the camera and raises its clean paw beside its ear, listening and holding still. Then the big calf does one slow happy hop, its gold bell swinging. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+  },
+  "note": "The paint, paw and prints must read as a true blue (#1E88E5); the scene keeps other blues out (the sky is not in frame). The colour word is shown in blue.",
+  "languages": {
+    "en": {
+      "say": {
+        "hook": "Blue!",
+        "paint": "Blue paint!",
+        "paw": "Blue paw!",
+        "print": "Blue paw print!",
+        "turn": "Your turn! What colour?",
+        "praise": "Blue! You did it!"
+      },
+      "screen": {
+        "colour": "blue",
+        "thing1": "paint",
+        "thing2": "paw",
+        "thing3": "paw print",
+        "turn": "What colour?"
+      },
+      "title": "Blue! Paw Print Painting Colors 🐾",
+      "caption": "Colours: BLUE. Pause when Tavi asks and let your little one say \"blue\". Then try it at home: hand prints in blue paint (washable!). Skill: naming colours, ages 2-3.",
+      "hashtags": "#learncolors #toddlerart #toddlerlearning #preschool #learnenglish #TaviAndMallow"
+    },
+    "es": {
+      "say": {
+        "hook": "¡Azul!",
+        "paint": "¡Pintura azul!",
+        "paw": "¡Patita azul!",
+        "print": "¡Huellita azul!",
+        "turn": "¡Tu turno! ¿Qué color es?",
+        "praise": "¡Azul! ¡Lo lograste!"
+      },
+      "screen": {
+        "colour": "azul",
+        "thing1": "pintura",
+        "thing2": "patita",
+        "thing3": "huellita",
+        "turn": "¿Qué color?"
+      },
+      "title": "¡Azul! Pintamos con huellitas y aprendemos colores 🐾",
+      "caption": "Colores: AZUL. Haz una pausa cuando Tavi pregunte y deja que tu peque diga \"azul\". Luego pruébenlo en casa: huellas de manos con pintura azul (¡lavable!). Habilidad: nombrar colores, de 2 a 3 años.",
+      "hashtags": "#aprendecolores #arteinfantil #aprendizajeinfantil #preescolar #aprenderjugando #TaviAndMallow"
+    },
+    "pt": {
+      "say": {
+        "hook": "Azul!",
+        "paint": "Tinta azul!",
+        "paw": "Patinha azul!",
+        "print": "Pegadinha azul!",
+        "turn": "Sua vez! Que cor é?",
+        "praise": "Azul! Você conseguiu!"
+      },
+      "screen": {
+        "colour": "azul",
+        "thing1": "tinta",
+        "thing2": "patinha",
+        "thing3": "pegadinha",
+        "turn": "Que cor?"
+      },
+      "title": "Azul! Pintura com patinhas para aprender cores 🐾",
+      "caption": "Cores: AZUL. Faça uma pausa quando o Tavi perguntar e deixe seu pequeno dizer \"azul\". Depois experimentem em casa: carimbo de mãozinha com tinta azul (lavável!). Habilidade: nomear cores, de 2 a 3 anos.",
+      "hashtags": "#aprendendoascores #arteinfantil #educacaoinfantil #criancas #aprenderbrincando #TaviAndMallow"
+    },
+    "hi": {
+      "say": {
+        "hook": "नीला!",
+        "paint": "नीला रंग!",
+        "paw": "नीला पंजा!",
+        "print": "नीले पंजे का निशान!",
+        "turn": "तुम्हारी बारी! कौन सा रंग?",
+        "praise": "नीला! शाबाश!"
+      },
+      "screen": {
+        "colour": "नीला",
+        "thing1": "रंग",
+        "thing2": "पंजा",
+        "thing3": "निशान",
+        "turn": "कौन सा रंग?"
+      },
+      "title": "नीला! पंजों से पेंटिंग करके रंग सीखें 🐾",
+      "caption": "रंग: नीला। जब टावी पूछे तो रुकें और अपने बच्चे को \"नीला\" कहने दें। फिर घर पर आज़माएँ: नीले रंग से हाथ की छाप (धुलने वाला रंग!)। कौशल: रंगों के नाम, उम्र 2-3 साल।",
+      "hashtags": "#रंगसीखें #बच्चोंकीकला #बच्चोंकीपढ़ाई #preschool #learnhindi #TaviAndMallow"
+    },
+    "id": {
+      "say": {
+        "hook": "Biru!",
+        "paint": "Cat biru!",
+        "paw": "Telapak biru!",
+        "print": "Jejak biru!",
+        "turn": "Giliranmu! Warna apa?",
+        "praise": "Biru! Kamu hebat!"
+      },
+      "screen": {
+        "colour": "biru",
+        "thing1": "cat",
+        "thing2": "telapak",
+        "thing3": "jejak",
+        "turn": "Warna apa?"
+      },
+      "title": "Biru! Melukis Jejak Kaki Belajar Warna 🐾",
+      "caption": "Warna: BIRU. Berhenti sebentar saat Tavi bertanya dan biarkan si kecil bilang \"biru\". Lalu coba di rumah: cap tangan dengan cat biru (yang bisa dicuci!). Keterampilan: menyebut warna, usia 2-3 tahun.",
+      "hashtags": "#belajarwarna #senianak #belajaranak #balita #paud #TaviAndMallow"
+    },
+    "ar": {
+      "say": {
+        "hook": "أزرق!",
+        "paint": "ألوان زرقاء!",
+        "paw": "كفّ أزرق!",
+        "print": "بصمة زرقاء!",
+        "turn": "دورك! ما اللون؟",
+        "praise": "أزرق! أحسنت!"
+      },
+      "screen": {
+        "colour": "أزرق",
+        "thing1": "ألوان",
+        "thing2": "كفّ",
+        "thing3": "بصمة",
+        "turn": "ما اللون؟"
+      },
+      "title": "أزرق! نرسم بالبصمات ونتعلّم الألوان 🐾",
+      "caption": "الألوان: الأزرق. توقّف عندما يسأل تافي ودع طفلك يقول \"أزرق\". ثم جرّبا في البيت: بصمات اليد بألوان زرقاء (قابلة للغسل!). المهارة: تسمية الألوان، من سنتين إلى 3 سنوات.",
+      "hashtags": "#تعلم_الألوان #فن_الأطفال #تعليم_الأطفال #رياض_الأطفال #تعلم_العربية #TaviAndMallow"
+    }
+  }
+}

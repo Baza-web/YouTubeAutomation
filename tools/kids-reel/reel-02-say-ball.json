@@ -1,0 +1,322 @@
+{
+  "id": "reel-02-say-ball",
+  "series": "Say It!",
+  "background": "bright cosy playroom",
+  "status": "script ready; pictures not made yet",
+  "clips": {
+    "clip1": "backups/characters/reel-02-say-ball/clip1.mp4",
+    "clip2": "backups/characters/reel-02-say-ball/clip2.mp4",
+    "startFrame": "backups/characters/reel-02-say-ball/start-frame.png"
+  },
+  "voiceDir": "reel-02",
+  "outDir": "backups/characters/reel-02-say-ball/finished",
+  "points": {
+    "top": [
+      540,
+      330
+    ],
+    "q": [
+      540,
+      640
+    ],
+    "top2": [
+      540,
+      540
+    ]
+  },
+  "music": {
+    "bpm": 92,
+    "chords": [
+      "F",
+      "C",
+      "G",
+      "C"
+    ],
+    "lead": "marimba",
+    "melody": [
+      "A5",
+      "C6",
+      "A5",
+      "G5",
+      "F5",
+      "G5",
+      "A5",
+      "G5",
+      "E5",
+      "G5",
+      "F5",
+      "C5"
+    ]
+  },
+  "beats": [
+    {
+      "seg": "hook",
+      "clip": "clip1",
+      "from": 0.0,
+      "to": 1.2,
+      "say": [
+        "hook"
+      ],
+      "padAfter": 0.15,
+      "words": [
+        {
+          "key": "word",
+          "at": "top",
+          "size": 240
+        }
+      ]
+    },
+    {
+      "seg": "teach1",
+      "clip": "clip1",
+      "from": 2.0,
+      "to": 4.4,
+      "say": [
+        "teach1"
+      ],
+      "padAfter": 0.25,
+      "words": [
+        {
+          "key": "word",
+          "at": "top",
+          "size": 240
+        }
+      ],
+      "sfx": [
+        {
+          "type": "clap",
+          "at": 0.15
+        }
+      ]
+    },
+    {
+      "seg": "teach2",
+      "clip": "clip2",
+      "from": 0.0,
+      "to": 2.2,
+      "say": [
+        "teach2"
+      ],
+      "padAfter": 0.2,
+      "words": [
+        {
+          "key": "word",
+          "at": "top",
+          "size": 240
+        }
+      ],
+      "sfx": [
+        {
+          "type": "clap",
+          "at": 0.2
+        },
+        {
+          "type": "clap",
+          "at": 0.8
+        }
+      ]
+    },
+    {
+      "seg": "turn",
+      "clip": "clip2",
+      "from": 2.2,
+      "to": 3.3,
+      "say": [
+        "turn"
+      ],
+      "voiceAt": 0.05,
+      "padAfter": 0.05,
+      "words": [
+        {
+          "key": "turn",
+          "at": "top",
+          "size": 150,
+          "until": "pause"
+        }
+      ]
+    },
+    {
+      "seg": "pause",
+      "clip": "clip2",
+      "freezeAt": 3.3,
+      "length": 2.5,
+      "minLength": 2.0,
+      "pause": true,
+      "words": [
+        {
+          "text": "?",
+          "at": "q",
+          "size": 330,
+          "fill": "#FFD23F",
+          "delay": 0.2
+        }
+      ]
+    },
+    {
+      "seg": "praise",
+      "clip": "clip2",
+      "from": 3.6,
+      "to": 6.0,
+      "say": [
+        "praise"
+      ],
+      "voiceAt": 0.1,
+      "padAfter": 0.05,
+      "praise": true,
+      "words": [
+        {
+          "key": "word",
+          "at": "top",
+          "size": 230,
+          "maxW": 760,
+          "fill": "#FFFFFF",
+          "until": "end",
+          "name": "answer"
+        },
+        {
+          "text": "✓",
+          "font": "symbol",
+          "size": 200,
+          "fill": "#2EB872",
+          "stroke": "#FFFFFF",
+          "nextTo": "answer",
+          "delay": 0.05,
+          "until": "end"
+        }
+      ]
+    }
+  ],
+  "pictures": {
+    "estimatedCredits": 22.5,
+    "startFrame": {
+      "model": "seedream_5_5",
+      "aspect": "9:16",
+      "credits": 1.5,
+      "references": [
+        "64c432ab-b004-44bb-8798-871f2686e1f9",
+        "b671ce53-d3da-42a1-955d-22b3b65c0abc",
+        "75235267-34cb-44ce-89db-f1ae6e35586b"
+      ],
+      "prompt": "Vertical 9:16 glossy 3D animated kids-show frame, bright cheerful preschool style, rich saturated but soft colours, warm light, depth of field keeps the characters sharp and the background slightly soft. A bright cosy playroom: soft cream and peach walls with a pastel rainbow wall sticker, a low shelf of chunky wooden toys and stacking rings, a round lilac rug on a light wooden floor, sunshine through a window with gauzy curtains. Tavi, the small caramel-brown otter pup with cream face and tummy and a teal knitted scarf; Mallow, the big fluffy cream highland calf with tiny rounded horn nubs, a coral ribbon and a little gold bell, about twice Tavi's height. Both characters exactly as in the reference pictures, full bodies visible, soft contact shadows. Tavi stands in the lower middle of the frame on the rug, smiling at the camera; Mallow sits calmly on the rug at the right, a little behind. A plain shiny blue rubber ball (no pattern, no face) rests on the rug at the left edge of the frame. Keep the top third of the frame calm and uncluttered for on-screen words. No text, no logos, no people."
+    },
+    "clip1": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 8,
+      "credits": 12,
+      "startImage": "startFrame",
+      "prompt": "In a bright cosy playroom. The plain blue ball rolls slowly from the left edge across the rug and stops at the small otter's feet. The otter bends down, picks the ball up with both paws and holds it up beside its face, smiling at the camera. The big calf sits still, watching kindly. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "clip2": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 6,
+      "credits": 9,
+      "startImage": "startFrame",
+      "endImage": "startFrame",
+      "prompt": "Same playroom. The small otter bounces the blue ball gently once on the rug and catches it with both paws, then holds it out toward the camera and raises its other paw beside its ear, listening and holding still. Then the big calf leans in slowly from the right, smiling, its little gold bell swinging, and both settle back to their starting poses with the ball resting on the rug at the left. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+  },
+  "note": "Any sound from the child counts as a try. The ball is plain (no face): things that roll stay plain.",
+  "languages": {
+    "en": {
+      "say": {
+        "hook": "Ball!",
+        "teach1": "A blue ball! Ball!",
+        "teach2": "Bounce, bounce... ball!",
+        "turn": "Your turn! Say... ball!",
+        "praise": "Ball! You did it!"
+      },
+      "screen": {
+        "word": "ball",
+        "turn": "Your turn!"
+      },
+      "title": "Say BALL! First Words for Toddlers 🔵",
+      "caption": "First words: BALL. When Tavi says \"Your turn\", wait and let your toddler try. Any sound counts! Then roll a ball to each other and say \"ball\" every time. Ages 18 months to 2 years.",
+      "hashtags": "#firstwords #speechpractice #toddlerlearning #preschool #learnenglish #TaviAndMallow"
+    },
+    "es": {
+      "say": {
+        "hook": "¡Pelota!",
+        "teach1": "¡Una pelota azul! ¡Pelota!",
+        "teach2": "Bota, bota... ¡pelota!",
+        "turn": "¡Tu turno! Di... ¡pelota!",
+        "praise": "¡Pelota! ¡Lo lograste!"
+      },
+      "screen": {
+        "word": "pelota",
+        "turn": "¡Tu turno!"
+      },
+      "title": "¡Di PELOTA! Primeras palabras para bebés 🔵",
+      "caption": "Primeras palabras: PELOTA. Cuando Tavi diga \"Tu turno\", espera y deja que tu peque lo intente. ¡Cualquier sonido cuenta! Luego rueden una pelota entre ustedes y digan \"pelota\" cada vez. De 18 meses a 2 años.",
+      "hashtags": "#primeraspalabras #lenguajeinfantil #aprendizajeinfantil #preescolar #aprenderjugando #TaviAndMallow"
+    },
+    "pt": {
+      "say": {
+        "hook": "Bola!",
+        "teach1": "Uma bola azul! Bola!",
+        "teach2": "Quica, quica... bola!",
+        "turn": "Sua vez! Fala... bola!",
+        "praise": "Bola! Você conseguiu!"
+      },
+      "screen": {
+        "word": "bola",
+        "turn": "Sua vez!"
+      },
+      "title": "Fala BOLA! Primeiras palavras para bebês 🔵",
+      "caption": "Primeiras palavras: BOLA. Quando o Tavi disser \"Sua vez\", espere e deixe seu pequeno tentar. Qualquer som vale! Depois rolem uma bola um para o outro e digam \"bola\" toda vez. De 18 meses a 2 anos.",
+      "hashtags": "#primeiraspalavras #falainfantil #educacaoinfantil #criancas #aprenderbrincando #TaviAndMallow"
+    },
+    "hi": {
+      "say": {
+        "hook": "गेंद!",
+        "teach1": "नीली गेंद! गेंद!",
+        "teach2": "टप्पा, टप्पा... गेंद!",
+        "turn": "तुम्हारी बारी! बोलो... गेंद!",
+        "praise": "गेंद! शाबाश!"
+      },
+      "screen": {
+        "word": "गेंद",
+        "turn": "तुम्हारी बारी!"
+      },
+      "title": "बोलो गेंद! छोटे बच्चों के पहले शब्द 🔵",
+      "caption": "पहले शब्द: गेंद। जब टावी कहे \"तुम्हारी बारी\", तो रुकें और अपने बच्चे को कोशिश करने दें। कोई भी आवाज़ चलेगी! फिर एक-दूसरे की ओर गेंद लुढ़काएँ और हर बार \"गेंद\" बोलें। उम्र 18 महीने से 2 साल।",
+      "hashtags": "#पहलेशब्द #बोलनासीखें #बच्चोंकीपढ़ाई #preschool #learnhindi #TaviAndMallow"
+    },
+    "id": {
+      "say": {
+        "hook": "Bola!",
+        "teach1": "Bola biru! Bola!",
+        "teach2": "Pantul, pantul... bola!",
+        "turn": "Giliranmu! Bilang... bola!",
+        "praise": "Bola! Kamu hebat!"
+      },
+      "screen": {
+        "word": "bola",
+        "turn": "Giliranmu!"
+      },
+      "title": "Bilang BOLA! Kata Pertama untuk Balita 🔵",
+      "caption": "Kata pertama: BOLA. Saat Tavi bilang \"Giliranmu\", tunggu dan biarkan si kecil mencoba. Suara apa pun dihitung! Lalu gulirkan bola bergantian dan ucapkan \"bola\" setiap kali. Usia 18 bulan sampai 2 tahun.",
+      "hashtags": "#katapertama #belajarbicara #belajaranak #balita #paud #TaviAndMallow"
+    },
+    "ar": {
+      "say": {
+        "hook": "كرة!",
+        "teach1": "كرة زرقاء! كرة!",
+        "teach2": "نط، نط... كرة!",
+        "turn": "دورك! قل... كرة!",
+        "praise": "كرة! أحسنت!"
+      },
+      "screen": {
+        "word": "كرة",
+        "turn": "دورك!"
+      },
+      "title": "قل كرة! الكلمات الأولى للأطفال الصغار 🔵",
+      "caption": "الكلمات الأولى: كرة. عندما يقول تافي \"دورك\"، انتظر ودع طفلك يحاول. أي صوت يُحسب! ثم دحرجا كرة بينكما وقولا \"كرة\" في كل مرة. من 18 شهرًا إلى سنتين.",
+      "hashtags": "#الكلمات_الأولى #تعلم_النطق #تعليم_الأطفال #رياض_الأطفال #تعلم_العربية #TaviAndMallow"
+    }
+  }
+}

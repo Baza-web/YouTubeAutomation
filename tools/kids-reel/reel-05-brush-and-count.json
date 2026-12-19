@@ -1,0 +1,400 @@
+{
+  "id": "reel-05-brush-and-count",
+  "series": "Routines",
+  "background": "cheerful pastel bathroom",
+  "status": "script ready; pictures not made yet",
+  "clips": {
+    "clip1": "backups/characters/reel-05-brush-and-count/clip1.mp4",
+    "clip2": "backups/characters/reel-05-brush-and-count/clip2.mp4",
+    "startFrame": "backups/characters/reel-05-brush-and-count/start-frame.png"
+  },
+  "voiceDir": "reel-05",
+  "outDir": "backups/characters/reel-05-brush-and-count/finished",
+  "points": {
+    "top": [
+      540,
+      330
+    ],
+    "q": [
+      540,
+      820
+    ],
+    "top2": [
+      540,
+      540
+    ]
+  },
+  "music": {
+    "bpm": 96,
+    "chords": [
+      "C",
+      "F",
+      "G",
+      "C"
+    ],
+    "lead": "glock",
+    "melody": [
+      "C6",
+      "E6",
+      "G6",
+      "E6",
+      "F6",
+      "A6",
+      "G6",
+      "E6",
+      "D6",
+      "F6",
+      "E6",
+      "C6"
+    ],
+    "seed": 5
+  },
+  "beats": [
+    {
+      "seg": "hook",
+      "clip": "clip1",
+      "from": 0.0,
+      "to": 1.0,
+      "say": [
+        "hook"
+      ],
+      "padAfter": 0.1,
+      "words": [
+        {
+          "key": "hook",
+          "at": "top",
+          "size": 210
+        }
+      ]
+    },
+    {
+      "seg": "count",
+      "clip": "clip1",
+      "from": 1.0,
+      "to": 6.5,
+      "say": [
+        "brush",
+        "n1",
+        "n2",
+        "n3"
+      ],
+      "gap": 0.35,
+      "padAfter": 0.3,
+      "clapOnSay": true,
+      "clapFrom": 1,
+      "words": [
+        {
+          "key": "hook",
+          "at": "top",
+          "size": 180,
+          "until": "count"
+        },
+        {
+          "key": "n1",
+          "at": "top2",
+          "dx": -320,
+          "size": 190,
+          "fill": "#FFD23F",
+          "withSay": 1,
+          "until": "end"
+        },
+        {
+          "key": "n2",
+          "at": "top2",
+          "dx": -140,
+          "size": 190,
+          "fill": "#FFD23F",
+          "withSay": 2,
+          "until": "end"
+        },
+        {
+          "key": "n3",
+          "at": "top2",
+          "dx": 40,
+          "size": 190,
+          "fill": "#FFD23F",
+          "withSay": 3,
+          "until": "end"
+        }
+      ]
+    },
+    {
+      "seg": "turn",
+      "clip": "clip2",
+      "from": 0.0,
+      "to": 1.2,
+      "say": [
+        "turn"
+      ],
+      "voiceAt": 0.05,
+      "padAfter": 0.05,
+      "words": [
+        {
+          "key": "turn",
+          "at": "top",
+          "size": 150,
+          "until": "pause"
+        }
+      ]
+    },
+    {
+      "seg": "pause",
+      "clip": "clip2",
+      "freezeAt": 1.2,
+      "length": 2.5,
+      "minLength": 2.0,
+      "pause": true,
+      "words": [
+        {
+          "text": "?",
+          "at": "q",
+          "size": 300,
+          "fill": "#FFD23F",
+          "delay": 0.2
+        }
+      ]
+    },
+    {
+      "seg": "praise",
+      "clip": "clip2",
+      "from": 1.6,
+      "to": 6.0,
+      "say": [
+        "n4",
+        "n5",
+        "did"
+      ],
+      "gap": 0.3,
+      "voiceAt": 0.1,
+      "padAfter": 0.05,
+      "praise": true,
+      "clapOnSay": true,
+      "sfx": [
+        {
+          "type": "sparkle",
+          "say": 2
+        }
+      ],
+      "words": [
+        {
+          "key": "n4",
+          "at": "top2",
+          "dx": 220,
+          "size": 190,
+          "fill": "#FFD23F",
+          "withSay": 0,
+          "until": "end"
+        },
+        {
+          "key": "n5",
+          "at": "top2",
+          "dx": 400,
+          "size": 190,
+          "fill": "#FFD23F",
+          "withSay": 1,
+          "until": "end"
+        },
+        {
+          "text": "✓",
+          "font": "symbol",
+          "size": 190,
+          "fill": "#2EB872",
+          "stroke": "#FFFFFF",
+          "delay": 0.05,
+          "until": "end",
+          "at": "top2",
+          "dx": 0,
+          "dy": -200,
+          "withSay": 2
+        }
+      ]
+    }
+  ],
+  "pictures": {
+    "estimatedCredits": 22.5,
+    "startFrame": {
+      "model": "seedream_5_5",
+      "aspect": "9:16",
+      "credits": 1.5,
+      "references": [
+        "64c432ab-b004-44bb-8798-871f2686e1f9",
+        "b671ce53-d3da-42a1-955d-22b3b65c0abc",
+        "75235267-34cb-44ce-89db-f1ae6e35586b"
+      ],
+      "prompt": "Vertical 9:16 glossy 3D animated kids-show frame, bright cheerful preschool style, rich saturated but soft colours, warm light, depth of field keeps the characters sharp and the background slightly soft. A cheerful pastel bathroom: soft bubblegum-pink and white tiles, a small low sink with a shiny tap, a round mirror, a yellow rubber duck and a folded fluffy towel on a shelf, sunshine from a little window. Tavi, the small caramel-brown otter pup with cream face and tummy and a teal knitted scarf; Mallow, the big fluffy cream highland calf with tiny rounded horn nubs, a coral ribbon and a little gold bell, about twice Tavi's height. Both characters exactly as in the reference pictures, full bodies visible, soft contact shadows. Tavi stands in the lower middle on a small step stool, facing the camera, holding a small yellow toothbrush with two tiny dot eyes and a tiny smile on its handle, with only a tiny smear of toothpaste. Mallow stands calmly at the right with a soft smile. Keep the top third of the frame calm and uncluttered for on-screen words. No text, no logos, no people."
+    },
+    "clip1": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 8,
+      "credits": 12,
+      "startImage": "startFrame",
+      "prompt": "In a cheerful pastel bathroom. The small otter, facing the camera, gently brushes its two little front teeth with the yellow toothbrush using slow up-and-down strokes, about one stroke per second, smiling. The big calf stays still, watching kindly. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "clip2": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 6,
+      "credits": 9,
+      "startImage": "startFrame",
+      "endImage": "startFrame",
+      "prompt": "Same bathroom. The small otter pauses, holds the toothbrush still and raises its other paw beside its ear, listening and holding still. Then it brushes two more slow strokes, lowers the brush and shows a big clean smile; the big calf does one slow happy hop, its gold bell swinging; both settle back to their starting poses. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+  },
+  "note": "Fill-in-the-gap counting: Tavi counts 1-3, the child says 4-5 in the pause. Numbers appear one by one with a clap. Arabic shows Arabic-Indic digits; Hindi shows 1-5 (a native speaker decides if Devanagari digits suit better). Only a smear of toothpaste, which is right for children under 3; an expert should confirm.",
+  "languages": {
+    "en": {
+      "say": {
+        "hook": "Brush!",
+        "brush": "Brush, brush!",
+        "turn": "Your turn!",
+        "did": "You did it!",
+        "n1": "One!",
+        "n2": "Two!",
+        "n3": "Three!",
+        "n4": "Four!",
+        "n5": "Five!"
+      },
+      "screen": {
+        "n1": "1",
+        "n2": "2",
+        "n3": "3",
+        "n4": "4",
+        "n5": "5",
+        "hook": "Brush",
+        "turn": "Your turn!"
+      },
+      "title": "Brush Your Teeth! Count 1 to 5 🪥",
+      "caption": "Brush and count! Count \"one, two, three\" together, then let your little one finish with \"four, five\". Play it at the sink. Ages 2-4.",
+      "hashtags": "#brushyourteeth #counting #toddlerlearning #preschool #learnenglish #TaviAndMallow"
+    },
+    "es": {
+      "say": {
+        "hook": "¡A cepillar!",
+        "brush": "¡Cepilla, cepilla!",
+        "turn": "¡Tu turno!",
+        "did": "¡Lo lograste!",
+        "n1": "¡Uno!",
+        "n2": "¡Dos!",
+        "n3": "¡Tres!",
+        "n4": "¡Cuatro!",
+        "n5": "¡Cinco!"
+      },
+      "screen": {
+        "n1": "1",
+        "n2": "2",
+        "n3": "3",
+        "n4": "4",
+        "n5": "5",
+        "hook": "A cepillar",
+        "turn": "¡Tu turno!"
+      },
+      "title": "¡A cepillarse los dientes! Cuenta del 1 al 5 🪥",
+      "caption": "¡Cepilla y cuenta! Cuenten juntos \"uno, dos, tres\" y deja que tu peque termine con \"cuatro, cinco\". Ponlo en el lavabo. De 2 a 4 años.",
+      "hashtags": "#lavarselosdientes #aprendeacontar #aprendizajeinfantil #preescolar #aprenderjugando #TaviAndMallow"
+    },
+    "pt": {
+      "say": {
+        "hook": "Escovar!",
+        "brush": "Escova, escova!",
+        "turn": "Sua vez!",
+        "did": "Você conseguiu!",
+        "n1": "Um!",
+        "n2": "Dois!",
+        "n3": "Três!",
+        "n4": "Quatro!",
+        "n5": "Cinco!"
+      },
+      "screen": {
+        "n1": "1",
+        "n2": "2",
+        "n3": "3",
+        "n4": "4",
+        "n5": "5",
+        "hook": "Escovar",
+        "turn": "Sua vez!"
+      },
+      "title": "Escovar os dentes! Conte de 1 a 5 🪥",
+      "caption": "Escove e conte! Contem juntos \"um, dois, três\" e deixe seu pequeno terminar com \"quatro, cinco\". Coloque na hora da pia. De 2 a 4 anos.",
+      "hashtags": "#escovarosdentes #aprenderacontar #educacaoinfantil #criancas #aprenderbrincando #TaviAndMallow"
+    },
+    "hi": {
+      "say": {
+        "hook": "ब्रश!",
+        "brush": "ब्रश, ब्रश!",
+        "turn": "तुम्हारी बारी!",
+        "did": "शाबाश!",
+        "n1": "एक!",
+        "n2": "दो!",
+        "n3": "तीन!",
+        "n4": "चार!",
+        "n5": "पाँच!"
+      },
+      "screen": {
+        "n1": "1",
+        "n2": "2",
+        "n3": "3",
+        "n4": "4",
+        "n5": "5",
+        "hook": "ब्रश",
+        "turn": "तुम्हारी बारी!"
+      },
+      "title": "दाँत ब्रश करो! 1 से 5 तक गिनो 🪥",
+      "caption": "ब्रश करो और गिनो! साथ में \"एक, दो, तीन\" गिनें, फिर अपने बच्चे को \"चार, पाँच\" बोलकर पूरा करने दें। इसे ब्रश करते समय चलाएँ। उम्र 2-4 साल।",
+      "hashtags": "#दाँतसाफ़करो #गिनतीसीखें #बच्चोंकीपढ़ाई #preschool #learnhindi #TaviAndMallow"
+    },
+    "id": {
+      "say": {
+        "hook": "Sikat gigi!",
+        "brush": "Sikat, sikat!",
+        "turn": "Giliranmu!",
+        "did": "Kamu hebat!",
+        "n1": "Satu!",
+        "n2": "Dua!",
+        "n3": "Tiga!",
+        "n4": "Empat!",
+        "n5": "Lima!"
+      },
+      "screen": {
+        "n1": "1",
+        "n2": "2",
+        "n3": "3",
+        "n4": "4",
+        "n5": "5",
+        "hook": "Sikat gigi",
+        "turn": "Giliranmu!"
+      },
+      "title": "Sikat Gigi! Berhitung 1 sampai 5 🪥",
+      "caption": "Sikat dan berhitung! Hitung bersama \"satu, dua, tiga\", lalu biarkan si kecil melanjutkan \"empat, lima\". Putar di wastafel. Usia 2-4 tahun.",
+      "hashtags": "#sikatgigi #belajarberhitung #belajaranak #balita #paud #TaviAndMallow"
+    },
+    "ar": {
+      "say": {
+        "hook": "نفرّش!",
+        "brush": "نفرّش، نفرّش!",
+        "turn": "دورك!",
+        "did": "أحسنت!",
+        "n1": "واحد!",
+        "n2": "اثنان!",
+        "n3": "ثلاثة!",
+        "n4": "أربعة!",
+        "n5": "خمسة!"
+      },
+      "screen": {
+        "n1": "١",
+        "n2": "٢",
+        "n3": "٣",
+        "n4": "٤",
+        "n5": "٥",
+        "hook": "نفرّش",
+        "turn": "دورك!"
+      },
+      "title": "لنفرّش أسناننا! نعدّ من 1 إلى 5 🪥",
+      "caption": "نفرّش ونعدّ! عدّا معًا \"واحد، اثنان، ثلاثة\"، ثم دع طفلك يكمل \"أربعة، خمسة\". شغّله عند المغسلة. من سنتين إلى 4 سنوات.",
+      "hashtags": "#تنظيف_الأسنان #تعلم_العد #تعليم_الأطفال #رياض_الأطفال #تعلم_العربية #TaviAndMallow"
+    }
+  }
+}

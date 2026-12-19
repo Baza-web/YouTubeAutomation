@@ -9,76 +9,209 @@
   },
   "voiceDir": "reel-01",
   "outDir": "backups/characters/reel-01-big-or-small/finished",
-  "layout": {
-    "top": {
-      "y": 330
-    },
-    "mallow": {
-      "x": 660,
-      "y": 700
-    },
-    "tavi": {
-      "x": 280,
-      "y": 930
-    },
-    "maxBigWidth": 760,
-    "maxSmallWidth": 520,
-    "tickDx": 330,
-    "tickDy": -10
+  "points": {
+    "top": [
+      540,
+      330
+    ],
+    "q": [
+      540,
+      630
+    ],
+    "mallow": [
+      660,
+      700
+    ],
+    "tavi": [
+      280,
+      930
+    ]
   },
-  "timeline": [
+  "music": {
+    "bpm": 95,
+    "chords": [
+      "C",
+      "G",
+      "Am",
+      "F"
+    ],
+    "lead": "marimba"
+  },
+  "beats": [
     {
       "seg": "hook",
       "clip": "clip1",
       "from": 0.0,
-      "to": 1.0
+      "to": 1.0,
+      "say": [
+        "hook"
+      ],
+      "padAfter": 0.1,
+      "words": [
+        {
+          "key": "hook",
+          "at": "top",
+          "size": 230
+        }
+      ]
     },
     {
       "seg": "big",
       "clip": "clip1",
       "from": 1.5,
-      "to": 4.5
+      "to": 4.5,
+      "say": [
+        "big"
+      ],
+      "padAfter": 0.2,
+      "words": [
+        {
+          "key": "big",
+          "at": "mallow",
+          "size": 250,
+          "maxW": 760
+        }
+      ],
+      "sfx": [
+        {
+          "type": "clap",
+          "at": 0.15
+        }
+      ]
     },
     {
       "seg": "small",
       "clip": "clip1",
       "from": 6.0,
-      "to": 7.5
+      "to": 7.5,
+      "say": [
+        "small"
+      ],
+      "padAfter": 0.2,
+      "words": [
+        {
+          "key": "small",
+          "at": "tavi",
+          "size": 150,
+          "maxW": 520
+        }
+      ],
+      "sfx": [
+        {
+          "type": "clap",
+          "at": 0.15
+        }
+      ]
     },
     {
       "seg": "both",
       "clip": "clip1",
       "from": 0.0,
-      "to": 1.3
+      "to": 1.3,
+      "say": [
+        "both"
+      ],
+      "voiceAt": 0.05,
+      "padAfter": 0.15,
+      "words": [
+        {
+          "key": "big",
+          "at": "mallow",
+          "size": 210,
+          "maxW": 760
+        },
+        {
+          "key": "small",
+          "at": "tavi",
+          "size": 140,
+          "maxW": 520,
+          "delay": 0.35
+        }
+      ],
+      "sfx": [
+        {
+          "type": "clap",
+          "at": 0.1
+        },
+        {
+          "type": "clap",
+          "at": 0.8
+        }
+      ]
     },
     {
       "seg": "turn",
       "clip": "clip2",
       "from": 0.4,
-      "to": 2.0
+      "to": 2.0,
+      "say": [
+        "turn"
+      ],
+      "voiceAt": 0.05,
+      "padAfter": 0.05,
+      "words": [
+        {
+          "key": "turn",
+          "at": "top",
+          "size": 150,
+          "until": "pause"
+        }
+      ]
     },
     {
       "seg": "pause",
       "clip": "clip2",
       "freezeAt": 2.0,
       "length": 2.5,
-      "minLength": 2.0
+      "minLength": 2.0,
+      "pause": true,
+      "words": [
+        {
+          "text": "?",
+          "at": "q",
+          "size": 330,
+          "fill": "#FFD23F",
+          "delay": 0.2
+        }
+      ]
     },
     {
       "seg": "praise",
       "clip": "clip2",
       "from": 3.2,
-      "to": 6.0
+      "to": 6.0,
+      "say": [
+        "praise"
+      ],
+      "voiceAt": 0.1,
+      "padAfter": 0.05,
+      "praise": true,
+      "words": [
+        {
+          "key": "praise",
+          "at": "mallow",
+          "size": 220,
+          "maxW": 760,
+          "until": "end"
+        },
+        {
+          "text": "✓",
+          "font": "symbol",
+          "at": "mallow",
+          "dx": 330,
+          "dy": -10,
+          "size": 210,
+          "fill": "#2EB872",
+          "stroke": "#FFFFFF",
+          "delay": 0.05,
+          "until": "end"
+        }
+      ]
     }
   ],
   "note": "Tavi is kept neither boy nor girl. In Spanish, Portuguese, Hindi and Arabic the word for 'small' has to take a form; we use the everyday default form. A native speaker checks every language before it goes out.",
   "languages": {
     "en": {
-      "voice": "en-US-AnaNeural",
-      "rate": "+0%",
-      "pitch": "+0Hz",
-      "font": "Baloo2-ExtraBold.ttf",
-      "rtl": false,
       "say": {
         "hook": "Big?",
         "big": "Mallow is BIG! Big!",
@@ -96,15 +229,9 @@
       },
       "title": "Big or Small? Learn Opposites for Toddlers 🐮",
       "caption": "Opposites: BIG and small. When Tavi asks, pause and let your little one point or say \"Mallow!\" Then find something big and something small at home together. Skill: opposites, ages 2-4.",
-      "hashtags": "#toddlerlearning #opposites #preschool #learnenglish #TaviAndMallow",
-      "disclosure": "Animated with AI tools; lessons written and checked by people."
+      "hashtags": "#toddlerlearning #opposites #preschool #learnenglish #TaviAndMallow"
     },
     "es": {
-      "voice": "es-MX-DaliaNeural",
-      "rate": "+0%",
-      "pitch": "+25Hz",
-      "font": "Baloo2-ExtraBold.ttf",
-      "rtl": false,
       "say": {
         "hook": "¿Grande?",
         "big": "¡Mallow es GRANDE! ¡Grande!",
@@ -122,15 +249,9 @@
       },
       "title": "¿Grande o pequeño? Aprende opuestos para niños pequeños 🐮",
       "caption": "Opuestos: GRANDE y pequeño. Cuando Tavi pregunte, haz una pausa y deja que tu peque señale o diga \"¡Mallow!\" Luego busquen juntos algo grande y algo pequeño en casa. Habilidad: opuestos, de 2 a 4 años.",
-      "hashtags": "#aprendizajeinfantil #opuestos #preescolar #aprenderjugando #TaviAndMallow",
-      "disclosure": "Animado con herramientas de IA; lecciones escritas y revisadas por personas."
+      "hashtags": "#aprendizajeinfantil #opuestos #preescolar #aprenderjugando #TaviAndMallow"
     },
     "pt": {
-      "voice": "pt-BR-FranciscaNeural",
-      "rate": "+0%",
-      "pitch": "+25Hz",
-      "font": "Baloo2-ExtraBold.ttf",
-      "rtl": false,
       "say": {
         "hook": "Grande?",
         "big": "Mallow é GRANDE! Grande!",
@@ -148,15 +269,9 @@
       },
       "title": "Grande ou pequeno? Aprenda opostos para crianças pequenas 🐮",
       "caption": "Opostos: GRANDE e pequeno. Quando o Tavi perguntar, faça uma pausa e deixe seu pequeno apontar ou dizer \"Mallow!\" Depois procurem juntos algo grande e algo pequeno em casa. Habilidade: opostos, de 2 a 4 anos.",
-      "hashtags": "#educacaoinfantil #opostos #preescolar #aprenderbrincando #TaviAndMallow",
-      "disclosure": "Animado com ferramentas de IA; lições escritas e revisadas por pessoas."
+      "hashtags": "#educacaoinfantil #opostos #preescolar #aprenderbrincando #TaviAndMallow"
     },
     "hi": {
-      "voice": "hi-IN-SwaraNeural",
-      "rate": "+0%",
-      "pitch": "+25Hz",
-      "font": "Baloo2-ExtraBold.ttf",
-      "rtl": false,
       "say": {
         "hook": "बड़ा?",
         "big": "मैलो बड़ा है! बड़ा!",
@@ -174,15 +289,9 @@
       },
       "title": "बड़ा या छोटा? छोटे बच्चों के लिए विपरीत शब्द सीखें 🐮",
       "caption": "विपरीत शब्द: बड़ा और छोटा। जब टावी पूछे, तो रुकें और अपने बच्चे को उंगली दिखाने या \"मैलो!\" कहने दें। फिर घर में साथ मिलकर कुछ बड़ा और कुछ छोटा ढूँढें। कौशल: विपरीत शब्द, उम्र 2-4 साल।",
-      "hashtags": "#बच्चोंकीपढ़ाई #विपरीतशब्द #preschool #learnhindi #TaviAndMallow",
-      "disclosure": "AI टूल्स से एनिमेट किया गया; पाठ लोगों द्वारा लिखे और जाँचे गए।"
+      "hashtags": "#बच्चोंकीपढ़ाई #विपरीतशब्द #preschool #learnhindi #TaviAndMallow"
     },
     "id": {
-      "voice": "id-ID-GadisNeural",
-      "rate": "+0%",
-      "pitch": "+25Hz",
-      "font": "Baloo2-ExtraBold.ttf",
-      "rtl": false,
       "say": {
         "hook": "Besar?",
         "big": "Mallow BESAR! Besar!",
@@ -200,15 +309,9 @@
       },
       "title": "Besar atau Kecil? Belajar Lawan Kata untuk Balita 🐮",
       "caption": "Lawan kata: BESAR dan kecil. Saat Tavi bertanya, berhenti sebentar dan biarkan si kecil menunjuk atau bilang \"Mallow!\" Lalu cari sesuatu yang besar dan yang kecil di rumah bersama. Keterampilan: lawan kata, usia 2-4 tahun.",
-      "hashtags": "#belajaranak #lawankata #balita #paud #TaviAndMallow",
-      "disclosure": "Dianimasikan dengan alat AI; pelajaran ditulis dan diperiksa oleh manusia."
+      "hashtags": "#belajaranak #lawankata #balita #paud #TaviAndMallow"
     },
     "ar": {
-      "voice": "ar-SA-ZariyahNeural",
-      "rate": "-3%",
-      "pitch": "+25Hz",
-      "font": "BalooBhaijaan2-ExtraBold.ttf",
-      "rtl": true,
       "say": {
         "hook": "كبير؟",
         "big": "مالو كبير! كبير!",
@@ -226,14 +329,7 @@
       },
       "title": "كبير أم صغير؟ تعلّم الأضداد للأطفال الصغار 🐮",
       "caption": "الأضداد: كبير وصغير. عندما يسأل تافي، توقّف قليلًا ودع طفلك يشير أو يقول \"مالو!\" ثم ابحثا معًا عن شيء كبير وشيء صغير في البيت. المهارة: الأضداد، من عمر سنتين إلى 4 سنوات.",
-      "hashtags": "#تعليم_الأطفال #الأضداد #رياض_الأطفال #تعلم_العربية #TaviAndMallow",
-      "disclosure": "رسوم متحركة بأدوات الذكاء الاصطناعي؛ الدروس كتبها وراجعها أشخاص."
+      "hashtags": "#تعليم_الأطفال #الأضداد #رياض_الأطفال #تعلم_العربية #TaviAndMallow"
     }
-  },
-  "mallowSay": {
-    "voice": "en-US-GuyNeural",
-    "rate": "-10%",
-    "pitch": "-5Hz",
-    "text": "Moo-hoo!"
   }
 }

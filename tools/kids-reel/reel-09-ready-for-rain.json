@@ -1,0 +1,370 @@
+{
+  "id": "reel-09-ready-for-rain",
+  "series": "Say It!",
+  "background": "cosy hallway by a rainy window",
+  "status": "script ready; pictures not made yet",
+  "clips": {
+    "clip1": "backups/characters/reel-09-ready-for-rain/clip1.mp4",
+    "clip2": "backups/characters/reel-09-ready-for-rain/clip2.mp4",
+    "startFrame": "backups/characters/reel-09-ready-for-rain/start-frame.png"
+  },
+  "voiceDir": "reel-09",
+  "outDir": "backups/characters/reel-09-ready-for-rain/finished",
+  "points": {
+    "top": [
+      540,
+      330
+    ],
+    "q": [
+      540,
+      640
+    ],
+    "top2": [
+      540,
+      540
+    ]
+  },
+  "music": {
+    "bpm": 92,
+    "chords": [
+      "Am",
+      "F",
+      "C",
+      "G"
+    ],
+    "lead": "glock",
+    "melody": [
+      "E6",
+      "C6",
+      "A5",
+      "C6",
+      "D6",
+      "C6",
+      "A5",
+      "G5",
+      "A5",
+      "C6",
+      "E6",
+      "D6"
+    ],
+    "seed": 10
+  },
+  "beats": [
+    {
+      "seg": "hook",
+      "clip": "clip1",
+      "from": 0.0,
+      "to": 1.0,
+      "say": [
+        "hook"
+      ],
+      "padAfter": 0.1,
+      "words": [
+        {
+          "key": "rain",
+          "at": "top",
+          "size": 230
+        }
+      ]
+    },
+    {
+      "seg": "coat",
+      "clip": "clip1",
+      "from": 1.2,
+      "to": 2.9,
+      "say": [
+        "coat"
+      ],
+      "padAfter": 0.25,
+      "words": [
+        {
+          "key": "coat",
+          "at": "top",
+          "size": 170,
+          "fill": "#FFD23F"
+        }
+      ],
+      "sfx": [
+        {
+          "type": "clap",
+          "at": 0.15
+        }
+      ]
+    },
+    {
+      "seg": "boots",
+      "clip": "clip1",
+      "from": 4.4,
+      "to": 6.1,
+      "say": [
+        "boots"
+      ],
+      "padAfter": 0.25,
+      "words": [
+        {
+          "key": "boots",
+          "at": "top",
+          "size": 170,
+          "fill": "#FF7A6B"
+        }
+      ],
+      "sfx": [
+        {
+          "type": "clap",
+          "at": 0.15
+        }
+      ]
+    },
+    {
+      "seg": "brolly",
+      "clip": "clip2",
+      "from": 0.0,
+      "to": 1.6,
+      "say": [
+        "brolly"
+      ],
+      "padAfter": 0.25,
+      "words": [
+        {
+          "key": "brolly",
+          "at": "top",
+          "size": 170,
+          "fill": "#1FA2B8"
+        }
+      ],
+      "sfx": [
+        {
+          "type": "sparkle",
+          "at": 0.4,
+          "gain": 0.35
+        }
+      ]
+    },
+    {
+      "seg": "turn",
+      "clip": "clip2",
+      "from": 2.0,
+      "to": 3.0,
+      "say": [
+        "turn"
+      ],
+      "voiceAt": 0.05,
+      "padAfter": 0.05,
+      "words": [
+        {
+          "key": "turn",
+          "at": "top",
+          "size": 140,
+          "until": "pause"
+        }
+      ]
+    },
+    {
+      "seg": "pause",
+      "clip": "clip2",
+      "freezeAt": 3.0,
+      "length": 2.0,
+      "minLength": 2.0,
+      "pause": true,
+      "words": [
+        {
+          "text": "?",
+          "at": "q",
+          "size": 330,
+          "fill": "#FFD23F",
+          "delay": 0.2
+        }
+      ]
+    },
+    {
+      "seg": "praise",
+      "clip": "clip2",
+      "from": 3.4,
+      "to": 6.0,
+      "say": [
+        "praise"
+      ],
+      "voiceAt": 0.1,
+      "padAfter": 0.05,
+      "praise": true,
+      "words": [
+        {
+          "key": "brolly",
+          "at": "top",
+          "size": 190,
+          "maxW": 760,
+          "fill": "#1FA2B8",
+          "until": "end",
+          "name": "answer"
+        },
+        {
+          "text": "✓",
+          "font": "symbol",
+          "size": 200,
+          "fill": "#2EB872",
+          "stroke": "#FFFFFF",
+          "nextTo": "answer",
+          "delay": 0.05,
+          "until": "end"
+        }
+      ]
+    }
+  ],
+  "pictures": {
+    "estimatedCredits": 22.5,
+    "startFrame": {
+      "model": "seedream_5_5",
+      "aspect": "9:16",
+      "credits": 1.5,
+      "references": [
+        "64c432ab-b004-44bb-8798-871f2686e1f9",
+        "b671ce53-d3da-42a1-955d-22b3b65c0abc",
+        "75235267-34cb-44ce-89db-f1ae6e35586b"
+      ],
+      "prompt": "Vertical 9:16 glossy 3D animated kids-show frame, bright cheerful preschool style, rich saturated but soft colours, warm light, depth of field keeps the characters sharp and the background slightly soft. A cosy bright hallway by a big window: outside the window, gentle rain falls on a green garden with a few puddles; inside, warm light, soft butter-yellow walls, a row of low coat hooks, a small striped rug and a potted plant. Tavi, the small caramel-brown otter pup with cream face and tummy and a teal knitted scarf; Mallow, the big fluffy cream highland calf with tiny rounded horn nubs, a coral ribbon and a little gold bell, about twice Tavi's height. Both characters exactly as in the reference pictures, full bodies visible, soft contact shadows. Tavi stands in the lower middle, already wearing a bright yellow raincoat with the hood down, facing the camera with an excited face. On the floor in front of Tavi stand a pair of small coral-red rain boots, and a small closed aqua umbrella leans against the wall beside Tavi. Mallow stands calmly at the right by the door. Keep the top third of the frame calm and uncluttered for on-screen words. No text, no logos, no people."
+    },
+    "clip1": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 8,
+      "credits": 12,
+      "startImage": "startFrame",
+      "prompt": "In a cosy hallway by a rainy window. The small otter in the yellow raincoat pulls the hood up over its head with both paws and smiles. Then it steps into the coral-red rain boots, one foot and then the other, and stands proudly. Rain falls gently outside the window. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "clip2": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 6,
+      "credits": 9,
+      "startImage": "startFrame",
+      "endImage": null,
+      "prompt": "Same hallway. The small otter picks up the small aqua umbrella and opens it slowly above its head, smiling. Then it turns to face the camera, holding the umbrella, and raises its other paw beside its ear, listening and holding still. Then the big calf does one slow happy hop, its gold bell swinging. Rain falls gently outside the window. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+  },
+  "note": "The plan had snow (winter clothes). Five of our six audiences live where it rarely snows (Mexico, Brazil, India, Indonesia, Saudi Arabia, and Sri Lanka for English), so this reel uses rain instead, as the plan allows. Fill-in-the-gap: the child says the last item in the pause.",
+  "languages": {
+    "en": {
+      "say": {
+        "hook": "Rain!",
+        "coat": "Raincoat on!",
+        "boots": "Boots on!",
+        "brolly": "Umbrella up!",
+        "turn": "Your turn! Raincoat, boots, and...?",
+        "praise": "Umbrella! You did it!"
+      },
+      "screen": {
+        "rain": "rain!",
+        "coat": "raincoat",
+        "boots": "boots",
+        "brolly": "umbrella",
+        "turn": "and...?"
+      },
+      "title": "Get Ready for Rain! Raincoat, Boots, Umbrella ☔",
+      "caption": "Rainy day words: raincoat, boots, umbrella. In the pause, let your little one fill in the last word. Next rainy day, name each thing as you put it on together. Ages 2-3.",
+      "hashtags": "#firstwords #rainyday #toddlerlearning #preschool #learnenglish #TaviAndMallow"
+    },
+    "es": {
+      "say": {
+        "hook": "¡Lluvia!",
+        "coat": "¡Impermeable puesto!",
+        "boots": "¡Botas puestas!",
+        "brolly": "¡Paraguas abierto!",
+        "turn": "¡Tu turno! Impermeable, botas y...?",
+        "praise": "¡Paraguas! ¡Lo lograste!"
+      },
+      "screen": {
+        "rain": "¡lluvia!",
+        "coat": "impermeable",
+        "boots": "botas",
+        "brolly": "paraguas",
+        "turn": "¿y...?"
+      },
+      "title": "¡Listos para la lluvia! Impermeable, botas y paraguas ☔",
+      "caption": "Palabras de lluvia: impermeable, botas, paraguas. En la pausa, deja que tu peque complete la última palabra. El próximo día de lluvia, nombren cada cosa al ponérsela juntos. De 2 a 3 años.",
+      "hashtags": "#primeraspalabras #diadelluvia #aprendizajeinfantil #preescolar #aprenderjugando #TaviAndMallow"
+    },
+    "pt": {
+      "say": {
+        "hook": "Chuva!",
+        "coat": "Capa de chuva!",
+        "boots": "Galochas!",
+        "brolly": "Guarda-chuva aberto!",
+        "turn": "Sua vez! Capa, galochas e...?",
+        "praise": "Guarda-chuva! Você conseguiu!"
+      },
+      "screen": {
+        "rain": "chuva!",
+        "coat": "capa",
+        "boots": "galochas",
+        "brolly": "guarda-chuva",
+        "turn": "e...?"
+      },
+      "title": "Pronto para a chuva! Capa, galochas e guarda-chuva ☔",
+      "caption": "Palavras da chuva: capa, galochas, guarda-chuva. Na pausa, deixe seu pequeno completar a última palavra. No próximo dia de chuva, falem o nome de cada coisa ao vestir juntos. De 2 a 3 anos.",
+      "hashtags": "#primeiraspalavras #diadechuva #educacaoinfantil #criancas #aprenderbrincando #TaviAndMallow"
+    },
+    "hi": {
+      "say": {
+        "hook": "बारिश!",
+        "coat": "रेनकोट पहनो!",
+        "boots": "बूट पहनो!",
+        "brolly": "छाता खोलो!",
+        "turn": "तुम्हारी बारी! रेनकोट, बूट, और...?",
+        "praise": "छाता! शाबाश!"
+      },
+      "screen": {
+        "rain": "बारिश!",
+        "coat": "रेनकोट",
+        "boots": "बूट",
+        "brolly": "छाता",
+        "turn": "और...?"
+      },
+      "title": "बारिश की तैयारी! रेनकोट, बूट और छाता ☔",
+      "caption": "बारिश के शब्द: रेनकोट, बूट, छाता। रुकने पर अपने बच्चे को आख़िरी शब्द पूरा करने दें। अगली बारिश में, साथ पहनते हुए हर चीज़ का नाम बोलें। उम्र 2-3 साल।",
+      "hashtags": "#पहलेशब्द #बारिश #बच्चोंकीपढ़ाई #preschool #learnhindi #TaviAndMallow"
+    },
+    "id": {
+      "say": {
+        "hook": "Hujan!",
+        "coat": "Pakai jas hujan!",
+        "boots": "Pakai sepatu bot!",
+        "brolly": "Buka payung!",
+        "turn": "Giliranmu! Jas hujan, bot, dan...?",
+        "praise": "Payung! Kamu hebat!"
+      },
+      "screen": {
+        "rain": "hujan!",
+        "coat": "jas hujan",
+        "boots": "sepatu bot",
+        "brolly": "payung",
+        "turn": "dan...?"
+      },
+      "title": "Siap Hujan! Jas Hujan, Sepatu Bot, Payung ☔",
+      "caption": "Kata-kata hujan: jas hujan, sepatu bot, payung. Saat jeda, biarkan si kecil melengkapi kata terakhir. Saat hujan berikutnya, sebut nama setiap benda sambil memakainya bersama. Usia 2-3 tahun.",
+      "hashtags": "#katapertama #harihujan #belajaranak #balita #paud #TaviAndMallow"
+    },
+    "ar": {
+      "say": {
+        "hook": "مطر!",
+        "coat": "نلبس معطف المطر!",
+        "boots": "نلبس الحذاء!",
+        "brolly": "نفتح المظلة!",
+        "turn": "دورك! المعطف، الحذاء، و...؟",
+        "praise": "المظلة! أحسنت!"
+      },
+      "screen": {
+        "rain": "مطر!",
+        "coat": "معطف المطر",
+        "boots": "الحذاء",
+        "brolly": "المظلة",
+        "turn": "و...؟"
+      },
+      "title": "استعد للمطر! معطف وحذاء ومظلة ☔",
+      "caption": "كلمات المطر: معطف المطر، الحذاء، المظلة. في الوقفة دع طفلك يكمل الكلمة الأخيرة. في اليوم الممطر القادم، سمّيا كل شيء وأنتما تلبسانه معًا. من سنتين إلى 3 سنوات.",
+      "hashtags": "#الكلمات_الأولى #يوم_ممطر #تعليم_الأطفال #رياض_الأطفال #تعلم_العربية #TaviAndMallow"
+    }
+  }
+}

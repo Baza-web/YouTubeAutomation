@@ -1,0 +1,318 @@
+{
+  "id": "reel-07-who-says-moo",
+  "series": "Guess Who?",
+  "background": "sunny garden with a round flowering bush",
+  "status": "script ready; pictures not made yet",
+  "clips": {
+    "clip1": "backups/characters/reel-07-who-says-moo/clip1.mp4",
+    "clip2": "backups/characters/reel-07-who-says-moo/clip2.mp4",
+    "startFrame": "backups/characters/reel-07-who-says-moo/start-frame.png"
+  },
+  "voiceDir": "reel-07",
+  "outDir": "backups/characters/reel-07-who-says-moo/finished",
+  "points": {
+    "top": [
+      540,
+      330
+    ],
+    "q": [
+      540,
+      640
+    ],
+    "top2": [
+      540,
+      540
+    ]
+  },
+  "music": {
+    "bpm": 92,
+    "chords": [
+      "C",
+      "Am",
+      "Dm",
+      "G"
+    ],
+    "lead": "xylophone",
+    "melody": [
+      "E5",
+      "E5",
+      "G5",
+      "E5",
+      "D5",
+      "C5",
+      "D5",
+      "E5",
+      "C5",
+      "A4",
+      "G4",
+      "C5"
+    ],
+    "seed": 8
+  },
+  "beats": [
+    {
+      "seg": "hook",
+      "clip": "clip1",
+      "from": 0.0,
+      "to": 1.4,
+      "say": [
+        "mallow:moo"
+      ],
+      "voiceAt": 0.3,
+      "padAfter": 0.1,
+      "words": [
+        {
+          "key": "moo",
+          "at": "top",
+          "size": 240,
+          "delay": 0.3
+        }
+      ]
+    },
+    {
+      "seg": "ask",
+      "clip": "clip1",
+      "from": 1.4,
+      "to": 4.0,
+      "say": [
+        "ask"
+      ],
+      "padAfter": 0.3,
+      "words": [
+        {
+          "key": "ask",
+          "at": "top",
+          "size": 160
+        }
+      ]
+    },
+    {
+      "seg": "moo2",
+      "clip": "clip1",
+      "from": 4.0,
+      "to": 6.2,
+      "say": [
+        "mallow:moo"
+      ],
+      "voiceAt": 0.2,
+      "padAfter": 0.2,
+      "words": [
+        {
+          "key": "moo",
+          "at": "top",
+          "size": 240,
+          "delay": 0.2
+        }
+      ]
+    },
+    {
+      "seg": "turn",
+      "clip": "clip1",
+      "from": 6.2,
+      "to": 7.6,
+      "say": [
+        "turn"
+      ],
+      "voiceAt": 0.05,
+      "padAfter": 0.05,
+      "words": [
+        {
+          "key": "turn",
+          "at": "top",
+          "size": 150,
+          "until": "pause"
+        }
+      ]
+    },
+    {
+      "seg": "pause",
+      "clip": "clip1",
+      "freezeAt": 7.6,
+      "length": 2.5,
+      "minLength": 2.0,
+      "pause": true,
+      "words": [
+        {
+          "text": "?",
+          "at": "q",
+          "size": 330,
+          "fill": "#FFD23F",
+          "delay": 0.2
+        }
+      ]
+    },
+    {
+      "seg": "praise",
+      "clip": "clip2",
+      "from": 0.0,
+      "to": 4.0,
+      "say": [
+        "praise"
+      ],
+      "voiceAt": 0.3,
+      "padAfter": 0.05,
+      "praise": true,
+      "sfx": [
+        {
+          "type": "sparkle",
+          "at": 0.1,
+          "gain": 0.4
+        }
+      ],
+      "words": [
+        {
+          "key": "answer",
+          "at": "top",
+          "size": 220,
+          "maxW": 760,
+          "until": "end",
+          "name": "answer",
+          "delay": 0.3
+        },
+        {
+          "text": "✓",
+          "font": "symbol",
+          "size": 200,
+          "fill": "#2EB872",
+          "stroke": "#FFFFFF",
+          "nextTo": "answer",
+          "delay": 0.35,
+          "until": "end"
+        }
+      ]
+    }
+  ],
+  "pictures": {
+    "estimatedCredits": 22.5,
+    "startFrame": {
+      "model": "seedream_5_5",
+      "aspect": "9:16",
+      "credits": 1.5,
+      "references": [
+        "64c432ab-b004-44bb-8798-871f2686e1f9",
+        "b671ce53-d3da-42a1-955d-22b3b65c0abc",
+        "75235267-34cb-44ce-89db-f1ae6e35586b"
+      ],
+      "prompt": "Vertical 9:16 glossy 3D animated kids-show frame, bright cheerful preschool style, rich saturated but soft colours, warm light, depth of field keeps the characters sharp and the background slightly soft. A sunny garden playground: soft green rolling hills, a small pastel rainbow in the distance, giant colourful flowers, blue sky with big puffy white clouds. In the lower middle-right stands a big round flowering bush (green with pink blossoms), large enough to hide a big calf completely; only a fluffy cream tail with a tuft peeks out from the right side of the bush. Tavi, the small caramel-brown otter pup with cream face and tummy and a teal knitted scarf, exactly as in the reference pictures, stands on the left on the grass, paws under chin, looking curiously at the bush. Keep the top third of the frame calm and uncluttered for on-screen words. No text, no logos, no people."
+    },
+    "clip1": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 8,
+      "credits": 12,
+      "startImage": "startFrame",
+      "prompt": "In a sunny garden. The fluffy cream tail peeking out from behind the round flowering bush swishes slowly from side to side. The small otter tilts its head, curious, looks at the bush, then turns to the camera with wide curious eyes. The tail swishes again. Then the otter raises one paw beside its ear, listening and holding still. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "clip2": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 6,
+      "credits": 9,
+      "startImage": "startFrame",
+      "endImage": "startFrame",
+      "prompt": "Same garden. The big fluffy cream highland calf with tiny rounded horn nubs, a coral ribbon and a little gold bell, exactly as in the reference pictures, steps slowly out from behind the flowering bush, smiling, and does one slow happy hop, its gold bell swinging. The small otter claps its paws, delighted. Then the calf steps slowly back behind the bush until only its tail shows. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+  },
+  "note": "Mallow's \"Moo!\" is the same in every language (a character sound). Clip 1 ends on the held listening frame, so the pause is a still of clip 1; clip 2 is the reveal.",
+  "languages": {
+    "en": {
+      "say": {
+        "ask": "Who says moo?",
+        "turn": "Your turn! Who is it?",
+        "praise": "Mallow! You did it!"
+      },
+      "screen": {
+        "moo": "Moo!",
+        "ask": "Who says moo?",
+        "turn": "Who is it?",
+        "answer": "Mallow"
+      },
+      "title": "Who Says Moo? Guess the Animal 🐮",
+      "caption": "Guess who! When Tavi asks, let your little one shout the answer. Then play it at home: make an animal sound and guess who it is. Ages 18 months to 3 years.",
+      "hashtags": "#animalsounds #guessinggame #toddlerlearning #preschool #learnenglish #TaviAndMallow"
+    },
+    "es": {
+      "say": {
+        "ask": "¿Quién dice mu?",
+        "turn": "¡Tu turno! ¿Quién es?",
+        "praise": "¡Mallow! ¡Lo lograste!"
+      },
+      "screen": {
+        "moo": "¡Muu!",
+        "ask": "¿Quién dice mu?",
+        "turn": "¿Quién es?",
+        "answer": "Mallow"
+      },
+      "title": "¿Quién dice mu? Adivina el animal 🐮",
+      "caption": "¡Adivina quién! Cuando Tavi pregunte, deja que tu peque grite la respuesta. Luego juega en casa: haz un sonido de animal y adivinen quién es. De 18 meses a 3 años.",
+      "hashtags": "#sonidosdeanimales #adivinanzas #aprendizajeinfantil #preescolar #aprenderjugando #TaviAndMallow"
+    },
+    "pt": {
+      "say": {
+        "ask": "Quem faz muu?",
+        "turn": "Sua vez! Quem é?",
+        "praise": "Mallow! Você conseguiu!"
+      },
+      "screen": {
+        "moo": "Muuu!",
+        "ask": "Quem faz muu?",
+        "turn": "Quem é?",
+        "answer": "Mallow"
+      },
+      "title": "Quem faz muu? Adivinhe o animal 🐮",
+      "caption": "Adivinhe quem é! Quando o Tavi perguntar, deixe seu pequeno gritar a resposta. Depois brinquem em casa: faça o som de um animal e adivinhem quem é. De 18 meses a 3 anos.",
+      "hashtags": "#somdosanimais #adivinhacao #educacaoinfantil #criancas #aprenderbrincando #TaviAndMallow"
+    },
+    "hi": {
+      "say": {
+        "ask": "मू कौन बोलता है?",
+        "turn": "तुम्हारी बारी! यह कौन है?",
+        "praise": "मैलो! शाबाश!"
+      },
+      "screen": {
+        "moo": "मूँ!",
+        "ask": "मू कौन बोलता है?",
+        "turn": "यह कौन है?",
+        "answer": "मैलो"
+      },
+      "title": "मू कौन बोलता है? जानवर पहचानो 🐮",
+      "caption": "पहचानो कौन! जब टावी पूछे, तो अपने बच्चे को ज़ोर से जवाब देने दें। फिर घर पर खेलें: किसी जानवर की आवाज़ निकालें और पहचानें कि वह कौन है। उम्र 18 महीने से 3 साल।",
+      "hashtags": "#जानवरोंकीआवाज़ #पहेली #बच्चोंकीपढ़ाई #preschool #learnhindi #TaviAndMallow"
+    },
+    "id": {
+      "say": {
+        "ask": "Siapa yang bilang moo?",
+        "turn": "Giliranmu! Siapa itu?",
+        "praise": "Mallow! Kamu hebat!"
+      },
+      "screen": {
+        "moo": "Mooo!",
+        "ask": "Siapa bilang moo?",
+        "turn": "Siapa itu?",
+        "answer": "Mallow"
+      },
+      "title": "Siapa Bilang Moo? Tebak Hewannya 🐮",
+      "caption": "Tebak siapa! Saat Tavi bertanya, biarkan si kecil meneriakkan jawabannya. Lalu main di rumah: tirukan suara hewan dan tebak hewan apa. Usia 18 bulan sampai 3 tahun.",
+      "hashtags": "#suarahewan #tebaktebakan #belajaranak #balita #paud #TaviAndMallow"
+    },
+    "ar": {
+      "say": {
+        "ask": "من يقول موو؟",
+        "turn": "دورك! من هذا؟",
+        "praise": "مالو! أحسنت!"
+      },
+      "screen": {
+        "moo": "موو!",
+        "ask": "من يقول موو؟",
+        "turn": "من هذا؟",
+        "answer": "مالو"
+      },
+      "title": "من يقول موو؟ خمّن الحيوان 🐮",
+      "caption": "خمّن من! عندما يسأل تافي، دع طفلك يصيح بالجواب. ثم العبا في البيت: قلّد صوت حيوان وخمّنا من هو. من 18 شهرًا إلى 3 سنوات.",
+      "hashtags": "#أصوات_الحيوانات #ألغاز #تعليم_الأطفال #رياض_الأطفال #تعلم_العربية #TaviAndMallow"
+    }
+  }
+}

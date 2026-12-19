@@ -1,0 +1,67 @@
+{
+  "note": "Shared settings for every reel. A reel's own 'languages' entries add to or override these.",
+  "languages": {
+    "en": {
+      "voice": "en-US-AnaNeural",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "font": "Baloo2-ExtraBold.ttf",
+      "rtl": false,
+      "disclosure": "Animated with AI tools; lessons written and checked by people."
+    },
+    "es": {
+      "voice": "es-MX-DaliaNeural",
+      "rate": "+0%",
+      "pitch": "+25Hz",
+      "font": "Baloo2-ExtraBold.ttf",
+      "rtl": false,
+      "disclosure": "Animado con herramientas de IA; lecciones escritas y revisadas por personas."
+    },
+    "pt": {
+      "voice": "pt-BR-FranciscaNeural",
+      "rate": "+0%",
+      "pitch": "+25Hz",
+      "font": "Baloo2-ExtraBold.ttf",
+      "rtl": false,
+      "disclosure": "Animado com ferramentas de IA; lições escritas e revisadas por pessoas."
+    },
+    "hi": {
+      "voice": "hi-IN-SwaraNeural",
+      "rate": "+0%",
+      "pitch": "+25Hz",
+      "font": "Baloo2-ExtraBold.ttf",
+      "rtl": false,
+      "disclosure": "AI टूल्स से एनिमेट किया गया; पाठ लोगों द्वारा लिखे और जाँचे गए।"
+    },
+    "id": {
+      "voice": "id-ID-GadisNeural",
+      "rate": "+0%",
+      "pitch": "+25Hz",
+      "font": "Baloo2-ExtraBold.ttf",
+      "rtl": false,
+      "disclosure": "Dianimasikan dengan alat AI; pelajaran ditulis dan diperiksa oleh manusia."
+    },
+    "ar": {
+      "voice": "ar-SA-ZariyahNeural",
+      "rate": "-3%",
+      "pitch": "+25Hz",
+      "font": "BalooBhaijaan2-ExtraBold.ttf",
+      "rtl": true,
+      "disclosure": "رسوم متحركة بأدوات الذكاء الاصطناعي؛ الدروس كتبها وراجعها أشخاص."
+    }
+  },
+  "mallow": {
+    "moohoo": {
+      "voice": "en-US-GuyNeural",
+      "rate": "-10%",
+      "pitch": "-5Hz",
+      "text": "Moo-hoo!"
+    },
+    "moo": {
+      "voice": "en-US-GuyNeural",
+      "rate": "-15%",
+      "pitch": "-8Hz",
+      "text": "Moooo!"
+    }
+  }
+}

@@ -1,0 +1,387 @@
+{
+  "id": "reel-03-red",
+  "series": "Colour Drop",
+  "background": "sunny playroom with a red basket",
+  "status": "script ready; pictures not made yet",
+  "clips": {
+    "clip1": "backups/characters/reel-03-red/clip1.mp4",
+    "clip2": "backups/characters/reel-03-red/clip2.mp4",
+    "startFrame": "backups/characters/reel-03-red/start-frame.png"
+  },
+  "voiceDir": "reel-03",
+  "outDir": "backups/characters/reel-03-red/finished",
+  "points": {
+    "top": [
+      540,
+      330
+    ],
+    "q": [
+      540,
+      640
+    ],
+    "top2": [
+      540,
+      540
+    ]
+  },
+  "music": {
+    "bpm": 95,
+    "chords": [
+      "C",
+      "Am",
+      "F",
+      "G"
+    ],
+    "lead": "xylophone",
+    "melody": [
+      "G5",
+      "E5",
+      "G5",
+      "C6",
+      "A5",
+      "G5",
+      "E5",
+      "D5",
+      "C5",
+      "E5",
+      "G5",
+      "E5"
+    ]
+  },
+  "beats": [
+    {
+      "seg": "hook",
+      "clip": "clip1",
+      "from": 0.0,
+      "to": 1.0,
+      "say": [
+        "hook"
+      ],
+      "padAfter": 0.1,
+      "words": [
+        {
+          "key": "colour",
+          "at": "top",
+          "size": 260,
+          "fill": "#E53935"
+        }
+      ]
+    },
+    {
+      "seg": "drop1",
+      "clip": "clip1",
+      "from": 1.0,
+      "to": 3.2,
+      "say": [
+        "drop1"
+      ],
+      "padAfter": 0.3,
+      "words": [
+        {
+          "key": "colour",
+          "at": "top",
+          "size": 230,
+          "fill": "#E53935"
+        },
+        {
+          "key": "thing1",
+          "at": "top2",
+          "size": 140
+        }
+      ],
+      "sfx": [
+        {
+          "type": "plop",
+          "at": 1.4,
+          "gain": 0.7
+        }
+      ]
+    },
+    {
+      "seg": "drop2",
+      "clip": "clip1",
+      "from": 4.4,
+      "to": 6.6,
+      "say": [
+        "drop2"
+      ],
+      "padAfter": 0.3,
+      "words": [
+        {
+          "key": "colour",
+          "at": "top",
+          "size": 230,
+          "fill": "#E53935"
+        },
+        {
+          "key": "thing2",
+          "at": "top2",
+          "size": 140
+        }
+      ],
+      "sfx": [
+        {
+          "type": "plop",
+          "at": 1.4,
+          "gain": 0.7
+        }
+      ]
+    },
+    {
+      "seg": "drop3",
+      "clip": "clip2",
+      "from": 0.0,
+      "to": 1.8,
+      "say": [
+        "drop3"
+      ],
+      "padAfter": 0.25,
+      "words": [
+        {
+          "key": "colour",
+          "at": "top",
+          "size": 230,
+          "fill": "#E53935"
+        },
+        {
+          "key": "thing3",
+          "at": "top2",
+          "size": 140
+        }
+      ],
+      "sfx": [
+        {
+          "type": "plop",
+          "at": 1.2,
+          "gain": 0.7
+        }
+      ]
+    },
+    {
+      "seg": "turn",
+      "clip": "clip2",
+      "from": 2.0,
+      "to": 3.0,
+      "say": [
+        "turn"
+      ],
+      "voiceAt": 0.05,
+      "padAfter": 0.05,
+      "words": [
+        {
+          "key": "turn",
+          "at": "top",
+          "size": 150,
+          "until": "pause"
+        }
+      ]
+    },
+    {
+      "seg": "pause",
+      "clip": "clip2",
+      "freezeAt": 3.0,
+      "length": 2.5,
+      "minLength": 2.0,
+      "pause": true,
+      "words": [
+        {
+          "text": "?",
+          "at": "q",
+          "size": 330,
+          "fill": "#FFD23F",
+          "delay": 0.2
+        }
+      ]
+    },
+    {
+      "seg": "praise",
+      "clip": "clip2",
+      "from": 3.4,
+      "to": 6.0,
+      "say": [
+        "praise"
+      ],
+      "voiceAt": 0.1,
+      "padAfter": 0.05,
+      "praise": true,
+      "words": [
+        {
+          "key": "colour",
+          "at": "top",
+          "size": 240,
+          "maxW": 760,
+          "fill": "#E53935",
+          "until": "end",
+          "name": "answer"
+        },
+        {
+          "text": "✓",
+          "font": "symbol",
+          "size": 200,
+          "fill": "#2EB872",
+          "stroke": "#FFFFFF",
+          "nextTo": "answer",
+          "delay": 0.05,
+          "until": "end"
+        }
+      ]
+    }
+  ],
+  "pictures": {
+    "estimatedCredits": 22.5,
+    "startFrame": {
+      "model": "seedream_5_5",
+      "aspect": "9:16",
+      "credits": 1.5,
+      "references": [
+        "64c432ab-b004-44bb-8798-871f2686e1f9",
+        "b671ce53-d3da-42a1-955d-22b3b65c0abc",
+        "75235267-34cb-44ce-89db-f1ae6e35586b"
+      ],
+      "prompt": "Vertical 9:16 glossy 3D animated kids-show frame, bright cheerful preschool style, rich saturated but soft colours, warm light, depth of field keeps the characters sharp and the background slightly soft. A sunny playroom with warm cream walls, a soft lilac rug, a low white toy shelf and a big window with sunshine. Tavi, the small caramel-brown otter pup with cream face and tummy and a teal knitted scarf; Mallow, the big fluffy cream highland calf with tiny rounded horn nubs, a coral ribbon and a little gold bell, about twice Tavi's height. Both characters exactly as in the reference pictures, full bodies visible, soft contact shadows. Tavi stands in the lower middle beside a round woven basket that is a true bright red (#E53935), holding up a shiny true-red apple with both paws and smiling at the camera. On the rug next to the basket lie a small true-red toy car and one true-red sock. Mallow sits calmly at the right. Nothing else in the room is red. Keep the top third of the frame calm and uncluttered for on-screen words. No text, no logos, no people."
+    },
+    "clip1": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 8,
+      "credits": 12,
+      "startImage": "startFrame",
+      "prompt": "In a sunny playroom. The small otter gently drops the red apple into the red basket, then bends, picks up the small red toy car from the rug and gently drops it into the basket too. One object at a time, slow and calm. The big calf sits still, watching kindly. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "clip2": {
+      "model": "kling3_0",
+      "mode": "std",
+      "sound": "off",
+      "seconds": 6,
+      "credits": 9,
+      "startImage": "startFrame",
+      "endImage": "startFrame",
+      "prompt": "Same playroom. The small otter picks up the red sock and drops it into the red basket, then turns to face the camera and raises one paw beside its ear, listening and holding still. Then the big calf does one slow happy hop, its little gold bell swinging, and both settle back to their starting poses. Camera locked off, steady. Smooth, slow, toddler-friendly motion, one movement at a time, characters stay on model, no new characters, no text."
+    },
+    "afterClips": "Watch both clips, then set each beat's from/to (and the word points) to the real moments."
+  },
+  "note": "All three things and the basket must be a true red (#E53935), not orange or pink; colour-correct any that drift. The colour word is shown in red; the thing word under it in white.",
+  "languages": {
+    "en": {
+      "say": {
+        "hook": "Red!",
+        "drop1": "Red apple!",
+        "drop2": "Red car!",
+        "drop3": "Red sock!",
+        "turn": "Your turn! What colour?",
+        "praise": "Red! You did it!"
+      },
+      "screen": {
+        "colour": "red",
+        "thing1": "apple",
+        "thing2": "car",
+        "thing3": "sock",
+        "turn": "What colour?"
+      },
+      "title": "Red! Learn Colors for Toddlers 🍎",
+      "caption": "Colours: RED. Pause when Tavi asks and let your little one say \"red\". Then go on a red hunt at home: what else is red? Skill: naming colours, ages 2-3.",
+      "hashtags": "#learncolors #earlylearning #toddlerlearning #preschool #learnenglish #TaviAndMallow"
+    },
+    "es": {
+      "say": {
+        "hook": "¡Rojo!",
+        "drop1": "¡Manzana roja!",
+        "drop2": "¡Carro rojo!",
+        "drop3": "¡Calcetín rojo!",
+        "turn": "¡Tu turno! ¿Qué color es?",
+        "praise": "¡Rojo! ¡Lo lograste!"
+      },
+      "screen": {
+        "colour": "rojo",
+        "thing1": "manzana",
+        "thing2": "carro",
+        "thing3": "calcetín",
+        "turn": "¿Qué color?"
+      },
+      "title": "¡Rojo! Aprende los colores para niños pequeños 🍎",
+      "caption": "Colores: ROJO. Haz una pausa cuando Tavi pregunte y deja que tu peque diga \"rojo\". Luego busquen juntos en casa: ¿qué más es rojo? Habilidad: nombrar colores, de 2 a 3 años.",
+      "hashtags": "#aprendecolores #colores #aprendizajeinfantil #preescolar #aprenderjugando #TaviAndMallow"
+    },
+    "pt": {
+      "say": {
+        "hook": "Vermelho!",
+        "drop1": "Maçã vermelha!",
+        "drop2": "Carro vermelho!",
+        "drop3": "Meia vermelha!",
+        "turn": "Sua vez! Que cor é?",
+        "praise": "Vermelho! Você conseguiu!"
+      },
+      "screen": {
+        "colour": "vermelho",
+        "thing1": "maçã",
+        "thing2": "carro",
+        "thing3": "meia",
+        "turn": "Que cor?"
+      },
+      "title": "Vermelho! Aprenda as cores para crianças pequenas 🍎",
+      "caption": "Cores: VERMELHO. Faça uma pausa quando o Tavi perguntar e deixe seu pequeno dizer \"vermelho\". Depois façam uma caça ao vermelho em casa: o que mais é vermelho? Habilidade: nomear cores, de 2 a 3 anos.",
+      "hashtags": "#aprendendoascores #cores #educacaoinfantil #criancas #aprenderbrincando #TaviAndMallow"
+    },
+    "hi": {
+      "say": {
+        "hook": "लाल!",
+        "drop1": "लाल सेब!",
+        "drop2": "लाल गाड़ी!",
+        "drop3": "लाल मोज़ा!",
+        "turn": "तुम्हारी बारी! कौन सा रंग?",
+        "praise": "लाल! शाबाश!"
+      },
+      "screen": {
+        "colour": "लाल",
+        "thing1": "सेब",
+        "thing2": "गाड़ी",
+        "thing3": "मोज़ा",
+        "turn": "कौन सा रंग?"
+      },
+      "title": "लाल! छोटे बच्चों के लिए रंग सीखें 🍎",
+      "caption": "रंग: लाल। जब टावी पूछे तो रुकें और अपने बच्चे को \"लाल\" कहने दें। फिर घर में लाल चीज़ें ढूँढें: और क्या-क्या लाल है? कौशल: रंगों के नाम, उम्र 2-3 साल।",
+      "hashtags": "#रंगसीखें #रंग #बच्चोंकीपढ़ाई #preschool #learnhindi #TaviAndMallow"
+    },
+    "id": {
+      "say": {
+        "hook": "Merah!",
+        "drop1": "Apel merah!",
+        "drop2": "Mobil merah!",
+        "drop3": "Kaus kaki merah!",
+        "turn": "Giliranmu! Warna apa?",
+        "praise": "Merah! Kamu hebat!"
+      },
+      "screen": {
+        "colour": "merah",
+        "thing1": "apel",
+        "thing2": "mobil",
+        "thing3": "kaus kaki",
+        "turn": "Warna apa?"
+      },
+      "title": "Merah! Belajar Warna untuk Balita 🍎",
+      "caption": "Warna: MERAH. Berhenti sebentar saat Tavi bertanya dan biarkan si kecil bilang \"merah\". Lalu cari benda merah di rumah bersama: apa lagi yang merah? Keterampilan: menyebut warna, usia 2-3 tahun.",
+      "hashtags": "#belajarwarna #warna #belajaranak #balita #paud #TaviAndMallow"
+    },
+    "ar": {
+      "say": {
+        "hook": "أحمر!",
+        "drop1": "تفاحة حمراء!",
+        "drop2": "سيارة حمراء!",
+        "drop3": "جورب أحمر!",
+        "turn": "دورك! ما اللون؟",
+        "praise": "أحمر! أحسنت!"
+      },
+      "screen": {
+        "colour": "أحمر",
+        "thing1": "تفاحة",
+        "thing2": "سيارة",
+        "thing3": "جورب",
+        "turn": "ما اللون؟"
+      },
+      "title": "أحمر! تعلّم الألوان للأطفال الصغار 🍎",
+      "caption": "الألوان: الأحمر. توقّف عندما يسأل تافي ودع طفلك يقول \"أحمر\". ثم ابحثا في البيت: ما الأشياء الحمراء الأخرى؟ المهارة: تسمية الألوان، من سنتين إلى 3 سنوات.",
+      "hashtags": "#تعلم_الألوان #الألوان #تعليم_الأطفال #رياض_الأطفال #تعلم_العربية #TaviAndMallow"
+    }
+  }
+}
