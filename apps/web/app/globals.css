@@ -7247,3 +7247,28 @@ label.ads-check {
 .reach-caption { display: grid; gap: 0.4rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 12px; }
 .reach-caption p { white-space: pre-wrap; }
 .reach-caption form { justify-self: start; }
+
+/* --- engagement agent: "Talk with people" --------------------------------- */
+.talk-section { margin: 1rem 0 0.4rem; font-size: 0.9rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.6rem; }
+.talk-cap { font-size: 0.75rem; font-weight: 500; color: var(--muted); }
+.talk-empty { color: var(--muted); font-size: 0.85rem; margin: 0; }
+.talk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.talk-card { border: 1px solid var(--line); border-radius: 12px; padding: 0.7rem; display: grid; gap: 0.45rem; min-width: 0; }
+.talk-head { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: baseline; font-size: 0.82rem; min-width: 0; }
+.talk-platform { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.08rem 0.45rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.talk-card[data-platform='YOUTUBE'] .talk-platform { color: var(--crit); }
+.talk-card[data-platform='INSTAGRAM'] .talk-platform { color: var(--accent); }
+.talk-what { color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+.talk-quote { margin: 0; padding: 0.35rem 0.6rem; border-left: 3px solid var(--line); color: var(--fg); font-size: 0.88rem; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; max-height: 7.5em; overflow: hidden; }
+.talk-error { margin: 0; font-size: 0.8rem; color: var(--crit); overflow-wrap: anywhere; }
+.talk-form { display: grid; gap: 0.45rem; }
+.talk-form textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.9rem; resize: vertical; min-height: 3.2em; }
+.talk-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.talk-actions form { margin: 0; }
+.talk-settle button.ghost { background: transparent; border: 1px solid var(--line); color: var(--muted); padding: 0.3rem 0.7rem; font-size: 0.8rem; }
+.talk-link-form { margin-top: 1rem; display: grid; gap: 0.5rem; border: 1px dashed var(--line); border-radius: 12px; padding: 0.7rem; }
+.talk-link-form label { display: grid; gap: 0.2rem; font-size: 0.82rem; color: var(--muted); }
+.talk-link-form input { width: 100%; box-sizing: border-box; }
+.talk-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; font-size: 0.82rem; }
+.talk-recent li { display: flex; flex-wrap: wrap; gap: 0.2rem 0.4rem; align-items: baseline; min-width: 0; }
+.talk-recent-text { color: var(--muted); overflow-wrap: anywhere; min-width: 0; }

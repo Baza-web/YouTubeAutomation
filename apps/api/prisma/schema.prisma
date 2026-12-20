@@ -182,10 +182,13 @@ model Brand {
   reachNotes            String?
   reachNotesAt          DateTime?
   reachNotesPosts       Int       @default(0)
+  /// Engagement agent: when it last looked for related YouTube videos (once a day).
+  outreachSearchedAt    DateTime?
   nonFollowerShare      Float?
   nonFollowerShareAt    DateTime?
   postMeasurements  PostMeasurement[]
   agentRuns         AgentRun[]
+  engagementTasks   EngagementTask[]
 }
 
 // What the timing agent currently believes about one brand's account on
@@ -276,12 +279,49 @@ model AgentRun {
   id      String   @id @default(cuid())
   brandId String
   brand   Brand    @relation(fields: [brandId], references: [id])
-  // "TIMING" | "NICHE" | "LEARNING"
+  // "TIMING" | "NICHE" | "LEARNING" | "REACH" | "ENGAGE"
   agent   String
   ranAt   DateTime @default(now())
   summary String
 
   @@index([brandId, agent, ranAt])
+}
+
+// One piece of work for the engagement agent (Human Studio): a reply to a
+// comment on one of the brand's own posts (REPLY), or a comment on a related
+// post by someone else (OUTREACH). The agent only ever drafts. Nothing is
+// posted until the owner presses the button for that one draft; Instagram
+// and Facebook outreach is never posted by the app at all (the owner copies
+// it and posts it by hand). See agents/engagement-agent.ts.
+model EngagementTask {
+  id           String    @id @default(cuid())
+  brandId      String
+  brand        Brand     @relation(fields: [brandId], references: [id])
+  // REPLY | OUTREACH
+  kind         String
+  // YOUTUBE | INSTAGRAM | FACEBOOK
+  platform     String
+  // The comment (REPLY) or post/video (OUTREACH) this answers.
+  targetId     String
+  targetUrl    String?
+  targetAuthor String?
+  // The comment text, or the other post's title / caption.
+  targetText   String
+  // REPLY: the brand's own post the comment sits under.
+  postId       String?
+  postTitle    String?
+  // YouTube OUTREACH: the other channel's id (needed to comment).
+  channelId    String?
+  draft        String
+  // DRAFT | POSTED | DONE_BY_HAND | SKIPPED | FAILED
+  status       String    @default("DRAFT")
+  postedId     String?
+  error        String?
+  createdAt    DateTime  @default(now())
+  decidedAt    DateTime?
+
+  @@unique([brandId, platform, kind, targetId])
+  @@index([brandId, status, createdAt])
 }
 
 // One per brand. Feeds the AI brainstorm step (ContentPipelineService.brainstorm)

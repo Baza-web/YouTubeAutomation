@@ -25,6 +25,10 @@ import {
   endReshuffleFill,
   refreshClipTaste,
   requeueOffTopicDriveClip,
+  postEngagementTask,
+  settleEngagementTask,
+  draftOutreachForLink,
+  EngagementRefusedError,
   markDriveClipOwnerRemoved,
   driveFileForItem,
   ensureRulingsMatchNiche,
@@ -1882,4 +1886,66 @@ export async function retryPublishContent(formData: FormData) {
   }
 
   revalidatePath('/');
+}
+
+// ---------------------------------------------------------------- engagement agent (Human Studio)
+
+/**
+ * "Post reply" / "Post comment" on one of the engagement agent's drafts.
+ * The owner's press is the approval: exactly this one draft, with the text
+ * as it stands in the box, is posted from the brand's own account. Only
+ * YouTube comments and replies on the brand's own Instagram / Facebook posts
+ * go through the app — the agent refuses anything else.
+ */
+export async function postEngagement(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const taskId = String(formData.get('taskId') ?? '');
+  const text = String(formData.get('text') ?? '').replace(/\r\n?/g, '\n').trim();
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+  let notice: string;
+  let failed = false;
+  try {
+    const result = await postEngagementTask(brand.id, taskId, text);
+    notice = result.message;
+    failed = result.status !== 'POSTED';
+  } catch (err) {
+    if (!(err instanceof EngagementRefusedError)) console.error('[postEngagement]', brand.slug, err);
+    notice = err instanceof Error ? err.message : String(err);
+    failed = true;
+  }
+  revalidatePath(back);
+  redirect(`${back}?${failed ? 'error' : 'notice'}=${encodeURIComponent(notice)}#talk`);
+}
+
+/** "Skip" or "I posted it" on a draft. Nothing is sent anywhere. */
+export async function settleEngagement(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const taskId = String(formData.get('taskId') ?? '');
+  const outcome = formData.get('outcome') === 'DONE_BY_HAND' ? 'DONE_BY_HAND' : 'SKIPPED';
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+  const done = await settleEngagementTask(brand.id, taskId, outcome);
+  revalidatePath(back);
+  redirect(
+    `${back}?notice=${encodeURIComponent(done ? (outcome === 'DONE_BY_HAND' ? 'Marked as posted.' : 'Put aside.') : 'That one was already settled.')}#talk`,
+  );
+}
+
+/** "Draft a comment" for a post link the owner pasted. Drafts only. */
+export async function draftOutreachFromLink(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const link = String(formData.get('link') ?? '').slice(0, 500);
+  const about = String(formData.get('about') ?? '').slice(0, 500);
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+  const result = await draftOutreachForLink(brand.id, link, about).catch((err) => {
+    console.error('[draftOutreachFromLink]', brand.slug, err);
+    return { ok: false, message: 'Could not draft a comment just now. Try again in a minute.' };
+  });
+  revalidatePath(back);
+  redirect(`${back}?${result.ok ? 'notice' : 'error'}=${encodeURIComponent(result.message)}#talk`);
 }

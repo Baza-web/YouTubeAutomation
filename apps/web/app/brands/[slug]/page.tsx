@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { prisma, socialConnectionService, moodboardService, listDriveFolders, driveFolderNamesById, brandDriveFolders, listOffTopicDriveClips, bestTimeService, agentStatus, driveScanProgress } from '@baza/api';
+import { prisma, socialConnectionService, moodboardService, listDriveFolders, driveFolderNamesById, brandDriveFolders, listOffTopicDriveClips, bestTimeService, agentStatus, driveScanProgress, OUTREACH_POSTS_PER_DAY } from '@baza/api';
 import type { FacebookPageOption } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { BrandEngine } from '../../brand-engine';
@@ -109,7 +109,7 @@ export default async function BrandEnginePage({
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   // What the timing agent believes about this brand's accounts, and the
   // next strong free time on each platform (prefills "Post at").
-  const [bestTimes, suggestedTimes, timingAgent, nicheAgent, learningAgent, reachAgent] = await Promise.all([
+  const [bestTimes, suggestedTimes, timingAgent, nicheAgent, learningAgent, reachAgent, engageAgent, talk] = await Promise.all([
     bestTimeService.viewsForBrand(brand),
     bestTimeService.suggestTimes(brand, [...new Set(brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').map((item) => item.platform as Platform))]),
     // What the two background agents last did here — the "on duty" strips.
@@ -117,6 +117,19 @@ export default async function BrandEnginePage({
     brand.contentMode === 'DRIVE_LIBRARY' ? agentStatus(brand.id, 'NICHE').catch(() => null) : Promise.resolve(null),
     brand.contentMode === 'AUTOMATED' ? agentStatus(brand.id, 'LEARNING').catch(() => null) : Promise.resolve(null),
     brand.contentMode === 'DRIVE_LIBRARY' ? agentStatus(brand.id, 'REACH').catch(() => null) : Promise.resolve(null),
+    brand.contentMode === 'DRIVE_LIBRARY' ? agentStatus(brand.id, 'ENGAGE').catch(() => null) : Promise.resolve(null),
+    // The engagement agent's drafts (replies and outreach) for the "Talk with people" panel.
+    brand.contentMode === 'DRIVE_LIBRARY'
+      ? Promise.all([
+          prisma.engagementTask.findMany({ where: { brandId: brand.id, status: { in: ['DRAFT', 'FAILED'] } }, orderBy: { createdAt: 'desc' }, take: 40 }),
+          prisma.engagementTask.findMany({ where: { brandId: brand.id, status: { in: ['POSTED', 'DONE_BY_HAND'] } }, orderBy: { decidedAt: 'desc' }, take: 5 }),
+          prisma.engagementTask.count({
+            where: { brandId: brand.id, kind: 'OUTREACH', platform: 'YOUTUBE', status: 'POSTED', decidedAt: { gte: new Date(Date.now() - 86_400_000) } },
+          }),
+        ])
+          .then(([open, recent, outreachToday]) => ({ open, recent, outreachToday, outreachCap: OUTREACH_POSTS_PER_DAY }))
+          .catch(() => null)
+      : Promise.resolve(null),
   ]);
   const countOf = (...statuses: string[]) => brand.contentItems.filter((item) => statuses.includes(item.status)).length;
   const tabs: BrandTab[] = [
@@ -201,6 +214,8 @@ export default async function BrandEnginePage({
         nicheAgent={nicheAgent}
         learningAgent={learningAgent}
         reachAgent={reachAgent}
+        engageAgent={engageAgent}
+        talk={talk}
         moodboard={moodboard}
         driveFolders={driveFolders}
         offTopicClips={offTopicClips}

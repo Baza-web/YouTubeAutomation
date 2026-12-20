@@ -99,6 +99,17 @@ export { runLearningPass, learnFromPosts, parsePerformanceNotes, loadMeasuredPos
 export type { PerformanceNotes, PostVerdict, LearningPass } from './agents/performance-learning.js';
 export { runReachPass, reachPassForBrand, parseReachCheck, parseReachNotes, checkWaitingVideos } from './agents/reach-agent.js';
 export type { ReachCheck, ReachNotes, ReachPass } from './agents/reach-agent.js';
+export {
+  runEngagePass,
+  engagePassForBrand,
+  postEngagementTask,
+  settleEngagementTask,
+  draftOutreachForLink,
+  parsePostLink,
+  EngagementRefusedError,
+  OUTREACH_POSTS_PER_DAY,
+} from './agents/engagement-agent.js';
+export type { EngagePass, EngagementKind, EngagementStatus } from './agents/engagement-agent.js';
 export type { AgentStatus, AgentName } from './agents/agent-run.js';
 export { planSchedule, topHoursByWeekday } from './schedule/schedule-planner.js';
 export { TIME_ZONE_CHOICES, WEEKDAY_NAMES, formatLocal, isValidTimeZone, timeZoneLabel, localParts } from './schedule/time-zone.js';

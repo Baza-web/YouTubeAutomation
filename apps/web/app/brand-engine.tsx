@@ -115,6 +115,8 @@ import { CopyCaption, VideoForTikTok } from './tiktok-by-hand';
 import { TIKTOK_HAND_STATUSES, tiktokFileName, tiktokHandPostedAt } from './tiktok-hand-mark';
 import { parseClipEdit } from './clip-edit-types';
 import { Icon, PlatformMarks, type IconName } from './icons';
+import { TalkPanel } from './talk-panel';
+import type { EngagementTask } from '@prisma/client';
 import { SubmitButton, AutoRefresh, CopyLink } from './ui';
 import { ReshuffleButton, ReshuffleFill } from './reshuffle';
 import { BrandTabController } from './brand-tabs';
@@ -141,6 +143,8 @@ export function BrandEngine({
   nicheAgent = null,
   learningAgent = null,
   reachAgent = null,
+  engageAgent = null,
+  talk = null,
   parkedClips = 0,
   driveScan = null,
   initialTab = 'review',
@@ -165,6 +169,9 @@ export function BrandEngine({
   learningAgent?: AgentStatus | null;
   /** Human Studio: the reach agent's last rounds. */
   reachAgent?: AgentStatus | null;
+  /** Human Studio: the engagement agent's last rounds, and its drafts. */
+  engageAgent?: AgentStatus | null;
+  talk?: { open: EngagementTask[]; recent: EngagementTask[]; outreachToday: number; outreachCap: number } | null;
   /** Human Studio: Drive clips set aside by "Reshuffle", waiting for their turn to come back (page.tsx counts them). */
   parkedClips?: number;
   /** How far the search through the folders inside the main Drive folder has got (Human Studio). */
@@ -479,6 +486,26 @@ export function BrandEngine({
               )}
             </div>
           </details>
+        )}
+
+        {isHumanStudio && (
+          <AgentStrip
+            name="Engagement agent"
+            icon="users"
+            status={engageAgent}
+            everyMinutes={60}
+            job={
+              <>
+                Keeps you talking with people: drafts replies to new comments on your posts, and once a day finds related
+                YouTube videos by other channels and drafts a comment for each. Nothing is posted until you press its button.
+              </>
+            }
+            idle="Starts within the hour: it reads the comments on your recent posts."
+          />
+        )}
+
+        {isHumanStudio && talk && (
+          <TalkPanel brandId={brand.id} open={talk.open} recent={talk.recent} outreachToday={talk.outreachToday} outreachCap={talk.outreachCap} />
         )}
 
         {(isHumanStudio || isAiStudio) && (
