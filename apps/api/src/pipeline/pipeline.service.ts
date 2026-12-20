@@ -1,3 +1,4 @@
+import { loadPerformanceNotes, performanceBrief } from '../agents/performance-learning.js';
 import { prisma } from '../prisma/client.js';
 import { generateAiVideoClip, buildAiVideoPrompt, isAiVideoConfigured } from '../render/ai-video-clip.js';
 import { placementLabel, platformHasPlacements, publishUnits, resolvePlacements } from '@baza/shared';
@@ -121,7 +122,9 @@ export class ContentPipelineService {
    */
   async generateScript(contentItemId: string) {
     const item = await this.contentRepo.findById(contentItemId);
-    let scriptText = await this.scriptWriter.writeScript(item.topic, this.brandNiche, this.brandAudience);
+    // What this brand's posted videos showed (performance-learning.ts). Best effort.
+    const lessons = performanceBrief(await loadPerformanceNotes(this.brandId).catch(() => null));
+    let scriptText = await this.scriptWriter.writeScript(item.topic, this.brandNiche, this.brandAudience, undefined, lessons);
     await logActivity(contentItemId, 'Content Creator', 'Wrote the script', item.topic);
 
     const moodboard = await prisma.moodboard.findUnique({ where: { brandId: this.brandId } });
@@ -135,7 +138,7 @@ export class ContentPipelineService {
 
     if (!review.approved) {
       await logActivity(contentItemId, 'Manager', 'Flagged the script for a revision', review.feedback);
-      scriptText = await this.scriptWriter.writeScript(item.topic, this.brandNiche, this.brandAudience, review.feedback);
+      scriptText = await this.scriptWriter.writeScript(item.topic, this.brandNiche, this.brandAudience, review.feedback, lessons);
       await logActivity(contentItemId, 'Content Creator', 'Revised the script to address Manager feedback', review.feedback);
     } else {
       await logActivity(contentItemId, 'Manager', 'Approved', review.feedback);

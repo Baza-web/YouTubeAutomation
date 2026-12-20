@@ -18,7 +18,12 @@ export interface ScriptWriter {
    * on a first draft that got flagged — a real adapter should address it,
    * not just regenerate blind. Omitted on the normal first-draft call.
    */
-  writeScript(topic: string, brandNiche: string, audience: Audience, revisionNote?: string): Promise<string>;
+  /**
+   * `lessons`, when present, are what this brand's posted videos showed
+   * (agents/performance-learning.ts) — a real adapter should write the new
+   * script the way the stronger videos were written.
+   */
+  writeScript(topic: string, brandNiche: string, audience: Audience, revisionNote?: string, lessons?: string[]): Promise<string>;
 }
 
 export interface VideoRenderer {

@@ -37,6 +37,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/learning",
+      "schedule": "47 * * * *"
+    },
+    {
       "path": "/api/cron/duplicate-watch",
       "schedule": "3,18,33,48 * * * *"
     }

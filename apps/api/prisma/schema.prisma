@@ -166,6 +166,14 @@ model Brand {
   // requests at once do not both write the same batch.
   skippedTopics       String?
   fillBusyUntil       DateTime?
+  // The learning agent (agents/performance-learning.ts). After posts have
+  // been out a day it compares each one with this brand's own other posts
+  // and writes down why it did well or badly — a JSON note the idea and
+  // script writers read before the next video. `performanceNotesPosts` is
+  // how many measured posts the note was written from.
+  performanceNotes      String?
+  performanceNotesAt    DateTime?
+  performanceNotesPosts Int       @default(0)
   postMeasurements  PostMeasurement[]
   agentRuns         AgentRun[]
 }
@@ -251,7 +259,7 @@ model AgentRun {
   id      String   @id @default(cuid())
   brandId String
   brand   Brand    @relation(fields: [brandId], references: [id])
-  // "TIMING" | "NICHE"
+  // "TIMING" | "NICHE" | "LEARNING"
   agent   String
   ranAt   DateTime @default(now())
   summary String

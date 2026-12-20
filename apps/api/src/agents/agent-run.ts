@@ -1,6 +1,6 @@
 import { prisma } from '../prisma/client.js';
 
-export type AgentName = 'TIMING' | 'NICHE';
+export type AgentName = 'TIMING' | 'NICHE' | 'LEARNING';
 
 const KEEP_DAYS = 14;
 

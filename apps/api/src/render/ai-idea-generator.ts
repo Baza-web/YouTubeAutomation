@@ -46,6 +46,11 @@ uses and turns down. Learn from it:
   stay away from it. One reject alone says nothing about a kind.
 - Lean toward the kinds of idea the owner approved, with a fresh subject
   each time.
+You may also be given what this channel's POSTED videos showed: which
+did better or worse than the channel's own other videos, and why. Use it:
+write the next ideas, titles and captions the way the stronger videos were
+written, and steer away from what the weaker ones did. Early evidence is a
+hint, not a rule.
 The history never widens the niche: an idea outside the niche is still
 out, whatever was approved before.`;
 

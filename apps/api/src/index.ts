@@ -95,6 +95,8 @@ export type { BestTimeView, ScheduleMove, TimingPass } from './schedule/best-tim
 export { buildEvidence, postFactors, relativeResults, evidenceKey } from './schedule/evidence.js';
 export type { Evidence, OwnPost, AccountNumbers } from './schedule/evidence.js';
 export { agentStatus, noteAgentRun } from './agents/agent-run.js';
+export { runLearningPass, learnFromPosts, parsePerformanceNotes, loadMeasuredPosts, MIN_POSTS_TO_LEARN } from './agents/performance-learning.js';
+export type { PerformanceNotes, PostVerdict, LearningPass } from './agents/performance-learning.js';
 export type { AgentStatus, AgentName } from './agents/agent-run.js';
 export { planSchedule, topHoursByWeekday } from './schedule/schedule-planner.js';
 export { TIME_ZONE_CHOICES, WEEKDAY_NAMES, formatLocal, isValidTimeZone, timeZoneLabel, localParts } from './schedule/time-zone.js';

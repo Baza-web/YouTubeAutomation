@@ -8,6 +8,8 @@ import {
   PER_FOLDER_LIMIT,
   TASTE_REFRESH_EVERY,
   parseClipTaste,
+  parsePerformanceNotes,
+  MIN_POSTS_TO_LEARN,
   parseSkippedTopics,
   isAiVideoConfigured,
   aiVideoProviderName,
@@ -135,6 +137,7 @@ export function BrandEngine({
   suggestedTimes = {},
   timingAgent = null,
   nicheAgent = null,
+  learningAgent = null,
   parkedClips = 0,
   driveScan = null,
   initialTab = 'review',
@@ -155,6 +158,8 @@ export function BrandEngine({
   /** What the two background agents last did for this brand (page.tsx loads them). */
   timingAgent?: AgentStatus | null;
   nicheAgent?: AgentStatus | null;
+  /** AI Studio: the learning agent's last rounds. */
+  learningAgent?: AgentStatus | null;
   /** Human Studio: Drive clips set aside by "Reshuffle", waiting for their turn to come back (page.tsx counts them). */
   parkedClips?: number;
   /** How far the search through the folders inside the main Drive folder has got (Human Studio). */
@@ -293,6 +298,9 @@ export function BrandEngine({
   const taste = isHumanStudio || isAiStudio ? parseClipTaste(brand.clipTaste) : null;
   // AI Studio: titles of videos removed with Reshuffle, kept so the same idea is not made twice.
   const skippedIdeas = isAiStudio ? parseSkippedTopics(brand.skippedTopics).length : 0;
+  // AI Studio: what the learning agent worked out from the brand's own posted videos.
+  const lessons = isAiStudio ? parsePerformanceNotes(brand.performanceNotes) : null;
+  const RESULT_LABEL = { ABOVE: 'Did better', AVERAGE: 'About usual', BELOW: 'Did worse' } as const;
 
   return (
     <div className="tabs-root" data-tab={initialTab} suppressHydrationWarning>
@@ -457,6 +465,83 @@ export function BrandEngine({
                 <p className="taste-note">
                   A video you reject is never loaded on this brand again, and neither is a second copy of the same file. A
                   reshuffle teaches the agent nothing — only approving or rejecting does.
+                </p>
+              )}
+            </div>
+          </details>
+        )}
+
+        {isAiStudio && (
+          <AgentStrip
+            name="Learning agent"
+            icon="chart"
+            status={learningAgent}
+            everyMinutes={60}
+            job={<>Measures every posted video a day after it goes out, works out why it did well or badly, and teaches the next idea and script.</>}
+            idle="Starts within the hour. The first lessons come once two posted videos have been measured."
+          />
+        )}
+
+        {isAiStudio && (
+          <details className="taste-fold learn-fold" id="lessons" open={!!lessons}>
+            <summary>
+              <Icon name="chart" size={15} />
+              <span>What your posted videos taught the studio</span>
+              <span className="taste-count">
+                {brand.performanceNotesPosts > 0 ? `${brand.performanceNotesPosts} video${brand.performanceNotesPosts === 1 ? '' : 's'} compared` : 'not yet'}
+              </span>
+              <Icon name="chevron" size={14} className="taste-chevron" />
+            </summary>
+            <div className="taste-body">
+              {lessons ? (
+                <>
+                  <p>{lessons.summary}</p>
+                  {lessons.working.length > 0 && (
+                    <div className="learn-list is-good">
+                      <strong>Working</strong>
+                      <ul>{lessons.working.map((line) => <li key={line}>{line}</li>)}</ul>
+                    </div>
+                  )}
+                  {lessons.notWorking.length > 0 && (
+                    <div className="learn-list is-bad">
+                      <strong>Not working</strong>
+                      <ul>{lessons.notWorking.map((line) => <li key={line}>{line}</li>)}</ul>
+                    </div>
+                  )}
+                  {lessons.nextTime.length > 0 && (
+                    <div className="learn-list is-next">
+                      <strong>Next video will</strong>
+                      <ul>{lessons.nextTime.map((line) => <li key={line}>{line}</li>)}</ul>
+                    </div>
+                  )}
+                  {lessons.posts.length > 0 && (
+                    <ul className="learn-posts">
+                      {lessons.posts.map((post) => (
+                        <li key={post.id} data-result={post.result}>
+                          <span className="learn-badge">{RESULT_LABEL[post.result]}</span>
+                          <span className="learn-title">{post.title}</span>
+                          {post.why && <span className="learn-why">{post.why}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="taste-note">
+                    {lessons.confidence === 'LOW'
+                      ? 'Early days: only a few videos to compare, so treat these as hints. '
+                      : lessons.confidence === 'MEDIUM'
+                        ? 'A fair amount of evidence so far. '
+                        : 'Strong evidence across many videos. '}
+                    Each video is compared at the same age (about a day after posting) with this channel's own other
+                    videos{brand.performanceNotesAt ? `; last updated ${ago(brand.performanceNotesAt)}` : ''}. The studio
+                    reads this before it writes every new idea and script. YouTube does not share watch time with apps, so
+                    it judges by views, likes and comments.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  Still learning. Each video is measured about a day after it is posted; once {MIN_POSTS_TO_LEARN} have been
+                  measured, the agent compares them and writes down why the stronger ones did better. Those lessons shape
+                  the next idea and script for this channel only.
                 </p>
               )}
             </div>

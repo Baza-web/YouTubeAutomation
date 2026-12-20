@@ -58,13 +58,15 @@ export interface AIScriptWriterOptions {
 export class AIScriptWriter implements ScriptWriter {
   constructor(private readonly opts: AIScriptWriterOptions) {}
 
-  async writeScript(topic: string, brandNiche: string, audience: Audience, revisionNote?: string): Promise<string> {
+  async writeScript(topic: string, brandNiche: string, audience: Audience, revisionNote?: string, lessons?: string[]): Promise<string> {
     const system =
       audience === 'MADE_FOR_KIDS' ? `${DIRECTOR_SYSTEM_PROMPT}\n\n${KIDS_SAFETY_ADDENDUM}` : DIRECTOR_SYSTEM_PROMPT;
 
+    // What this channel's posted videos showed — the strong ones are the model to follow.
+    const learned = lessons && lessons.length ? `\n\nWhat this channel's posted videos have shown so far (follow what worked, avoid what did not):\n${lessons.join('\n')}` : '';
     const userContent = revisionNote
-      ? `Brand niche: ${brandNiche}\nTopic: "${topic}"\n\nYou already wrote a draft of this script, and the studio's manager flagged it: "${revisionNote}"\n\nWrite a corrected script that actually addresses that feedback.`
-      : `Brand niche: ${brandNiche}\nTopic: "${topic}"\n\nWrite the script.`;
+      ? `Brand niche: ${brandNiche}\nTopic: "${topic}"${learned}\n\nYou already wrote a draft of this script, and the studio's manager flagged it: "${revisionNote}"\n\nWrite a corrected script that actually addresses that feedback.`
+      : `Brand niche: ${brandNiche}\nTopic: "${topic}"${learned}\n\nWrite the script.`;
 
     const response = await fetch(ANTHROPIC_API_URL, {
       method: 'POST',
