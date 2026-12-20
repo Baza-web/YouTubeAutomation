@@ -1,247 +1,121 @@
-# Gem & Glow: the first 10 English scripts
+# Gem & Glow: the first 10 English scripts (15 seconds each)
 
-These are 35–45 second Shorts and Reels for the "AI version of me" teaching channel. **No credits have been spent on them.**
+These are 15-second Shorts and Reels for the "AI version of me" teaching channel. **No credits have been spent on them.**
 
 ## How each video is built
-- **YOU (clone)**: your AI clone speaks to the camera. There are two short clips per video: the hook and the closing line. Each stays well under 30 seconds.
-- **VOICE over GEMS**: your cloned voice plays over real footage of real stones. The footage comes from your Drive or your phone, never from AI.
-- **TEXT**: the words that appear on screen.
-- **Every caption ends with:** "This is an AI version of me, made with my own face and voice. The gems are real."
+Each script has about 35–40 spoken words.
 
-## Before posting, please check every script
-You are the expert the channel speaks for, so read each script before it is used. Nothing here should be posted until you have approved it in the Review queue.
+| Time | What's on screen |
+|---|---|
+| 0–4 s | **YOU (clone):** your AI clone says the hook to the camera |
+| 4–12 s | **VOICE over GEMS:** your cloned voice over real gem footage, plus **TEXT** on screen |
+| 12–15 s | **YOU (clone):** the closing line |
 
-The facts follow standard gemology references: the GIA Gem Encyclopedia and the GIA, Gübelin and SSEF lab guides. Points where the trade disagrees are marked **Check**.
+- Every caption ends with: "This is an AI version of me, made with my own face and voice. The gems are real."
+- The gems are always real footage from your Drive or your phone, never AI.
+- You approve every script in the Review queue before anything is made or posted.
+- **Check** marks a point for you to decide.
 
 ---
 
 ## 1. Ruby and sapphire are the same stone
+- **YOU:** "Ruby and sapphire are the same stone."
+- **VOICE over GEMS:** "Both are corundum. Chromium makes it red: ruby. Every other colour is sapphire."
+- **TEXT:** Same mineral: CORUNDUM · Red = ruby · Every other colour = sapphire
+- **YOU:** "Follow for the next gem."
+- **GEMS:** a ruby next to a blue sapphire, then a row of colours
+- **CAPTION:** Ruby and sapphire: one mineral, two names. #gemology #sapphire #ruby
 
-**YOU:** "Ruby and sapphire are the same stone. Seriously."
+## 2. Heated or unheated?
+- **YOU:** "Buying a sapphire? Ask one question."
+- **VOICE over GEMS:** "Is it heated? Most are. That's normal if it's disclosed. Unheated costs more."
+- **TEXT:** Ask: heated or unheated? · Heating is common · Unheated costs more
+- **YOU:** "Heated isn't bad. Hidden is."
+- **GEMS:** a sapphire under the loupe
+- **CAPTION:** The one question to ask before buying a sapphire. #sapphire #gembuying
 
-**VOICE over GEMS:**
-"Both are a mineral called corundum. A tiny trace of chromium turns it red, and we call it ruby. Every other colour is sapphire: blue from iron and titanium, plus yellow, pink, green, even colourless. That's why they're equally hard: 9 on the hardness scale, second only to diamond."
+## 3. The glass-filled ruby
+- **YOU:** "This ruby looks perfect. Here's the catch."
+- **VOICE over GEMS:** "Some rubies have cracks filled with lead glass. Look for blue flashes and round bubbles."
+- **TEXT:** Glass-filled ruby · Blue or orange flashes · Round gas bubbles
+- **YOU:** "Always ask if it's filled."
+- **GEMS:** a filled ruby under the loupe
+- **CAPTION:** How to spot a glass-filled ruby. #ruby #gemology
+- **Check:** only show a real filled stone.
 
-**TEXT:**
-- Same mineral: CORUNDUM
-- Red = ruby (chromium)
-- Every other colour = sapphire
-- Hardness 9
+## 4. Real gem or glass?
+- **YOU:** "Real gem, or just glass?"
+- **VOICE over GEMS:** "Glass shows worn facet edges, round bubbles and swirls. Lab-grown? Only a lab can tell."
+- **TEXT:** Worn edges · Round bubbles · Swirls = glass · Lab-grown needs a lab
+- **YOU:** "When in doubt, test it."
+- **GEMS:** glass next to a real gem, both under the loupe
+- **CAPTION:** Three quick signs of glass. #gemology #realorfake
 
-**GEMS TO FILM:** a ruby and a blue sapphire side by side, then a row of fancy-colour sapphires.
-
-**YOU:** "So every ruby is really a red sapphire. Follow for the next gem."
-
-**CAPTION:** Ruby and sapphire are the same mineral: corundum. Only the colour changes the name. #gemology #sapphire #ruby #gemstones
-
----
-
-## 2. Heated or unheated? The question to ask
-
-**YOU:** "Before you buy a sapphire, ask one question."
-
-**VOICE over GEMS:**
-"Is it heated? Most sapphires on the market are heated to improve their colour and clarity. That's a normal, accepted, permanent treatment, as long as the seller tells you. An unheated stone of the same quality costs more. So ask, and for an important stone ask for a report from a respected lab."
-
-**TEXT:**
-- Ask: "Heated or unheated?"
-- Heating = common and accepted, if disclosed
-- Unheated = rarer, costs more
-- Important stone? Ask for a lab report
-
-**GEMS TO FILM:** a sapphire under the loupe, then a lab report, with any personal details covered.
-
-**YOU:** "Heated isn't bad. Hidden is bad. Follow to learn more."
-
-**CAPTION:** Most sapphires are heated, and that's fine when it's disclosed. Always ask. #sapphire #gemology #gembuying
-
-**Check:** whether you want to name particular labs on screen.
-
----
-
-## 3. The ruby that isn't really a ruby
-
-**YOU:** "This ruby looks perfect. Here's the catch."
-
-**VOICE over GEMS:**
-"Some low-grade rubies are full of cracks that are filled with lead glass. The glass hides the cracks and makes the stone look clean and bright. Under a loupe, look for flashes of blue or orange inside, and round gas bubbles. These stones are fragile, and a jeweller's torch or even some household acids can damage them. They are worth far less, and must be sold as glass-filled."
-
-**TEXT:**
-- Glass-filled ruby
-- Look for: blue or orange flashes
-- Look for: round gas bubbles
-- Fragile, and worth far less
-
-**GEMS TO FILM:** a glass-filled ruby under a loupe if you have one; if not, a natural ruby with a "compare" label.
-
-**YOU:** "Always ask if a ruby is filled. Follow for more."
-
-**CAPTION:** Glass-filled rubies look clean but they're mostly glass. Here's how to spot one. #ruby #gemology #fakegems
-
-**Check:** only show a real filled stone. Don't use a stand-in and call it filled.
-
----
-
-## 4. Real gem or glass? 3 quick clues
-
-**YOU:** "Is your gem real, or just glass? Three clues."
-
-**VOICE over GEMS:**
-"One: look at the facet edges. Glass is softer, so its edges get chipped and rounded. Two: under a loupe, round bubbles and swirly lines point to glass. Three: natural stones often have tiny crystals or fingerprints inside. But be careful. A lab-grown gem is the same mineral as a natural one, and only a lab can tell them apart for certain."
-
-**TEXT:**
-- 1. Worn facet edges → maybe glass
-- 2. Round bubbles and swirls → glass
-- 3. Natural inclusions → good sign
-- Lab-grown? Only a lab can be sure
-
-**GEMS TO FILM:** a glass imitation next to a real gem, with loupe close-ups of each.
-
-**YOU:** "When in doubt, get it tested. Follow for more tips."
-
-**CAPTION:** Three quick clues that a "gem" is really glass. And the one thing only a lab can tell you. #gemology #gemstones #realorfake
-
----
-
-## 5. Why some gems scratch and others don't
-
-**YOU:** "Why do some gems get scratched just sitting in your drawer?"
-
-**VOICE over GEMS:**
-"It's hardness. Everyday dust contains quartz, which is a 7 on the Mohs scale. So any gem softer than 7 slowly gets scratched. Diamond is 10, sapphire and ruby are 9, topaz is 8. Opal is around 6, and pearls are softer still. Keep your softer gems in their own pouch."
-
-**TEXT:**
-- Dust = quartz = 7
-- Under 7 → scratches over time
-- Diamond 10 · Sapphire 9 · Topaz 8
-- Opal ~6 · Pearl softer
-
-**GEMS TO FILM:** a hardness-scale graphic, then each stone as it is named.
-
-**YOU:** "Store them apart and they'll last a lifetime. Follow for more."
-
-**CAPTION:** Dust is harder than you think. Here's which gems scratch, and how to store them. #gemology #mohs #jewelrycare
-
----
+## 5. Why some gems scratch
+- **YOU:** "Why do some gems scratch in your drawer?"
+- **VOICE over GEMS:** "Dust contains quartz, a 7 on the hardness scale. Anything softer gets scratched."
+- **TEXT:** Dust = quartz = 7 · Sapphire 9 · Opal ~6 · Pearl softer
+- **YOU:** "Store soft gems apart."
+- **GEMS:** the stones as each one is named
+- **CAPTION:** Dust is harder than you think. #gemology #jewelrycare
 
 ## 6. Why emeralds are oiled
+- **YOU:** "Almost every emerald has a secret."
+- **VOICE over GEMS:** "Most emeralds are oiled to hide tiny cracks. That's normal, but never use an ultrasonic cleaner."
+- **TEXT:** Most emeralds are oiled · Normal if disclosed · No ultrasonic cleaners
+- **YOU:** "Treat it gently."
+- **GEMS:** an emerald under the loupe
+- **CAPTION:** Why emeralds are oiled, and how to clean one. #emerald #gemology
 
-**YOU:** "Almost every emerald has a secret."
+## 7. The star in a star sapphire
+- **YOU:** "There's a star in this sapphire. Watch."
+- **VOICE over GEMS:** "Tiny needles called silk reflect light into a six-ray star when the stone is cut as a dome."
+- **TEXT:** Needles = silk · Dome cut = cabochon · 6-ray star
+- **YOU:** "Nature's light show."
+- **GEMS:** a star sapphire under one moving torch
+- **CAPTION:** Where the star comes from. #starsapphire #gemology
 
-**VOICE over GEMS:**
-"Emerald is green beryl, coloured by chromium or vanadium. It almost always grows with inclusions inside, which the trade calls its 'garden'. To hide tiny cracks, most emeralds are filled with oil or resin. That's normal when it's disclosed, but it means no ultrasonic cleaners and no strong heat. Warm soapy water and a soft brush are enough."
-
-**TEXT:**
-- Emerald = green beryl
-- Inclusions = its "garden"
-- Most are oiled, so ask
-- No ultrasonic cleaners
-
-**GEMS TO FILM:** an emerald under a loupe showing the inclusions, then gentle cleaning with a soft brush.
-
-**YOU:** "Treat it gently and it stays green for life. Follow for more."
-
-**CAPTION:** Most emeralds are oiled, and the inclusions are part of their charm. Here's how to care for one. #emerald #gemology #gemcare
-
----
-
-## 7. How a star sapphire gets its star
-
-**YOU:** "There's a star hiding inside this sapphire. Watch."
-
-**VOICE over GEMS:**
-"Inside some sapphires are millions of tiny needle-like crystals, called silk. They line up in three directions. When the stone is cut into a smooth dome, called a cabochon, light reflects off the silk and forms a six-rayed star. Move a single light over it and the star glides across the stone."
-
-**TEXT:**
-- Tiny needles = "silk"
-- Lined up in 3 directions
-- Dome cut = cabochon
-- Result: a 6-ray star
-
-**GEMS TO FILM:** a star sapphire under one moving torch. This is the money shot.
-
-**YOU:** "Nature's own light show. Follow for more."
-
-**CAPTION:** Where the star in a star sapphire comes from. Watch it move. #starsapphire #gemology #asterism
-
----
-
-## 8. Padparadscha: the lotus sapphire
-
-**YOU:** "This is one of the rarest sapphire colours in the world."
-
-**VOICE over GEMS:**
-"Padparadscha: a delicate mix of pink and orange, like a lotus flower at sunset. The name comes from Sinhala, the language of Sri Lanka, where the most famous ones are found. To earn the name it must show both pink and orange together. If it's only pink or only orange, it's not a padparadscha."
-
-**TEXT:**
-- PADPARADSCHA
-- Pink + orange together
-- Name from Sinhala: lotus colour
-- Classic source: Sri Lanka
-
-**GEMS TO FILM:** a padparadscha if you have one, or close-ups of pink and orange sapphires to compare.
-
-**YOU:** "Have you ever seen one in person? Follow for more."
-
-**CAPTION:** Padparadscha: the pink-orange lotus sapphire, named in Sinhala. #padparadscha #sapphire #srilanka #gemology
-
-**Check:** labs don't fully agree on exactly how pink-orange a stone must be to qualify. Edit the wording if you prefer your own definition.
-
----
+## 8. Padparadscha, the lotus sapphire
+- **YOU:** "One of the rarest sapphire colours."
+- **VOICE over GEMS:** "Padparadscha: pink and orange together, like a lotus. The name comes from Sinhala."
+- **TEXT:** PADPARADSCHA · Pink + orange together · Name from Sinhala
+- **YOU:** "Ever seen one?"
+- **GEMS:** a padparadscha, or pink and orange sapphires
+- **CAPTION:** The lotus sapphire. #padparadscha #srilanka #sapphire
+- **Check:** labs don't fully agree on the exact colour range.
 
 ## 9. The gem that changes colour
+- **YOU:** "Green now. Watch it turn red."
+- **VOICE over GEMS:** "Alexandrite looks green in daylight and red under warm lamplight. Rare and valuable."
+- **TEXT:** ALEXANDRITE · Daylight = green · Lamplight = red
+- **YOU:** "Two gems in one."
+- **GEMS:** the same stone in daylight, then under a warm bulb
+- **CAPTION:** Why alexandrite changes colour. #alexandrite #gemology
+- **Check:** I'll swap in another colour-change stone if you don't have an alexandrite.
 
-**YOU:** "This gem is green. Now watch it turn red."
-
-**VOICE over GEMS:**
-"This is alexandrite, a rare kind of chrysoberyl. In daylight it looks green to bluish green. Under warm indoor light it turns red to purplish red. The colour isn't really changing. The stone absorbs light in a way that makes our eyes see different colours under different lights. Fine alexandrite is one of the most valuable gems there is."
-
-**TEXT:**
-- ALEXANDRITE (chrysoberyl)
-- Daylight → green
-- Warm light → red
-- Rare and valuable
-
-**GEMS TO FILM:** the same stone in daylight, then under a warm bulb. You can use any colour-change gem you own.
-
-**YOU:** "Two gems in one. Follow for more."
-
-**CAPTION:** Alexandrite looks green in daylight and red under lamplight. Here's why. #alexandrite #colorchange #gemology
-
-**Check:** if you only have a colour-change sapphire or garnet, I'll rewrite this script for that stone instead.
+## 10. Is a darker sapphire better?
+- **YOU:** "Darker sapphire, better sapphire? No."
+- **VOICE over GEMS:** "The best are medium to medium-dark with vivid colour. Too dark looks inky and is worth less."
+- **TEXT:** Best: medium tone, vivid colour · Too dark = worth less
+- **YOU:** "Look for life, not darkness."
+- **GEMS:** three sapphires from light to too dark
+- **CAPTION:** Darker isn't always better. #sapphire #gembuying
 
 ---
 
-## 10. Is a darker sapphire always better?
+## Credit cost (Higgsfield talking-head model, quoted 20 Dec 2026)
 
-**YOU:** "Darker sapphire, better sapphire? Not always."
+The clone costs **16 credits per second at 1080p** or **7 credits per second at 720p**. Two rules apply:
+- each clone clip is at least 4 seconds long;
+- the gem footage, the text and the editing cost nothing.
 
-**VOICE over GEMS:**
-"With coloured gems, colour matters most, and it has three parts. Hue is the colour itself. Tone is how light or dark it is. Saturation is how strong it is. The most prized sapphires are a medium to medium-dark tone with strong, vivid colour. Go too dark and the stone looks inky and lifeless indoors, and its value drops."
+| Video | Clone on screen | 1080p | 720p |
+|---|---|---|---|
+| 15 s, clone for the hook and close (recommended) | 2 × 4 s | 128 | 56 |
+| 15 s, clone for the hook only | 4 s | 64 | 28 |
+| 15 s, clone talking the whole time | 15 s | 240 | 105 |
+| 30–45 s, clone for the hook and close | 2 × 5 s | 160 | 70 |
+| 30 s, clone talking the whole time | 30 s | 480 | 210 |
+| 45 s, clone talking the whole time | 45 s (2 clips) | 720 | 315 |
 
-**TEXT:**
-- Colour = hue + tone + saturation
-- Best: medium to medium-dark tone
-- Strong, vivid colour
-- Too dark → looks inky, worth less
-
-**GEMS TO FILM:** three blue sapphires from light to too dark, compared side by side.
-
-**YOU:** "Look for life, not darkness. Follow for the next gem."
-
-**CAPTION:** Darker isn't always better. How colour really decides a sapphire's value. #sapphire #gemology #gembuying
-
----
-
-## What I need from you for these 10
-1. Your approval or changes on each script, especially the **Check** notes.
-2. The gems to film:
-   - a ruby and a sapphire
-   - fancy-colour sapphires
-   - a glass imitation
-   - a star sapphire
-   - an emerald
-   - a padparadscha or pink and orange sapphires
-   - a colour-change stone
-   - three blue sapphires of different tones
-3. For the clone: 3–5 clear photos of yourself and about 1 minute of you talking naturally.
+The one-time voice copy and the spoken lines in your voice are separate costs. I'll quote them before making anything.
