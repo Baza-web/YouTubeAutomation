@@ -48,6 +48,8 @@ const nextConfig = {
     // best-effort fallback (original clip, musicAdded: false) — explaining
     // why Drive Library items ingested via the cron never got music or the
     // hook text burned in. No text2wav here — this route never does TTS.
+    // The reach agent (app/api/cron/reach/route.ts) pulls the opening frames out of each waiting video.
+    '/api/cron/reach': ['../../node_modules/ffmpeg-static/**'],
     '/api/cron/drive-sync': [
       '../../node_modules/ffmpeg-static/**',
       '../../node_modules/@vercel/blob/**',

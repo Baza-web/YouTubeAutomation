@@ -1,3 +1,4 @@
+import { loadReachBrief } from '../agents/reach-agent.js';
 import type { Audience, Platform } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
@@ -97,7 +98,10 @@ export class DriveLibraryIngestService {
     const contentPillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
     const toneNotes = moodboard?.toneNotes ?? null;
 
+    // What has reached non-followers on this brand so far (reach-agent.ts). Best effort.
+    const lessons = await loadReachBrief(this.brandId).catch(() => [] as string[]);
     const draft = await this.captionWriter.write({
+      lessons,
       fileName: claimed.fileName,
       folderName: claimed.folderName,
       niche: this.brandNiche,
@@ -172,6 +176,7 @@ export class DriveLibraryIngestService {
         platform,
         previewFrames,
         revisionNote: review.feedback,
+        lessons,
       });
       topic = revised.topic;
       caption = revised.caption;

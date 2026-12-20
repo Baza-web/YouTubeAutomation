@@ -109,13 +109,14 @@ export default async function BrandEnginePage({
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   // What the timing agent believes about this brand's accounts, and the
   // next strong free time on each platform (prefills "Post at").
-  const [bestTimes, suggestedTimes, timingAgent, nicheAgent, learningAgent] = await Promise.all([
+  const [bestTimes, suggestedTimes, timingAgent, nicheAgent, learningAgent, reachAgent] = await Promise.all([
     bestTimeService.viewsForBrand(brand),
     bestTimeService.suggestTimes(brand, [...new Set(brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').map((item) => item.platform as Platform))]),
     // What the two background agents last did here — the "on duty" strips.
     agentStatus(brand.id, 'TIMING').catch(() => null),
     brand.contentMode === 'DRIVE_LIBRARY' ? agentStatus(brand.id, 'NICHE').catch(() => null) : Promise.resolve(null),
     brand.contentMode === 'AUTOMATED' ? agentStatus(brand.id, 'LEARNING').catch(() => null) : Promise.resolve(null),
+    brand.contentMode === 'DRIVE_LIBRARY' ? agentStatus(brand.id, 'REACH').catch(() => null) : Promise.resolve(null),
   ]);
   const countOf = (...statuses: string[]) => brand.contentItems.filter((item) => statuses.includes(item.status)).length;
   const tabs: BrandTab[] = [
@@ -199,6 +200,7 @@ export default async function BrandEnginePage({
         timingAgent={timingAgent}
         nicheAgent={nicheAgent}
         learningAgent={learningAgent}
+        reachAgent={reachAgent}
         moodboard={moodboard}
         driveFolders={driveFolders}
         offTopicClips={offTopicClips}

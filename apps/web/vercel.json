@@ -37,6 +37,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/reach",
+      "schedule": "12 * * * *"
+    },
+    {
       "path": "/api/cron/learning",
       "schedule": "47 * * * *"
     },

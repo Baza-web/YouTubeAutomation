@@ -120,13 +120,14 @@ export function parsePerformanceNotes(stored: string | null | undefined): Perfor
   if (!stored) return null;
   try {
     const raw = JSON.parse(stored) as Record<string, unknown>;
-    return cleanNotes(raw, null);
+    return cleanLessonNotes(raw, null);
   } catch {
     return null;
   }
 }
 
-function cleanNotes(raw: Record<string, unknown>, known: Map<string, string> | null): PerformanceNotes | null {
+/** Tidies a lesson note from Claude (also used by the reach agent). `known` maps the video ids it was shown to their titles. */
+export function cleanLessonNotes(raw: Record<string, unknown>, known: Map<string, string> | null): PerformanceNotes | null {
   const summary = typeof raw.summary === 'string' ? raw.summary.trim().slice(0, 600) : '';
   if (!summary) return null;
   const confidence = raw.confidence === 'HIGH' || raw.confidence === 'MEDIUM' ? raw.confidence : 'LOW';
@@ -332,7 +333,7 @@ async function writeNotes(
   if (!answer) return null;
   const raw = firstJsonObject(answer.text);
   if (!raw || typeof raw !== 'object') return null;
-  return cleanNotes(raw as Record<string, unknown>, new Map(posts.map((post) => [post.id, post.title])));
+  return cleanLessonNotes(raw as Record<string, unknown>, new Map(posts.map((post) => [post.id, post.title])));
 }
 
 /** The hourly pass over every AI Studio brand, within a time budget. */

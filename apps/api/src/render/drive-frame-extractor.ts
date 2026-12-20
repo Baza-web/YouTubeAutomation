@@ -50,7 +50,7 @@ async function probeDurationSeconds(ffmpegPath: string, filePath: string): Promi
  * same "never fail ingestion over this" convention as every other render
  * step here.
  */
-export async function extractPreviewFrames(clipBytes: Buffer, count = 3, opts: { width?: number } = {}): Promise<Buffer[]> {
+export async function extractPreviewFrames(clipBytes: Buffer, count = 3, opts: { width?: number; atSeconds?: number[] } = {}): Promise<Buffer[]> {
   let workDir: string | null = null;
   try {
     const ffmpegPath = await resolveFfmpegPath();
@@ -64,10 +64,13 @@ export async function extractPreviewFrames(clipBytes: Buffer, count = 3, opts: {
     // Spread frames across the middle 80% of the clip (skip the very first/
     // last instants, which are sometimes a black flash or a hard cut) —
     // e.g. count=3 on a 10s clip grabs ~1.5s, 5s, 8.5s.
+    // `atSeconds` asks for exact moments instead (the reach agent looks at the opening second).
+    const moments = opts.atSeconds?.length
+      ? opts.atSeconds.filter((at) => at >= 0)
+      : Array.from({ length: count }, (_, i) => durationSeconds * (count === 1 ? 0.5 : 0.1 + (0.8 * i) / (count - 1)));
     const frames: Buffer[] = [];
-    for (let i = 0; i < count; i++) {
-      const fraction = count === 1 ? 0.5 : 0.1 + (0.8 * i) / (count - 1);
-      const timestamp = Math.min(durationSeconds * fraction, Math.max(0, durationSeconds - 0.1));
+    for (let i = 0; i < moments.length; i++) {
+      const timestamp = Math.min(moments[i]!, Math.max(0, durationSeconds - 0.1));
       const framePath = join(workDir, `frame-${i}.jpg`);
       try {
         await execFileAsync(

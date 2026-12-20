@@ -40,7 +40,8 @@
     "test:clip-parts": "node --import tsx/esm --test src/render/clip-parts.test.ts",
     "test:duplicate-watch": "node --import tsx/esm --test src/pipeline/duplicate-watch.test.ts",
     "test:post-alert": "node --import tsx/esm --test src/notifications/post-alert.test.ts",
-    "test:learning": "node --import tsx/esm --test src/agents/performance-learning.test.ts"
+    "test:learning": "node --import tsx/esm --test src/agents/performance-learning.test.ts",
+    "test:reach": "node --import tsx/esm --test src/agents/reach-agent.test.ts"
   },
   "dependencies": {
     "@baza/shared": "*",

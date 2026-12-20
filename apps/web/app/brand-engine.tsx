@@ -9,6 +9,8 @@ import {
   TASTE_REFRESH_EVERY,
   parseClipTaste,
   parsePerformanceNotes,
+  parseReachCheck,
+  parseReachNotes,
   MIN_POSTS_TO_LEARN,
   parseSkippedTopics,
   isAiVideoConfigured,
@@ -138,6 +140,7 @@ export function BrandEngine({
   timingAgent = null,
   nicheAgent = null,
   learningAgent = null,
+  reachAgent = null,
   parkedClips = 0,
   driveScan = null,
   initialTab = 'review',
@@ -160,6 +163,8 @@ export function BrandEngine({
   nicheAgent?: AgentStatus | null;
   /** AI Studio: the learning agent's last rounds. */
   learningAgent?: AgentStatus | null;
+  /** Human Studio: the reach agent's last rounds. */
+  reachAgent?: AgentStatus | null;
   /** Human Studio: Drive clips set aside by "Reshuffle", waiting for their turn to come back (page.tsx counts them). */
   parkedClips?: number;
   /** How far the search through the folders inside the main Drive folder has got (Human Studio). */
@@ -301,6 +306,9 @@ export function BrandEngine({
   // AI Studio: what the learning agent worked out from the brand's own posted videos.
   const lessons = isAiStudio ? parsePerformanceNotes(brand.performanceNotes) : null;
   const RESULT_LABEL = { ABOVE: 'Did better', AVERAGE: 'About usual', BELOW: 'Did worse' } as const;
+  // Human Studio: what the reach agent worked out from the brand's own Instagram posts.
+  const reachNotes = isHumanStudio ? parseReachNotes(brand.reachNotes) : null;
+  const reachChecked = isHumanStudio ? brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL' && !!item.reachCheck).length : 0;
 
   return (
     <div className="tabs-root" data-tab={initialTab} suppressHydrationWarning>
@@ -393,6 +401,84 @@ export function BrandEngine({
             job={<>Only lets in clips about <strong>{brand.niche}</strong>.</>}
             idle={brand.driveFolderId ? 'Starts its first round within 15 minutes.' : 'Pick a Drive folder in Setup and it starts looking through it.'}
           />
+        )}
+
+        {isHumanStudio && (
+          <AgentStrip
+            name="Reach agent"
+            icon="send"
+            status={reachAgent}
+            everyMinutes={60}
+            job={
+              <>
+                Gets your videos to people who don&apos;t follow you yet: checks each waiting video&apos;s first second and
+                caption, then reads every Instagram post&apos;s reach, shares and saves to learn what travels.
+              </>
+            }
+            idle="Starts within the hour with a reach check on your waiting videos."
+          />
+        )}
+
+        {isHumanStudio && (
+          <details className="taste-fold learn-fold" id="reach" open={!!reachNotes}>
+            <summary>
+              <Icon name="send" size={15} />
+              <span>What gets your videos to new people</span>
+              <span className="taste-count">
+                {typeof brand.nonFollowerShare === 'number'
+                  ? `${Math.round(brand.nonFollowerShare * 100)}% of last week's reach was non-followers`
+                  : `${reachChecked} waiting video${reachChecked === 1 ? '' : 's'} checked`}
+              </span>
+              <Icon name="chevron" size={14} className="taste-chevron" />
+            </summary>
+            <div className="taste-body">
+              {reachNotes ? (
+                <>
+                  <p>{reachNotes.summary}</p>
+                  {reachNotes.working.length > 0 && (
+                    <div className="learn-list is-good">
+                      <strong>Reached new people</strong>
+                      <ul>{reachNotes.working.map((line) => <li key={line}>{line}</li>)}</ul>
+                    </div>
+                  )}
+                  {reachNotes.notWorking.length > 0 && (
+                    <div className="learn-list is-bad">
+                      <strong>Stayed with followers</strong>
+                      <ul>{reachNotes.notWorking.map((line) => <li key={line}>{line}</li>)}</ul>
+                    </div>
+                  )}
+                  {reachNotes.nextTime.length > 0 && (
+                    <div className="learn-list is-next">
+                      <strong>Next video</strong>
+                      <ul>{reachNotes.nextTime.map((line) => <li key={line}>{line}</li>)}</ul>
+                    </div>
+                  )}
+                  {reachNotes.posts.length > 0 && (
+                    <ul className="learn-posts">
+                      {reachNotes.posts.map((post) => (
+                        <li key={post.id} data-result={post.result}>
+                          <span className="learn-badge">{RESULT_LABEL[post.result]}</span>
+                          <span className="learn-title">{post.title}</span>
+                          {post.why && <span className="learn-why">{post.why}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="taste-note">
+                    {reachNotes.confidence === 'LOW' ? 'Early days, so treat these as hints. ' : ''}Written from your own Instagram
+                    posts, each read two days after posting{brand.reachNotesAt ? `; last updated ${ago(brand.reachNotesAt)}` : ''}. The
+                    caption writer reads it before it captions your next clip.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  Still learning. Each Instagram post is read two days after it goes out (reach, shares, saves, watch time).
+                  Once two have been read, the agent compares them and writes down what reached people who don&apos;t
+                  follow you. Until then, every waiting video still gets a reach check — open &quot;Reach check&quot; on a video.
+                </p>
+              )}
+            </div>
+          </details>
         )}
 
         {(isHumanStudio || isAiStudio) && (
@@ -1856,6 +1942,8 @@ function ContentItemCard({
   const isPlayableVideo = !!item.assetPath && /^https?:\/\//.test(item.assetPath);
   const isLocalOnlyAsset = !!item.assetPath && !isPlayableVideo;
   const isPending = item.status === 'PENDING_APPROVAL';
+  // Human Studio: the reach agent's advice on a waiting video (agents/reach-agent.ts).
+  const reach = parseReachCheck(item.reachCheck);
   // Set once the clip has been saved from the in-page editor — lets the
   // badge below name the actual song instead of a generic "music added".
   const editedTrackName = item.editorState ? parseClipEdit(item.editorState, '').musicTrackName : null;
@@ -2012,6 +2100,60 @@ function ContentItemCard({
               </details>
             )}
           </div>
+        )}
+        {isPending && reach && (
+          <details className="item-fold reach-check" open={reach.score <= 6}>
+            <summary>
+              <Icon name="chart" size={14} /> Reach check
+              <span className={`reach-score ${reach.score >= 8 ? 'is-good' : reach.score >= 5 ? 'is-mid' : 'is-low'}`}>{reach.score}/10</span>
+              <span className="reach-sub">how likely it is to reach people who don&apos;t follow you</span>
+            </summary>
+            <div className="reach-body">
+              {reach.opening && (
+                <p>
+                  <strong>First second:</strong> {reach.opening}
+                </p>
+              )}
+              {reach.hookLine && (
+                <p>
+                  <strong>Try this on-screen line:</strong> &quot;{reach.hookLine}&quot; <span className="reach-hint">(add it with Edit video → Text)</span>
+                </p>
+              )}
+              {reach.tips.length > 0 && (
+                <ul className="reach-tips">
+                  {reach.tips.map((tip) => (
+                    <li key={tip}>{tip}</li>
+                  ))}
+                </ul>
+              )}
+              {reach.searchWords.length > 0 && (
+                <p className="reach-words">
+                  <strong>Words people search:</strong> {reach.searchWords.join(' · ')}
+                </p>
+              )}
+              <div className="reach-caption">
+                <strong>Caption written to reach new people</strong>
+                <p>{reach.caption}</p>
+                <form action={saveCaption}>
+                  <input type="hidden" name="id" value={item.id} />
+                  <input type="hidden" name="caption" value={reach.caption} />
+                  <SubmitButton className="secondary" pendingLabel="Saving…">
+                    Use this caption
+                  </SubmitButton>
+                </form>
+              </div>
+              {platform === 'INSTAGRAM' && reach.trialReel && (
+                <p className="reach-hint">
+                  <strong>Good trial reel:</strong> {reach.trialReason} A trial reel is shown first only to people who
+                  don&apos;t follow you.
+                </p>
+              )}
+              <p className="reach-hint">
+                Advice from the reach agent{reach.frames ? `, after looking at ${reach.frames} frames from the opening` : ''}. Nothing
+                changes unless you press &quot;Use this caption&quot;.
+              </p>
+            </div>
+          </details>
         )}
         {item.rawAssetPath && (
           <div className="item-tags">

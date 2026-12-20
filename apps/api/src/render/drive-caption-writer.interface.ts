@@ -23,6 +23,8 @@ export interface DriveCaptionInput {
   previewFrames: Buffer[];
   /** The Manager's feedback (manager-reviewer.interface.ts) on a first draft that got flagged — present only on the one allowed revision call. */
   revisionNote?: string;
+  /** What has reached new people on this brand so far (agents/reach-agent.ts). Empty until it has learned something. */
+  lessons?: string[];
 }
 
 export interface DriveCaptionResult {
