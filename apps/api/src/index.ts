@@ -29,6 +29,7 @@ export {
   fillAiStudioForBrand,
   socialConnectionService,
   accountErasureService,
+  listFacebookPageStoriesForBrand,
 } from './bootstrap.js';
 export { AccountErasureService, ErasureRefusedError, MAX_TASK_ATTEMPTS } from './account/account-erasure.service.js';
 export type { ErasureHandlers, ErasureResult, PendingSummary } from './account/account-erasure.service.js';

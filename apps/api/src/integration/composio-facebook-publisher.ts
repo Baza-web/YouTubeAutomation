@@ -1,7 +1,7 @@
 import { Composio } from '@composio/core';
 import type { Placement } from '@baza/shared';
 import { postText, type Publisher, type PublishResult } from './publisher.interface.js';
-import { publishPageVideoStory, PageStoryError } from './facebook-page-story.js';
+import { publishPageVideoStory, PageStoryError, safeFacebookMessage } from './facebook-page-story.js';
 import { setFacebookVideoThumbnail } from './facebook-video-thumbnail.js';
 import { isPublicHttps } from './composio-instagram-publisher.js';
 
@@ -112,6 +112,49 @@ export class ComposioFacebookPublisher implements Publisher {
     }
 
     return this.withCover(session, pageId, videoId, args.coverUrl, { externalId: videoId, url: `https://www.facebook.com/${pageId}/videos/${videoId}` });
+  }
+
+  /**
+   * Read only: the Stories Facebook has on this brand's Page right now, as
+   * Facebook itself reports them (live, archived, still processing).
+   * Used to confirm a Story really appeared after Facebook said yes.
+   */
+  async listPageStories(limit = 15): Promise<{
+    pageId: string;
+    stories: Array<{ postId: string | null; status: string | null; createdAt: string | null; mediaType: string | null; url: string | null }>;
+    error?: string;
+  }> {
+    const session = await this.composio.create(this.opts.userId, {
+      toolkits: ['facebook'],
+      connectedAccounts: { facebook: this.opts.connectedAccountId },
+    });
+    const pageId = this.opts.pageId;
+    if (!pageId) return { pageId: '', stories: [], error: 'This brand has no Facebook Page chosen.' };
+    const res = await session.proxyExecute({
+      toolkit: 'facebook',
+      endpoint: `/${pageId}/stories`,
+      method: 'GET',
+      parameters: [
+        { in: 'query', name: 'fields', value: 'post_id,status,creation_time,media_type,url' },
+        { in: 'query', name: 'limit', value: String(Math.min(Math.max(limit, 1), 50)) },
+      ],
+    });
+    if (res.resultType !== 'completed') return { pageId, stories: [], error: 'Facebook did not answer the check.' };
+    const data = (res.data ?? {}) as { data?: Array<Record<string, unknown>>; error?: unknown };
+    if (res.status >= 400 || data.error) {
+      return { pageId, stories: [], error: safeFacebookMessage(data) };
+    }
+    const str = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : null);
+    return {
+      pageId,
+      stories: (data.data ?? []).map((row) => ({
+        postId: str(row.post_id),
+        status: str(row.status),
+        createdAt: str(row.creation_time),
+        mediaType: str(row.media_type),
+        url: str(row.url),
+      })),
+    };
   }
 
   /**

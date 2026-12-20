@@ -329,3 +329,20 @@ export async function fillAiStudioForBrand(brand: {
   });
   return fillAiStudio(brand, pipeline);
 }
+
+/**
+ * Owner check, read only: the Stories Facebook reports on a brand's chosen
+ * Page, through that brand's own Facebook connection. Posts nothing.
+ */
+export async function listFacebookPageStoriesForBrand(brandId: string, limit = 15) {
+  if (!socialConnectionService.isConfigured) return { pageId: '', stories: [], error: 'Connections are not set up on this server.' };
+  const connected = await socialConnectionService.getConnectedAccount(brandId, 'FACEBOOK');
+  if (!connected) return { pageId: '', stories: [], error: 'This brand has no connected Facebook Page.' };
+  const publisher = new ComposioFacebookPublisher({
+    apiKey: process.env.COMPOSIO_API_KEY!,
+    userId: connected.userId ?? brandId,
+    connectedAccountId: connected.composioConnectedAccountId,
+    pageId: connected.pageId,
+  });
+  return publisher.listPageStories(limit);
+}
