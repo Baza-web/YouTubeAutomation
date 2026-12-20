@@ -78,7 +78,9 @@ export class ComposioFacebookPublisher implements Publisher {
         const story = await publishPageVideoStory({ pageId, pageToken, videoUrl: args.assetPath }, { fetch });
         return {
           externalId: story.postId ?? story.videoId,
-          url: `https://www.facebook.com/stories/${pageId}`,
+          // The Story's own address, as Facebook reports it. The general
+          // facebook.com/stories/<page id> address does not open the Story.
+          url: (await storyLinkFor(pageId, pageToken, story.postId)) ?? `https://www.facebook.com/${pageId}`,
         };
       } catch (err) {
         if (err instanceof PageStoryError) throw new Error(err.message);
@@ -193,5 +195,22 @@ export class ComposioFacebookPublisher implements Publisher {
     if (!token) return { ...result, warning: 'Posted, but Facebook did not let us set the cover photo. Facebook picked its own.' };
     const set = await setFacebookVideoThumbnail({ videoId, pageToken: token, coverUrl }, { fetch });
     return set.ok ? result : { ...result, warning: `Posted, but Facebook did not take the cover photo${set.message ? ` (${set.message})` : ''}. Facebook picked its own.` };
+  }
+}
+
+/** Looks up the Story's own link from the Page's Stories list. Never fails the post. */
+async function storyLinkFor(pageId: string, pageToken: string, postId: string | null): Promise<string | null> {
+  if (!postId) return null;
+  try {
+    const url = new URL(`https://graph.facebook.com/${STORY_GRAPH_VERSION}/${pageId}/stories`);
+    url.searchParams.set('fields', 'post_id,url');
+    url.searchParams.set('limit', '10');
+    const res = await fetch(url, { headers: { Authorization: `OAuth ${pageToken}` } });
+    const data = (await res.json().catch(() => ({}))) as { data?: Array<{ post_id?: unknown; url?: unknown }> };
+    const hit = (data.data ?? []).find((row) => String(row.post_id) === postId);
+    const link = typeof hit?.url === 'string' ? hit.url : null;
+    return link && /^https:\/\/(www\.)?facebook\.com\//.test(link) ? link : null;
+  } catch {
+    return null;
   }
 }
