@@ -1,7 +1,7 @@
 import { Composio } from '@composio/core';
 import type { Placement } from '@baza/shared';
 import { postText, type Publisher, type PublishResult } from './publisher.interface.js';
-import { publishPageVideoStory, PageStoryError, safeFacebookMessage } from './facebook-page-story.js';
+import { publishPageVideoStory, PageStoryError, safeFacebookMessage, STORY_GRAPH_VERSION } from './facebook-page-story.js';
 import { setFacebookVideoThumbnail } from './facebook-video-thumbnail.js';
 import { isPublicHttps } from './composio-instagram-publisher.js';
 
@@ -130,20 +130,21 @@ export class ComposioFacebookPublisher implements Publisher {
     });
     const pageId = this.opts.pageId;
     if (!pageId) return { pageId: '', stories: [], error: 'This brand has no Facebook Page chosen.' };
-    const res = await session.proxyExecute({
-      toolkit: 'facebook',
-      endpoint: `/${pageId}/stories`,
-      method: 'GET',
-      parameters: [
-        { in: 'query', name: 'fields', value: 'post_id,status,creation_time,media_type,url' },
-        { in: 'query', name: 'limit', value: String(Math.min(Math.max(limit, 1), 50)) },
-      ],
-    });
-    if (res.resultType !== 'completed') return { pageId, stories: [], error: 'Facebook did not answer the check.' };
-    const data = (res.data ?? {}) as { data?: Array<Record<string, unknown>>; error?: unknown };
-    if (res.status >= 400 || data.error) {
-      return { pageId, stories: [], error: safeFacebookMessage(data) };
+    const token = await this.pageToken(session, pageId);
+    if (!token) return { pageId, stories: [], error: "Facebook did not give this brand's sign-in access to the Page." };
+    const url = new URL(`https://graph.facebook.com/${STORY_GRAPH_VERSION}/${pageId}/stories`);
+    url.searchParams.set('fields', 'post_id,status,creation_time,media_type,url');
+    url.searchParams.set('limit', String(Math.min(Math.max(limit, 1), 50)));
+    let data: { data?: Array<Record<string, unknown>>; error?: unknown } = {};
+    let ok = false;
+    try {
+      const res = await fetch(url, { headers: { Authorization: `OAuth ${token}` } });
+      ok = res.ok;
+      data = (await res.json().catch(() => ({}))) as typeof data;
+    } catch {
+      return { pageId, stories: [], error: 'Facebook could not be reached.' };
     }
+    if (!ok || data.error) return { pageId, stories: [], error: safeFacebookMessage(data, token) };
     const str = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : null);
     return {
       pageId,
