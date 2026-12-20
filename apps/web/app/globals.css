@@ -7196,3 +7196,24 @@ label.ads-check {
     width: auto;
   }
 }
+
+/* In-page player that only loads while its row is open (see reel-preview.tsx). */
+.reel-preview-holder {
+  width: 100%;
+  min-width: 0;
+}
+.reel-preview-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  padding: 1rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.reel-preview-failed a {
+  color: inherit;
+  text-decoration: underline;
+}

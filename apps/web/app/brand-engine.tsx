@@ -114,6 +114,7 @@ import { Icon, PlatformMarks, type IconName } from './icons';
 import { SubmitButton, AutoRefresh, CopyLink } from './ui';
 import { ReshuffleButton, ReshuffleFill } from './reshuffle';
 import { BrandTabController } from './brand-tabs';
+import { ReelPreview } from './reel-preview';
 
 /**
  * One brand's whole "engine" — edit/delete, moodboard + brainstorm,
@@ -1822,8 +1823,7 @@ function ContentItemCard({
     <article className={`item${isPlayableVideo ? ' has-media' : ''}${isPending ? ' is-review' : ''}`}>
       {isPlayableVideo && (
         <div className="item-media">
-          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-          <video className="reel-preview" src={item.assetPath!} controls preload={isPending || item.status === 'APPROVED' ? 'metadata' : 'none'} playsInline />
+          <ReelPreview src={item.assetPath!} preload={isPending || item.status === 'APPROVED' ? 'metadata' : 'none'} />
           {isPending && <div className="item-media-note">The exact file that gets posted</div>}
           {canEditInPage && (
             <ClipEditor
