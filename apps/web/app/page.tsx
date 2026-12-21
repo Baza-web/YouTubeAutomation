@@ -1,5 +1,6 @@
 import type { Brand } from '@prisma/client';
-import { prisma, socialConnectionService, DRIVE_PULL_LIMIT, BRAND_LIST_ORDER } from '@baza/api';
+import { prisma, socialConnectionService, DRIVE_PULL_LIMIT, BRAND_LIST_ORDER, latestBrief } from '@baza/api';
+import { ManagerBriefCard } from './manager-brief-card';
 import { PLATFORMS } from '@baza/shared';
 import { createBrand, renameBrand, deleteBrand } from './actions';
 import { Dashboard, bucketCounts } from './dashboard';
@@ -24,7 +25,7 @@ export default async function BrandListPage({
   const { error } = await searchParams;
   const tenantAccountId = await resolveTenantAccountId();
   const accountId = await resolveRequestAccountId();
-  const [brands, account, publishLogs] = await Promise.all([
+  const [brands, account, publishLogs, brief] = await Promise.all([
     prisma.brand.findMany({
       where: { accountId },
       // The owner's own order from dragging the cards; brands not yet placed follow, oldest first.
@@ -38,6 +39,8 @@ export default async function BrandListPage({
       where: { contentItem: { brand: { accountId } } },
       select: { publishedAt: true },
     }),
+    // The manager agent's latest morning brief for this business only.
+    accountId ? latestBrief(accountId).catch(() => null) : null,
   ]);
   // The three content modes (schema.prisma's Brand.contentMode) work
   // completely differently day to day — so they get kept visibly apart
@@ -141,6 +144,8 @@ export default async function BrandListPage({
           Social connections aren&apos;t live yet — set <code>COMPOSIO_API_KEY</code> on this deployment.
         </div>
       )}
+
+      {brands.length > 0 && <ManagerBriefCard brief={brief} />}
 
       {brands.length > 0 && (
         <Dashboard

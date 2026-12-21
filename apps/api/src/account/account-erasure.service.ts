@@ -61,6 +61,7 @@ const byAccountOnly: WhereBuilder = ({ accountId }) => (accountId ? { accountId 
  */
 export const ERASE_PLAN: ReadonlyArray<readonly [Prisma.ModelName, WhereBuilder]> = [
   ['Notification', byBrandOrAccount],
+  ['ManagerBrief', byAccountOnly],
   ['DuplicatePost', byBrand],
   ['ActivityLogEntry', byContentItem],
   ['ApprovalDecision', byContentItem],

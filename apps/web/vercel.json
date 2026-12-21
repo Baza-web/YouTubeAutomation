@@ -49,6 +49,10 @@
       "schedule": "52 * * * *"
     },
     {
+      "path": "/api/cron/manager",
+      "schedule": "34 * * * *"
+    },
+    {
       "path": "/api/cron/learning",
       "schedule": "47 * * * *"
     },

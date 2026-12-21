@@ -39,6 +39,7 @@ model Account {
   connections   AccountConnection[]
   musicTracks   MusicTrack[]
   notifications Notification[]
+  managerBriefs ManagerBrief[]
 }
 
 // The account's own music library for the in-page clip editor
@@ -187,6 +188,18 @@ model Brand {
   /// Comment review agent: when on, it reviews the engagement drafts and posts
   /// the good ones itself, in the brand's best hours. Off by default.
   autoEngage            Boolean   @default(false)
+  /// Brand memory: one page every agent reads (agents/brand-memory.ts), JSON.
+  memory                String?
+  memoryAt              DateTime?
+  memoryKey             String?
+  /// Earned freedom (agents/earned-freedom.ts): the owner's opt-in, and the
+  /// level the track record has earned: "ASKS" (everything waits for the
+  /// owner) or "ACTS" (the manager agent may approve one strong video a day,
+  /// posting at least 12 hours later so the owner can stop it).
+  earnedFreedom         Boolean   @default(false)
+  trustLevel            String    @default("ASKS")
+  trustNote             String?
+  trustAt               DateTime?
   nonFollowerShare      Float?
   nonFollowerShareAt    DateTime?
   postMeasurements  PostMeasurement[]
@@ -1279,6 +1292,20 @@ model DuplicatePost {
 /// notifications/post-alert.ts): one per scheduled video that went out.
 /// Only ever written after the post is on the platform; never decides or
 /// sends anything itself.
+// Manager agent: one brief a day per account (agents/manager-brief.ts).
+model ManagerBrief {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id])
+  /// The account's own date, YYYY-MM-DD, on its main brand's clock.
+  day       String
+  /// JSON: { headline, wins[], problems[], decisions[{brand, ask}], plan[] }
+  brief     String
+  createdAt DateTime @default(now())
+
+  @@unique([accountId, day])
+}
+
 model Notification {
   id            String    @id @default(cuid())
   accountId     String

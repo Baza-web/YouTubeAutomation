@@ -121,3 +121,9 @@ export { isYouTubeDailyLimit, nextYouTubeLimitReset, YouTubeDailyLimitError } fr
 export { runDuplicateWatch, type DuplicateWatchReport } from './pipeline/duplicate-watch.service.js';
 export { alertScheduledPost, listAlerts, markAlertsRead, alertText, describePlaces } from './notifications/post-alert.js';
 export type { AlertKind, BellItem } from './notifications/post-alert.js';
+export { refreshBrandMemory, runMemoryPass, parseBrandMemory, memoryBrief, loadMemoryBrief } from './agents/brand-memory.js';
+export type { BrandMemory } from './agents/brand-memory.js';
+export { runFreedomPass, freedomPassForBrand, trustFrom, FREEDOM, AGENT_DECIDER } from './agents/earned-freedom.js';
+export type { FreedomPass } from './agents/earned-freedom.js';
+export { runManagerPass, briefForAccount, latestBrief, parseBrief } from './agents/manager-brief.js';
+export type { ManagerBriefBody } from './agents/manager-brief.js';

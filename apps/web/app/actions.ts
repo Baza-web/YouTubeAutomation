@@ -1942,6 +1942,21 @@ export async function setAutoEngage(formData: FormData) {
   redirect(`${back}?notice=${encodeURIComponent(notice)}#talk`);
 }
 
+/** The earned-freedom switch on a Human Studio brand. Off by default; only the owner turns it on. */
+export async function setEarnedFreedom(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const on = formData.get('on') === '1';
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+  await prisma.brand.update({ where: { id: brand.id }, data: { earnedFreedom: on && brand.contentMode === 'DRIVE_LIBRARY' } });
+  const notice = on
+    ? 'Earned freedom is on. Once the agents have earned your trust here, the manager may approve one strong video a day, always 12 hours before it posts so you can stop it.'
+    : 'Earned freedom is off. Nothing goes out without your approval.';
+  revalidatePath(back);
+  redirect(`${back}?notice=${encodeURIComponent(notice)}#freedom`);
+}
+
 /** "Skip" or "I posted it" on a draft. Nothing is sent anywhere. */
 export async function settleEngagement(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');

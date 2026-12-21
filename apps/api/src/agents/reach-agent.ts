@@ -1,5 +1,6 @@
 import type { Platform } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
+import { memoryBrief, parseBrandMemory } from './brand-memory.js';
 import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js';
 import { SocialConnectionService } from '../integration/social-connection.service.js';
 import { asRecord, count, listAt, openAccountSession, type AccountAccess, type Session } from '../schedule/account-stats.js';
@@ -424,7 +425,7 @@ async function checkOneVideo(
 
 /** Writes a reach check for waiting videos that have none yet, oldest first. */
 export async function checkWaitingVideos(brandId: string, limit = CHECKS_PER_PASS, now = new Date()): Promise<number> {
-  const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { name: true, niche: true, reachNotes: true, nonFollowerShare: true } });
+  const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { name: true, niche: true, memory: true, reachNotes: true, nonFollowerShare: true } });
   if (!brand) return 0;
   const waiting = await prisma.contentItem.findMany({
     where: { brandId, status: 'PENDING_APPROVAL', copyOfId: null, reachCheck: null, assetPath: { not: null } },
@@ -432,7 +433,7 @@ export async function checkWaitingVideos(brandId: string, limit = CHECKS_PER_PAS
     take: limit,
     select: { id: true, topic: true, caption: true, assetPath: true, platform: true },
   });
-  const brief = reachBrief(parseReachNotes(brand.reachNotes), brand.nonFollowerShare);
+  const brief = [...memoryBrief(parseBrandMemory(brand.memory)), ...reachBrief(parseReachNotes(brand.reachNotes), brand.nonFollowerShare)];
   let checked = 0;
   for (const item of waiting) {
     const check = await checkOneVideo(item, brand, brief);

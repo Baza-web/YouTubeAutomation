@@ -1,5 +1,6 @@
 import type { Platform } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
+import { memoryBrief, parseBrandMemory } from './brand-memory.js';
 import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js';
 import { localParts } from '../schedule/time-zone.js';
 import { cleanDraft, postEngagementTask, EngagementRefusedError } from './engagement-agent.js';
@@ -102,7 +103,7 @@ function parseGrid(text: string | null | undefined): number[][] | null {
 }
 
 async function review(
-  brand: { name: string; niche: string },
+  brand: { name: string; niche: string; memory?: string | null },
   items: Array<{ id: string; kind: string; platform: string; targetText: string; targetAuthor: string | null; postTitle: string | null; draft: string }>,
   recentlyPosted: string[],
 ): Promise<Review[]> {
@@ -116,6 +117,7 @@ async function review(
     content: [
       `Business: ${brand.name}`,
       `Niche: ${brand.niche}`,
+      ...memoryBrief(parseBrandMemory(brand.memory)),
       recentlyPosted.length ? `Recently posted by this business (do not repeat):\n${recentlyPosted.map((text) => `- ${text.slice(0, 200)}`).join('\n')}` : null,
       'Items:',
       JSON.stringify(
@@ -154,7 +156,7 @@ export interface ReviewPass {
 export async function reviewAndPostForBrand(brandId: string, now = new Date()): Promise<ReviewPass> {
   const brand = await prisma.brand.findUniqueOrThrow({
     where: { id: brandId },
-    select: { id: true, slug: true, name: true, niche: true, autoEngage: true, audienceTimeZone: true, contentMode: true },
+    select: { id: true, slug: true, name: true, niche: true, memory: true, autoEngage: true, audienceTimeZone: true, contentMode: true },
   });
   const pass: ReviewPass = { brand: brand.slug, reviewed: 0, skipped: 0, posted: 0, note: '' };
   if (!brand.autoEngage || brand.contentMode !== 'DRIVE_LIBRARY') return { ...pass, note: 'off' };

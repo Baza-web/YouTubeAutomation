@@ -1,5 +1,6 @@
 import type { Platform } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
+import { memoryBrief, parseBrandMemory } from './brand-memory.js';
 import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js';
 import { SocialConnectionService } from '../integration/social-connection.service.js';
 import { asRecord, listAt, openAccountSession, type AccountAccess, type Session } from '../schedule/account-stats.js';
@@ -233,11 +234,20 @@ interface BrandInfo {
   name: string;
   niche: string;
   moodboard?: { toneNotes: string | null } | null;
+  /** The brand's shared memory (brand-memory.ts), stored JSON. */
+  memory?: string | null;
 }
 
 function brandLines(brand: BrandInfo): string {
   const tone = brand.moodboard?.toneNotes?.trim();
-  return [`Business: ${brand.name}`, `What it is about: ${brand.niche}`, tone ? `Tone of voice: ${tone.slice(0, 600)}` : null].filter(Boolean).join('\n');
+  return [
+    `Business: ${brand.name}`,
+    `What it is about: ${brand.niche}`,
+    tone ? `Tone of voice: ${tone.slice(0, 600)}` : null,
+    ...memoryBrief(parseBrandMemory(brand.memory)),
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 async function draftReplies(brand: BrandInfo, comments: FoundComment[]): Promise<Draft[]> {
@@ -358,7 +368,7 @@ export interface EngagePass {
 export async function engagePassForBrand(brandId: string, now = new Date()): Promise<EngagePass> {
   const brand = await prisma.brand.findUnique({
     where: { id: brandId },
-    select: { id: true, slug: true, name: true, niche: true, moodboard: { select: { toneNotes: true } }, contentMode: true, enabledPlatforms: true, outreachSearchedAt: true },
+    select: { id: true, slug: true, name: true, niche: true, memory: true, moodboard: { select: { toneNotes: true } }, contentMode: true, enabledPlatforms: true, outreachSearchedAt: true },
   });
   const pass: EngagePass = { brand: brand?.slug ?? brandId, replies: 0, outreach: 0 };
   if (!brand || brand.contentMode !== 'DRIVE_LIBRARY') return pass;
@@ -622,7 +632,7 @@ export async function draftOutreachForLink(brandId: string, link: string, about:
   if (!parsed) return { ok: false, message: 'That does not look like an Instagram, Facebook or YouTube post link.' };
   const what = about.trim().slice(0, 500);
   if (what.length < 3) return { ok: false, message: 'Say in a few words what the post shows, so the comment fits it.' };
-  const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { name: true, niche: true, moodboard: { select: { toneNotes: true } } } });
+  const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { name: true, niche: true, memory: true, moodboard: { select: { toneNotes: true } } } });
   if (!brand) return { ok: false, message: 'Brand not found.' };
   const drafts = await draftOutreach(brand, [{ id: parsed.id, title: what, description: '', by: null, platform: parsed.platform }]);
   const draft = drafts[0];

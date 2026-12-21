@@ -1,5 +1,6 @@
 import { prisma } from '../prisma/client.js';
 import { loadOwnerDecisions, parseClipTaste, type ClipTaste } from './clip-taste.js';
+import { memoryBrief, parseBrandMemory } from './brand-memory.js';
 import { parsePerformanceNotes, performanceBrief, type PerformanceNotes } from './performance-learning.js';
 
 /**
@@ -28,6 +29,8 @@ export interface IdeaMemory {
   taste: ClipTaste | null;
   /** What this brand's posted videos showed (performance-learning.ts); null until two have been measured. */
   performance?: PerformanceNotes | null;
+  /** The brand's shared memory (brand-memory.ts), as brief lines. */
+  brand?: string[];
 }
 
 const MADE_TO_SHOW = 60;
@@ -58,7 +61,7 @@ export function addSkippedTopics(stored: string | null | undefined, topics: stri
 
 export async function loadIdeaMemory(brandId: string): Promise<IdeaMemory> {
   const [brand, made, decisions] = await Promise.all([
-    prisma.brand.findUnique({ where: { id: brandId }, select: { clipTaste: true, skippedTopics: true, performanceNotes: true } }),
+    prisma.brand.findUnique({ where: { id: brandId }, select: { clipTaste: true, skippedTopics: true, performanceNotes: true, memory: true } }),
     prisma.contentItem.findMany({
       where: { brandId, copyOfId: null, status: { not: 'REJECTED' } },
       orderBy: { createdAt: 'desc' },
@@ -74,6 +77,7 @@ export async function loadIdeaMemory(brandId: string): Promise<IdeaMemory> {
     skipped: parseSkippedTopics(brand?.skippedTopics).slice(-SKIPPED_TO_SHOW).reverse(),
     taste: parseClipTaste(brand?.clipTaste),
     performance: parsePerformanceNotes(brand?.performanceNotes),
+    brand: memoryBrief(parseBrandMemory(brand?.memory)),
   };
 }
 
@@ -82,6 +86,7 @@ export function ideaMemoryBrief(memory: IdeaMemory | null | undefined): string[]
   if (!memory) return [];
   const list = (entries: string[]) => entries.map((entry) => `- ${entry}`).join('\n');
   return [
+    ...(memory.brand ?? []),
     ...performanceBrief(memory.performance),
     memory.taste?.uses ? `What you have learned about this brand from the owner's decisions so far — it uses: ${memory.taste.uses}` : null,
     memory.taste?.avoids ? `…and it turns down: ${memory.taste.avoids}` : null,

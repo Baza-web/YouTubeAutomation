@@ -24,6 +24,8 @@ import {
   timeZoneLabel,
   brandDriveFolders,
   isYouTubeDailyLimit,
+  parseBrandMemory,
+  FREEDOM,
 } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { PLATFORMS, PLACEMENT_OPTIONS, brandDefaultPlacements, placementLabel, resolvePlacements } from '@baza/shared';
@@ -105,6 +107,7 @@ import {
   savePostingPlan,
   researchBestTimes,
   markTikTokByHand,
+  setEarnedFreedom,
 } from './actions';
 import { CONNECTION_LABEL, STATUS_LABEL } from './labels';
 import { DriveFolderBrowser } from './drive-folder-browser';
@@ -144,6 +147,7 @@ export function BrandEngine({
   learningAgent = null,
   reachAgent = null,
   engageAgent = null,
+  managerAgent = null,
   talk = null,
   parkedClips = 0,
   driveScan = null,
@@ -171,6 +175,8 @@ export function BrandEngine({
   reachAgent?: AgentStatus | null;
   /** Human Studio: the engagement agent's last rounds, and its drafts. */
   engageAgent?: AgentStatus | null;
+  /** The manager agent's notes: memory rewrites and earned-freedom changes. */
+  managerAgent?: AgentStatus | null;
   talk?: { open: EngagementTask[]; recent: EngagementTask[]; outreachToday: number; outreachCap: number; autoEngage: boolean; autoPerDay: number } | null;
   /** Human Studio: Drive clips set aside by "Reshuffle", waiting for their turn to come back (page.tsx counts them). */
   parkedClips?: number;
@@ -586,6 +592,8 @@ export function BrandEngine({
             </div>
           </details>
         )}
+
+        <ManagerSection brand={brand} status={managerAgent} canAct={isHumanStudio} />
 
         {isAiStudio && (
           <AgentStrip
@@ -1669,6 +1677,113 @@ function AgentStrip({
         </details>
       )}
     </div>
+  );
+}
+
+/**
+ * The manager agent on a brand page: its strip, the brand memory every agent
+ * reads, and the earned-freedom switch (Human Studio only, off until the owner
+ * turns it on).
+ */
+function ManagerSection({ brand, status, canAct }: { brand: Brand; status: AgentStatus | null; canAct: boolean }) {
+  const memory = parseBrandMemory(brand.memory);
+  const acts = brand.trustLevel === 'ACTS';
+  const bullets = (entries: string[]) => (
+    <ul>
+      {entries.map((entry) => (
+        <li key={entry}>{entry}</li>
+      ))}
+    </ul>
+  );
+  return (
+    <>
+      <AgentStrip
+        name="Manager agent"
+        icon="sparkles"
+        status={status}
+        everyMinutes={60}
+        job={
+          <>
+            Keeps one shared memory for this brand that every other agent reads before it works, writes your morning
+            brief, and tracks how much the agents can be trusted here.
+          </>
+        }
+        idle="Starts within the hour: it reads what the other agents and your decisions have shown so far."
+      />
+      <details className="taste-fold" id="memory">
+        <summary>
+          <Icon name="sparkles" size={15} />
+          <span>Brand memory — what every agent knows about this brand</span>
+          <span className="taste-count">{memory ? (brand.memoryAt ? `updated ${ago(brand.memoryAt)}` : 'ready') : 'not written yet'}</span>
+          <Icon name="chevron" size={14} className="taste-chevron" />
+        </summary>
+        <div className="taste-body">
+          {memory ? (
+            <>
+              {memory.summary && <p>{memory.summary}</p>}
+              {memory.works.length > 0 && (
+                <div className="memory-list">
+                  <strong>What works</strong>
+                  {bullets(memory.works)}
+                </div>
+              )}
+              {memory.avoid.length > 0 && (
+                <div className="memory-list">
+                  <strong>What to stay away from</strong>
+                  {bullets(memory.avoid)}
+                </div>
+              )}
+              {memory.voice && (
+                <p>
+                  <strong>Voice:</strong> {memory.voice}
+                </p>
+              )}
+              {memory.timing && (
+                <p>
+                  <strong>Timing:</strong> {memory.timing}
+                </p>
+              )}
+              {memory.watch.length > 0 && (
+                <div className="memory-list">
+                  <strong>Keeping an eye on</strong>
+                  {bullets(memory.watch)}
+                </div>
+              )}
+              <p className="taste-note">
+                Written by the manager agent from your approvals and rejects, how posts did, the reach and timing
+                agents&apos; findings and the comments that went out. Rewritten when something new happens, at most once a
+                day. The niche, reach, engagement, review and idea agents all read it before they work.
+              </p>
+            </>
+          ) : (
+            <p>
+              The manager agent writes this brand&apos;s first memory in its next round, from everything the other agents
+              and your decisions have shown so far.
+            </p>
+          )}
+        </div>
+      </details>
+      {canAct && (
+        <form action={setEarnedFreedom} className={`talk-auto${brand.earnedFreedom ? ' on' : ''}`} id="freedom">
+          <input type="hidden" name="brandId" value={brand.id} />
+          <input type="hidden" name="on" value={brand.earnedFreedom ? '0' : '1'} />
+          <div>
+            <strong>
+              Earned freedom {brand.earnedFreedom ? 'is on' : 'is off'} · {acts ? 'trusted to act' : 'still asks you'}
+            </strong>
+            <p>{brand.trustNote ?? `The agents start out asking you about everything. They earn trust after ${FREEDOM.minOwnerApprovals} approvals with few rejects.`}</p>
+            <p>
+              {brand.earnedFreedom
+                ? `While the agents are trusted here, the manager may approve one waiting video a day itself (reach check ${FREEDOM.minReach}/10 or better, never a kids video). It posts no sooner than ${FREEDOM.stopWindowHours} hours later, so you can withdraw it from its card. One withdrawal or reject and it goes back to asking you for ${FREEDOM.coolOffDays} days.`
+                : `Turn it on to let the manager approve one strong video a day once it has earned your trust. It always leaves you ${FREEDOM.stopWindowHours} hours to stop it. Until then, nothing goes out without your approval.`}
+            </p>
+          </div>
+          <SubmitButton className={brand.earnedFreedom ? 'ghost' : ''} pendingLabel={brand.earnedFreedom ? 'Turning off…' : 'Turning on…'}>
+            {brand.earnedFreedom ? 'Turn off' : 'Turn on'}
+          </SubmitButton>
+        </form>
+      )}
+    </>
   );
 }
 

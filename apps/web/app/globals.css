@@ -7277,3 +7277,19 @@ label.ads-check {
 .talk-auto > div { flex: 1 1 220px; min-width: 0; }
 .talk-auto p { margin: 4px 0 0; font-size: 0.85rem; opacity: 0.8; }
 .talk-review { display: flex; gap: 6px; align-items: baseline; margin: 6px 0; font-size: 0.82rem; color: rgb(94, 234, 212); }
+.memory-list { margin: 8px 0; }
+.memory-list ul { margin: 4px 0 0; padding-left: 1.1em; }
+.memory-list li { margin: 2px 0; font-size: 0.9rem; }
+.brief-card { margin: 16px 0; padding: 16px 18px; border-color: rgba(94, 234, 212, 0.35); }
+.brief-card.is-empty { opacity: 0.85; }
+.brief-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.brief-head > .icon { color: var(--accent); }
+.brief-when { font-size: 0.8rem; color: var(--muted); }
+.brief-headline { font-size: 1.05rem; font-weight: 600; margin: 10px 0 6px; line-height: 1.4; }
+.brief-part h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 12px 0 4px; }
+.brief-part ul { margin: 0; padding-left: 1.1em; }
+.brief-part li { margin: 3px 0; font-size: 0.92rem; line-height: 1.4; }
+.brief-part.is-ask { padding: 8px 12px 10px; margin-top: 10px; border-radius: 10px; background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.35); }
+.brief-part.is-ask h3 { color: rgb(251, 191, 36); margin-top: 2px; }
+.brief-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 18px; }
+.brief-grid > * { min-width: 0; }
