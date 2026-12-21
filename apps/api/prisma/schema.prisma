@@ -184,6 +184,9 @@ model Brand {
   reachNotesPosts       Int       @default(0)
   /// Engagement agent: when it last looked for related YouTube videos (once a day).
   outreachSearchedAt    DateTime?
+  /// Comment review agent: when on, it reviews the engagement drafts and posts
+  /// the good ones itself, in the brand's best hours. Off by default.
+  autoEngage            Boolean   @default(false)
   nonFollowerShare      Float?
   nonFollowerShareAt    DateTime?
   postMeasurements  PostMeasurement[]
@@ -319,6 +322,12 @@ model EngagementTask {
   error        String?
   createdAt    DateTime  @default(now())
   decidedAt    DateTime?
+  // Comment review agent: when it looked at this draft, what it concluded
+  // ("POST" or "SKIP"), and why. postedBy: "OWNER" (button) or "AGENT".
+  reviewedAt   DateTime?
+  reviewVerdict String?
+  reviewNote   String?
+  postedBy     String?
 
   @@unique([brandId, platform, kind, targetId])
   @@index([brandId, status, createdAt])

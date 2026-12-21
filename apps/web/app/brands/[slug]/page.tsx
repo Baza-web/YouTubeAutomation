@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { prisma, socialConnectionService, moodboardService, listDriveFolders, driveFolderNamesById, brandDriveFolders, listOffTopicDriveClips, bestTimeService, agentStatus, driveScanProgress, OUTREACH_POSTS_PER_DAY } from '@baza/api';
+import { prisma, socialConnectionService, moodboardService, listDriveFolders, driveFolderNamesById, brandDriveFolders, listOffTopicDriveClips, bestTimeService, agentStatus, driveScanProgress, OUTREACH_POSTS_PER_DAY, AUTO_OUTREACH_PER_DAY } from '@baza/api';
 import type { FacebookPageOption } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { BrandEngine } from '../../brand-engine';
@@ -127,7 +127,7 @@ export default async function BrandEnginePage({
             where: { brandId: brand.id, kind: 'OUTREACH', platform: 'YOUTUBE', status: 'POSTED', decidedAt: { gte: new Date(Date.now() - 86_400_000) } },
           }),
         ])
-          .then(([open, recent, outreachToday]) => ({ open, recent, outreachToday, outreachCap: OUTREACH_POSTS_PER_DAY }))
+          .then(([open, recent, outreachToday]) => ({ open, recent, outreachToday, outreachCap: OUTREACH_POSTS_PER_DAY, autoEngage: brand.autoEngage, autoPerDay: AUTO_OUTREACH_PER_DAY }))
           .catch(() => null)
       : Promise.resolve(null),
   ]);

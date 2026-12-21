@@ -45,6 +45,10 @@
       "schedule": "27 * * * *"
     },
     {
+      "path": "/api/cron/engage-post",
+      "schedule": "52 * * * *"
+    },
+    {
       "path": "/api/cron/learning",
       "schedule": "47 * * * *"
     },

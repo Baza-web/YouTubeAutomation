@@ -1,5 +1,5 @@
 import type { EngagementTask } from '@prisma/client';
-import { draftOutreachFromLink, postEngagement, settleEngagement } from './actions';
+import { draftOutreachFromLink, postEngagement, setAutoEngage, settleEngagement } from './actions';
 import { CopyText } from './copy-text';
 import { Icon } from './icons';
 import { SubmitButton } from './ui';
@@ -38,6 +38,11 @@ function TaskCard({ task, brandId }: { task: EngagementTask; brandId: string }) 
       </div>
       <blockquote className="talk-quote">{task.targetText}</blockquote>
       {task.status === 'FAILED' && task.error && <p className="talk-error">Last try did not go through: {task.error}</p>}
+      {task.reviewVerdict === 'POST' && task.status === 'DRAFT' && (
+        <p className="talk-review">
+          <Icon name="check" size={13} /> Review agent: approved{task.reviewNote ? ` — ${task.reviewNote}` : ''}. {task.kind === 'REPLY' ? 'Goes out within the hour.' : 'Goes out in one of your best hours.'}
+        </p>
+      )}
       <form action={postEngagement} className="talk-form">
         <input type="hidden" name="brandId" value={brandId} />
         <input type="hidden" name="taskId" value={task.id} />
@@ -91,12 +96,16 @@ export function TalkPanel({
   recent,
   outreachToday,
   outreachCap,
+  autoEngage,
+  autoPerDay,
 }: {
   brandId: string;
   open: EngagementTask[];
   recent: EngagementTask[];
   outreachToday: number;
   outreachCap: number;
+  autoEngage: boolean;
+  autoPerDay: number;
 }) {
   const replies = openTasks.filter((task) => task.kind === 'REPLY');
   const outreach = openTasks.filter((task) => task.kind === 'OUTREACH');
@@ -112,10 +121,26 @@ export function TalkPanel({
       </summary>
       <div className="taste-body">
         <p className="taste-note">
-          The agent drafts; you decide. Edit any draft, then press its button — only that one is posted, from this
-          brand&apos;s own account. Comments on other people&apos;s Instagram and Facebook posts are always posted by you
+          The agent drafts. You (or the review agent, if it is on) decide: edit any draft, then press its button — only
+          that one is posted, from this brand&apos;s own account. Comments on other people&apos;s Instagram and Facebook posts are always posted by you
           (copy, open, paste), because automated comments there get accounts blocked.
         </p>
+
+        <form action={setAutoEngage} className={`talk-auto${autoEngage ? ' on' : ''}`}>
+          <input type="hidden" name="brandId" value={brandId} />
+          <input type="hidden" name="on" value={autoEngage ? '0' : '1'} />
+          <div>
+            <strong>Review agent {autoEngage ? 'is on' : 'is off'}</strong>
+            <p>
+              {autoEngage
+                ? `It checks every draft, puts weak ones aside, and posts the good ones for you: replies within the hour, and up to ${autoPerDay} YouTube comments a day, one at a time, in your best hours. Instagram and Facebook comments on other people's posts stay copy-and-post by you.`
+                : 'Switch it on to have an agent check every draft and post the good ones for you in your best hours. Until then, nothing is posted unless you press its button.'}
+            </p>
+          </div>
+          <SubmitButton className={autoEngage ? 'ghost' : ''} pendingLabel={autoEngage ? 'Turning off…' : 'Turning on…'}>
+            {autoEngage ? 'Turn off' : 'Turn on'}
+          </SubmitButton>
+        </form>
 
         <h4 className="talk-section">Replies to comments on your posts</h4>
         {replies.length ? (
@@ -159,7 +184,7 @@ export function TalkPanel({
               {recent.map((task) => (
                 <li key={task.id}>
                   <span className="talk-platform">{PLATFORM_LABEL[task.platform] ?? task.platform}</span>
-                  <span>{task.status === 'POSTED' ? 'Posted' : 'Posted by hand'}:</span> <span className="talk-recent-text">{task.draft}</span>
+                  <span>{task.status !== 'POSTED' ? 'Posted by hand' : task.postedBy === 'AGENT' ? 'Posted by the review agent' : 'Posted'}:</span> <span className="talk-recent-text">{task.draft}</span>
                 </li>
               ))}
             </ul>

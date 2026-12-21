@@ -517,7 +517,13 @@ export class EngagementRefusedError extends Error {}
  * and comments, and replies on the brand's own Instagram and Facebook posts,
  * are posted by the app.
  */
-export async function postEngagementTask(brandId: string, taskId: string, text: string, now = new Date()): Promise<{ status: EngagementStatus; message: string }> {
+export async function postEngagementTask(
+  brandId: string,
+  taskId: string,
+  text: string,
+  now = new Date(),
+  by: 'OWNER' | 'AGENT' = 'OWNER',
+): Promise<{ status: EngagementStatus; message: string }> {
   const task = await prisma.engagementTask.findFirst({ where: { id: taskId, brandId } });
   if (!task) throw new EngagementRefusedError('That draft is not part of this brand.');
   if (task.kind === 'OUTREACH' && (task.platform !== 'YOUTUBE' || !task.channelId)) {
@@ -561,7 +567,7 @@ export async function postEngagementTask(brandId: string, taskId: string, text: 
     if (answer.resultType && answer.resultType !== 'completed') throw new Error(`The platform did not accept it (${answer.resultType}).`);
     const data = asRecord(answer.data);
     const postedId = str(data?.id) ?? str(asRecord(data?.data)?.id) ?? str(asRecord(data?.response_data)?.id);
-    await prisma.engagementTask.update({ where: { id: task.id }, data: { status: 'POSTED', postedId, error: null, decidedAt: now } });
+    await prisma.engagementTask.update({ where: { id: task.id }, data: { status: 'POSTED', postedId, error: null, decidedAt: now, postedBy: by } });
     return { status: 'POSTED', message: task.kind === 'REPLY' ? 'Reply posted.' : 'Comment posted.' };
   } catch (err) {
     const reason = (err instanceof Error ? err.message : String(err)).slice(0, 300);

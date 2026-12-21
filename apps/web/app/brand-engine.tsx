@@ -171,7 +171,7 @@ export function BrandEngine({
   reachAgent?: AgentStatus | null;
   /** Human Studio: the engagement agent's last rounds, and its drafts. */
   engageAgent?: AgentStatus | null;
-  talk?: { open: EngagementTask[]; recent: EngagementTask[]; outreachToday: number; outreachCap: number } | null;
+  talk?: { open: EngagementTask[]; recent: EngagementTask[]; outreachToday: number; outreachCap: number; autoEngage: boolean; autoPerDay: number } | null;
   /** Human Studio: Drive clips set aside by "Reshuffle", waiting for their turn to come back (page.tsx counts them). */
   parkedClips?: number;
   /** How far the search through the folders inside the main Drive folder has got (Human Studio). */
@@ -497,7 +497,10 @@ export function BrandEngine({
             job={
               <>
                 Keeps you talking with people: drafts replies to new comments on your posts, and once a day finds related
-                YouTube videos by other channels and drafts a comment for each. Nothing is posted until you press its button.
+                YouTube videos by other channels and drafts a comment for each.{' '}
+                {talk?.autoEngage
+                  ? 'Its review agent checks every draft and posts the good ones in your best hours.'
+                  : 'Nothing is posted until you press its button.'}
               </>
             }
             idle="Starts within the hour: it reads the comments on your recent posts."
@@ -505,7 +508,7 @@ export function BrandEngine({
         )}
 
         {isHumanStudio && talk && (
-          <TalkPanel brandId={brand.id} open={talk.open} recent={talk.recent} outreachToday={talk.outreachToday} outreachCap={talk.outreachCap} />
+          <TalkPanel brandId={brand.id} open={talk.open} recent={talk.recent} outreachToday={talk.outreachToday} outreachCap={talk.outreachCap} autoEngage={talk.autoEngage} autoPerDay={talk.autoPerDay} />
         )}
 
         {(isHumanStudio || isAiStudio) && (

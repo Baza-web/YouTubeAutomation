@@ -26,6 +26,7 @@ import {
   refreshClipTaste,
   requeueOffTopicDriveClip,
   postEngagementTask,
+  reviewAndPostForBrand,
   settleEngagementTask,
   draftOutreachForLink,
   EngagementRefusedError,
@@ -1917,6 +1918,28 @@ export async function postEngagement(formData: FormData) {
   }
   revalidatePath(back);
   redirect(`${back}?${failed ? 'error' : 'notice'}=${encodeURIComponent(notice)}#talk`);
+}
+
+/** The comment review agent's on/off switch for one brand. Turning it on runs one round straight away. */
+export async function setAutoEngage(formData: FormData) {
+  const brandId = String(formData.get('brandId') ?? '');
+  const on = formData.get('on') === '1';
+  const brand = await brandService.getById(brandId);
+  await assertOwnsBrand(brand);
+  const back = `/brands/${brand.slug}`;
+  await prisma.brand.update({ where: { id: brand.id }, data: { autoEngage: on } });
+  let notice = on
+    ? 'The review agent is on. It checks every draft and posts the good ones in your best hours.'
+    : 'The review agent is off. Nothing is posted unless you press its button.';
+  if (on) {
+    const round = await reviewAndPostForBrand(brand.id).catch((err) => {
+      console.error('[setAutoEngage]', brand.slug, err);
+      return null;
+    });
+    if (round?.note) notice += ` ${round.note}`;
+  }
+  revalidatePath(back);
+  redirect(`${back}?notice=${encodeURIComponent(notice)}#talk`);
 }
 
 /** "Skip" or "I posted it" on a draft. Nothing is sent anywhere. */
