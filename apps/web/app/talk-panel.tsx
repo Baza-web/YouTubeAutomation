@@ -44,7 +44,7 @@ function TaskCard({ task, brandId }: { task: EngagementTask; brandId: string }) 
         <label className="sr-only" htmlFor={fieldId}>
           {task.kind === 'REPLY' ? 'Your reply' : 'Your comment'}
         </label>
-        <textarea id={fieldId} name="text" rows={2} defaultValue={task.draft} maxLength={task.platform === 'INSTAGRAM' ? 300 : 500} />
+        <textarea id={fieldId} name="text" rows={5} defaultValue={task.draft} maxLength={task.platform === 'INSTAGRAM' ? 300 : 500} />
         <div className="talk-actions">
           {byApp ? (
             <SubmitButton pendingLabel="Posting…">
