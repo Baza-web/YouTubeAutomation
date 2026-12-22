@@ -13,6 +13,7 @@ import type { DriveCaptionWriter } from '../render/drive-caption-writer.interfac
 import { logActivity } from '../activity/activity-log.service.js';
 import type { ManagerReviewer } from '../review/manager-reviewer.interface.js';
 import { looksLikeOwnerNote, TITLE_IS_A_NOTE_FEEDBACK } from '../render/public-title.js';
+import { folderTag, withFolderTag } from '../render/folder-tag.js';
 
 /** What one ingest attempt did: drafted a clip, or set one aside because it does not fit the brand's niche. */
 export type DriveIngestOutcome =
@@ -212,6 +213,9 @@ export class DriveLibraryIngestService {
       uploadClip(this.brandSlug, claimed.driveFileId, polishedBytes),
     ]);
 
+    // Owner's rule: the caption ends with the Drive folder's product code,
+    // e.g. folder "GB 1111" → "[GB1111]" (render/folder-tag.ts).
+    caption = withFolderTag(caption, folderTag(claimed.folderName));
     const result = await this.contentRepo.setStatus(item.id, 'PENDING_APPROVAL', {
       topic,
       caption,

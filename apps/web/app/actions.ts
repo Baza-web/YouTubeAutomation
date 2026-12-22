@@ -34,6 +34,8 @@ import {
   driveFileForItem,
   ensureRulingsMatchNiche,
   rewriteCaption,
+  withFolderTag,
+  folderTagForItem,
   extractPreviewFrames,
   MAX_CAPTION_CHARS,
   MAX_CAPTION_NOTES_CHARS,
@@ -1141,7 +1143,9 @@ export async function regenerateCaption(formData: FormData) {
       previewFrames,
     });
     const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
-    await contentRepo.update(id, { caption });
+    // Keep the Drive folder's product code as the last line (owner's rule — folder-tag.ts).
+    const tagged = withFolderTag(caption, await folderTagForItem(brand.id, contentItem.rawAssetPath));
+    await contentRepo.update(id, { caption: tagged });
     await logActivity(id, 'Content Creator', 'Rewrote the caption from your words', notes.slice(0, 200));
   } catch (err) {
     failure = err instanceof Error ? err.message : String(err);

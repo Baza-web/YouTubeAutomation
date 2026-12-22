@@ -77,6 +77,7 @@ export type { NichePass } from './agents/niche-agent.js';
 export { parseNicheAnswer, MockNicheScreener } from './agents/niche-screener.js';
 export type { NicheVerdict } from './agents/niche-screener.js';
 export { rewriteCaption, MAX_CAPTION_CHARS, MAX_CAPTION_NOTES_CHARS } from './render/caption-rewriter.js';
+export { folderTag, withFolderTag, folderTagForItem } from './render/folder-tag.js';
 export { extractPreviewFrames } from './render/drive-frame-extractor.js';
 export { topUpDriveLibrary, noteRejectedDriveClip } from './pipeline/drive-top-up.js';
 export { reshuffleDriveLibrary, endReshuffleFill, RESHUFFLE_FILL_WINDOW_MS } from './pipeline/drive-reshuffle.js';

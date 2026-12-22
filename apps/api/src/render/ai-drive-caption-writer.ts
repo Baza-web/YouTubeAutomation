@@ -94,7 +94,7 @@ export class AIDriveCaptionWriter implements DriveCaptionWriter {
       `Platform: ${input.platform}`,
       `Clip filename: ${input.fileName}`,
       input.folderName
-        ? `Drive folder it sits in: "${input.folderName}" — the owner often names a folder after the product, so it may say what the piece is (stone, carat weight, metal). Use it only where it agrees with what you can see. Never put a stock code such as "BZ1412" or "GGB024" in the title, caption or hook.`
+        ? `Drive folder it sits in: "${input.folderName}" — the owner often names a folder after the product, so it may say what the piece is (stone, carat weight, metal). Use it only where it agrees with what you can see. Never put a stock code such as "BZ1412" or "GGB024" in the title, caption or hook — the product code is added on its own last line of the caption automatically.`
         : null,
       input.toneNotes ? `Tone notes: ${input.toneNotes}` : null,
       input.contentPillars.length > 0 ? `Content pillars: ${input.contentPillars.join('; ')}` : null,

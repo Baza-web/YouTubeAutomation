@@ -8,6 +8,7 @@ import { logActivity } from '../activity/activity-log.service.js';
 import type { ManagerReviewer } from '../review/manager-reviewer.interface.js';
 import { looksLikeOwnerNote, TITLE_IS_A_NOTE_FEEDBACK } from '../render/public-title.js';
 import { uploadClip } from './drive-library-ingest.service.js';
+import { folderTag, withFolderTag } from '../render/folder-tag.js';
 
 /**
  * "Auto Post" brands: the Drive footage is already fully edited and ready
@@ -134,6 +135,7 @@ export class DriveAutoPostIngestService {
     // nothing to "regenerate from" here).
     const assetPath = await uploadClip(this.brandSlug, claimed.driveFileId, rawBytes);
 
+    caption = withFolderTag(caption, folderTag(claimed.folderName));
     await this.contentRepo.setStatus(item.id, 'PENDING_APPROVAL', {
       topic,
       caption,
