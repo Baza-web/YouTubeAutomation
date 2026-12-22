@@ -121,10 +121,12 @@ export function NotificationBell() {
         <div className="bell-panel" role="dialog" aria-label="Post alerts">
           <div className="bell-head">
             <strong>Post alerts</strong>
-            <span>Each scheduled post, as soon as it is live</span>
+            <span>
+              Each post, as soon as it is live · <a href="/account#telegram">Get these on Telegram</a>
+            </span>
           </div>
           {items.length === 0 ? (
-            <p className="bell-empty">Nothing yet. When a scheduled post goes live, it shows up here.</p>
+            <p className="bell-empty">Nothing yet. When a post goes live, it shows up here.</p>
           ) : (
             <ul className="bell-list">
               {items.map((item) => (

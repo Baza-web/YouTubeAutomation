@@ -7293,3 +7293,13 @@ label.ads-check {
 .brief-part.is-ask h3 { color: rgb(251, 191, 36); margin-top: 2px; }
 .brief-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 18px; }
 .brief-grid > * { min-width: 0; }
+
+/* Account page: Telegram post alerts */
+.telegram-card { scroll-margin-top: 7rem; }
+.telegram-result { margin: 0.8rem 0; font-weight: 600; }
+.telegram-chats { list-style: none; margin: 0.9rem 0; padding: 0; display: grid; gap: 0.6rem; }
+.telegram-chats li { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; }
+.telegram-chats strong { min-width: 0; overflow-wrap: anywhere; }
+.telegram-steps { margin: 0.9rem 0; padding-left: 1.3rem; display: grid; gap: 0.5rem; }
+.telegram-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.9rem; }
+.bell-head a { color: inherit; text-decoration: underline; }

@@ -1,9 +1,10 @@
 import { redirect } from 'next/navigation';
 import { HOUSE_ACCOUNT_EMAIL, prisma } from '@baza/api';
-import { resolveRequestAccountId, resolveTenantAccountId } from '../../lib/account-context';
+import { resolveOwnerAccountId, resolveRequestAccountId, resolveTenantAccountId } from '../../lib/account-context';
 import { Icon } from '../icons';
 import { SubmitButton } from '../ui';
 import { deleteOwnAccount } from './actions';
+import { TelegramSection } from './telegram-section';
 
 export const dynamic = 'force-dynamic';
 // Deleting an account also ends its sign-ins and removes its stored files.
@@ -11,10 +12,12 @@ export const maxDuration = 60;
 
 export const metadata = { title: 'Account — Baza Content Engine' };
 
-export default async function AccountPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ error?: string; telegram?: string }> }) {
+  const { error, telegram } = await searchParams;
   const accountId = await resolveRequestAccountId();
   const tenantAccountId = await resolveTenantAccountId();
+
+  const ownerAccountId = await resolveOwnerAccountId();
 
   const account = await prisma.account.findUnique({
     where: { id: accountId },
@@ -68,6 +71,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </div>
         </dl>
       </section>
+
+      {ownerAccountId && <TelegramSection accountId={ownerAccountId} result={telegram} />}
 
       <section className="card account-delete" id="delete" style={{ marginTop: '1rem' }}>
         <h2>Delete account</h2>

@@ -121,6 +121,15 @@ export { brandOrderUpdates, BRAND_LIST_ORDER, MAX_BRANDS_IN_ORDER } from './bran
 export { isYouTubeDailyLimit, nextYouTubeLimitReset, YouTubeDailyLimitError } from './pipeline/youtube-daily-limit.js';
 export { runDuplicateWatch, type DuplicateWatchReport } from './pipeline/duplicate-watch.service.js';
 export { alertScheduledPost, listAlerts, markAlertsRead, alertText, describePlaces } from './notifications/post-alert.js';
+export {
+  telegramReady,
+  telegramBotName,
+  telegramState,
+  startTelegramLink,
+  finishTelegramLink,
+  removeTelegramChat,
+  sendTelegram,
+} from './notifications/telegram.js';
 export type { AlertKind, BellItem } from './notifications/post-alert.js';
 export { refreshBrandMemory, runMemoryPass, parseBrandMemory, memoryBrief, loadMemoryBrief } from './agents/brand-memory.js';
 export type { BrandMemory } from './agents/brand-memory.js';

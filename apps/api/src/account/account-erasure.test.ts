@@ -313,7 +313,7 @@ test('deleting one brand leaves the business, its music, its shared sign-in and 
   const result = await service.eraseBrand(business.brandId, 'SELF');
   assert.equal(result.brandCount, 1);
 
-  const staysWithBusiness = new Set(['Account', 'MusicTrack', 'AccountConnection', 'AdSettings', 'AdAccount', 'ManagerBrief']);
+  const staysWithBusiness = new Set(['Account', 'MusicTrack', 'AccountConnection', 'AdSettings', 'AdAccount', 'ManagerBrief', 'TelegramChat']);
   for (const [model] of ERASE_PLAN) {
     const exists = await rowExists(business, model);
     if (staysWithBusiness.has(model)) assert.equal(exists, true, `${model} belongs to the business and must stay`);

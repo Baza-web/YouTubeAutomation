@@ -1,9 +1,10 @@
 import { placementLabel, type Placement, type Platform } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
+import { sendTelegram } from './telegram.js';
 
 /**
- * Post alert agent: after the publish-scheduled cron sends a scheduled
- * video, it leaves one note for the owner's bell ("Silver Boutique — posted
+ * Post alert agent: after a video is sent (by the publish-scheduled cron, or
+ * by a person pressing Publish), it leaves one note for the owner's bell ("Silver Boutique — posted
  * to Instagram Reel"). It only reads what the publish step already recorded
  * (PublishLog rows) and writes a Notification row. It never publishes,
  * retries, approves or changes a video, and a failure here never touches
@@ -60,8 +61,13 @@ export function alertText(input: {
   };
 }
 
+export function telegramText(input: { title: string; body: string; kind: AlertKind; links: Array<string | null> }): string {
+  const links = [...new Set(input.links.filter((link): link is string => Boolean(link)))];
+  return [`${input.kind === 'POSTED' ? '✅' : '⚠️'} ${input.title}`, input.body, links.join('\n')].filter(Boolean).join('\n\n');
+}
+
 /**
- * Called once per video the cron tried to send, with the moment that try
+ * Called once per video that was tried, with the moment that try
  * began. Writes an alert only when something actually went out in that try.
  * Never throws.
  */
@@ -89,7 +95,7 @@ export async function alertScheduledPost(contentItemId: string, since: Date): Pr
     const { title, body } = alertText({ brandName: item.brand.name, topic: item.topic, kind, places: sent });
     // skipDuplicates + the (contentItemId, kind) unique key: two runs that
     // race on the same video still leave one alert.
-    await prisma.notification.createMany({
+    const written = await prisma.notification.createMany({
       data: [
         {
           accountId: item.brand.accountId,
@@ -103,6 +109,10 @@ export async function alertScheduledPost(contentItemId: string, since: Date): Pr
       ],
       skipDuplicates: true,
     });
+    // Only the run that wrote the alert sends it, so Telegram gets it once too.
+    if (written.count > 0) {
+      await sendTelegram(item.brand.accountId, telegramText({ title, body, kind, links: sent.map((row) => row.url) }));
+    }
     return kind;
   } catch (err) {
     console.error('[post-alert] could not write the alert', contentItemId, err);

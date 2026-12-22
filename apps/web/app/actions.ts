@@ -34,6 +34,7 @@ import {
   driveFileForItem,
   ensureRulingsMatchNiche,
   rewriteCaption,
+  alertScheduledPost,
   withFolderTag,
   folderTagForItem,
   extractPreviewFrames,
@@ -1806,12 +1807,16 @@ export async function publishContent(formData: FormData) {
   const brand = await brandService.getById(contentItem!.brandId);
   await assertOwnsBrand(brand);
   const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
+  const triedAt = new Date(Date.now() - 5000);
 
   try {
     // Public, by the owner's decision (2026-12-06): a person approved this
     // item and pressed Publish, and a Private upload read as "it didn't post".
     await pipeline.publish(id, { visibility: 'public' });
+    await alertScheduledPost(id, triedAt);
   } catch (err) {
+    // Some places may have gone out before one failed.
+    await alertScheduledPost(id, triedAt);
     redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
   }
 
