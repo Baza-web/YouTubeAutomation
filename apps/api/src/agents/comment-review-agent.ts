@@ -236,10 +236,7 @@ export async function reviewAndPostForBrand(brandId: string, now = new Date()): 
     });
     const spaced = !last?.decidedAt || now.getTime() - last.decidedAt.getTime() >= AUTO_OUTREACH_GAP_MS;
     if (byAgentToday < AUTO_OUTREACH_PER_DAY && spaced) {
-      const next = await prisma.engagementTask.findFirst({
-        where: { brandId, kind: 'OUTREACH', platform: 'YOUTUBE', status: 'DRAFT', reviewVerdict: 'POST' },
-        orderBy: { createdAt: 'desc' },
-      });
+      const next = await nextOutreach(brandId, now);
       if (next && (await postOne(brandId, next.id, next.draft, now))) pass.posted += 1;
     }
   }
@@ -250,6 +247,40 @@ export async function reviewAndPostForBrand(brandId: string, now = new Date()): 
   pass.note = parts.join(' ');
   if (pass.note) await noteAgentRun(brandId, 'ENGAGE', `Review agent: ${pass.note}`, now).catch(() => undefined);
   return pass;
+}
+
+/**
+ * The newest approved outreach draft whose video no other brand of the same
+ * business has already commented on. Two of the owner's brands under one
+ * video reads as spam, so such drafts are put aside instead.
+ */
+async function nextOutreach(brandId: string, now: Date) {
+  const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { accountId: true } });
+  const candidates = await prisma.engagementTask.findMany({
+    where: { brandId, kind: 'OUTREACH', platform: 'YOUTUBE', status: 'DRAFT', reviewVerdict: 'POST' },
+    orderBy: { createdAt: 'desc' },
+    take: 10,
+  });
+  for (const task of candidates) {
+    const taken = brand?.accountId
+      ? await prisma.engagementTask.findFirst({
+          where: {
+            brandId: { not: brandId },
+            brand: { accountId: brand.accountId },
+            platform: 'YOUTUBE',
+            targetId: task.targetId,
+            status: { in: ['POSTED', 'DONE_BY_HAND'] },
+          },
+          select: { id: true },
+        })
+      : null;
+    if (!taken) return task;
+    await prisma.engagementTask.update({
+      where: { id: task.id },
+      data: { status: 'SKIPPED', decidedAt: now, reviewVerdict: 'SKIP', reviewNote: 'Another of your brands already commented on this video.' },
+    });
+  }
+  return null;
 }
 
 async function postOne(brandId: string, taskId: string, text: string, now: Date): Promise<boolean> {

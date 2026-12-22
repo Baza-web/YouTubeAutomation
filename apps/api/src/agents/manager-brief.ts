@@ -113,10 +113,11 @@ export async function writeBrief(day: Awaited<ReturnType<typeof gatherDay>>): Pr
   return answer ? parseBrief(answer.text) : null;
 }
 
-/** The account's clock: its first brand's audience time zone. */
+/** The account's clock: the time zone most of its brands use (the owner's own, in practice). */
 async function accountClock(accountId: string): Promise<string> {
-  const brand = await prisma.brand.findFirst({ where: { accountId }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], select: { audienceTimeZone: true } });
-  return brand?.audienceTimeZone || 'Asia/Colombo';
+  const zones = await prisma.brand.groupBy({ by: ['audienceTimeZone'], where: { accountId }, _count: { _all: true } });
+  const top = zones.sort((a, b) => b._count._all - a._count._all)[0];
+  return top?.audienceTimeZone || 'Asia/Colombo';
 }
 
 export function localDay(now: Date, timeZone: string): { day: string; hour: number } {
