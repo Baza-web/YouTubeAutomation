@@ -2,6 +2,7 @@ import { prisma } from '../prisma/client.js';
 import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js';
 import { localParts } from '../schedule/time-zone.js';
 import { parseBrandMemory } from './brand-memory.js';
+import { openProblems } from './watchdog-agent.js';
 
 /**
  * The manager agent ("CEO"): once a day per account, after 7 in the
@@ -50,7 +51,7 @@ export async function gatherDay(accountId: string, now = new Date()) {
   });
   return Promise.all(
     brands.map(async (brand) => {
-      const [published, failures, waiting, scheduled, commentsPosted, commentsWaiting, notes] = await Promise.all([
+      const [published, failures, waiting, scheduled, commentsPosted, commentsWaiting, notes, openIssues] = await Promise.all([
         prisma.publishLog.findMany({ where: { contentItem: { brandId: brand.id }, publishedAt: { gte: since } }, select: { platform: true, url: true, contentItem: { select: { topic: true } } } }),
         prisma.activityLogEntry.findMany({
           where: { contentItem: { brandId: brand.id }, action: 'Publish failed', createdAt: { gte: since } },
@@ -62,6 +63,7 @@ export async function gatherDay(accountId: string, now = new Date()) {
         prisma.engagementTask.count({ where: { brandId: brand.id, status: 'POSTED', decidedAt: { gte: since } } }),
         prisma.engagementTask.count({ where: { brandId: brand.id, status: 'DRAFT' } }),
         prisma.agentRun.findMany({ where: { brandId: brand.id, ranAt: { gte: since } }, orderBy: { ranAt: 'desc' }, take: 12, select: { agent: true, summary: true } }),
+        openProblems(brand.id),
       ]);
       const latest = new Map<string, string>();
       for (const note of notes) if (!latest.has(note.agent)) latest.set(note.agent, tidy(note.summary, 240));
@@ -77,6 +79,7 @@ export async function gatherDay(accountId: string, now = new Date()) {
         reviewAgentOn: brand.autoEngage,
         earnedFreedom: brand.earnedFreedom ? brand.trustLevel : 'off',
         memory: parseBrandMemory(brand.memory)?.summary ?? null,
+        watchdogFound: openIssues,
         agents: Object.fromEntries(latest),
       };
     }),
@@ -85,7 +88,7 @@ export async function gatherDay(accountId: string, now = new Date()) {
 
 const BRIEF_PROMPT = `You are the manager (the "CEO") of a small team of AI agents that run social media for one owner's brands. Every morning you write the owner a one-screen brief.
 
-You get, per brand, the last 24 hours: what was posted, what failed, what is waiting for the owner, what goes out next, comments, and each agent's latest note.
+You get, per brand, the last 24 hours: what was posted, what failed, what is waiting for the owner, what goes out next, comments, what the watchdog agent found wrong and is still open (watchdogFound), and each agent's latest note.
 
 Write like a sharp, calm chief of staff:
 - Headline: the one thing that matters most today, in one sentence.

@@ -521,6 +521,19 @@ export async function runEngagePass(budgetMs: number, now = new Date()): Promise
 
 export class EngagementRefusedError extends Error {}
 
+/** Why a platform refused a comment, in plain words, with its own words kept when we don't know them. */
+export function refusalReason(platform: string, answer: { resultType?: string; error?: unknown; data?: unknown }): string {
+  const social = platform === 'YOUTUBE' ? 'YouTube' : platform === 'INSTAGRAM' ? 'Instagram' : 'Facebook';
+  const raw = JSON.stringify([answer.error ?? null, answer.data ?? null]);
+  if (/commentsDisabled|disabled comments|comments are (turned off|disabled)/i.test(raw)) return 'Comments are turned off on that video.';
+  if (/insufficientPermissions|insufficient authentication scopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(raw)) return `${social} has not given the app permission to comment. Reconnect it under Setup.`;
+  if (/quotaExceeded|rateLimitExceeded|too many requests/i.test(raw)) return `${social}'s daily limit was reached.`;
+  if (/videoNotFound|commentNotFound|parentCommentNotFound|does not exist/i.test(raw)) return 'That post or comment is no longer there.';
+  if (/processingFailure|ineligibleAccount/i.test(raw)) return `${social} does not let this account comment there.`;
+  const words = raw.match(/\\*"message\\*":\s*\\*"([^"\\]{4,200})/)?.[1] ?? (typeof answer.error === 'string' ? answer.error : null);
+  return words ? `${social} said: ${words.replace(/\s+/g, ' ').slice(0, 200)}` : `${social} did not accept it and gave no reason.`;
+}
+
 /**
  * Posts one draft, because the owner pressed its button. The text is what
  * the owner left in the box (they may have edited it). Only YouTube replies
@@ -563,7 +576,7 @@ export async function postEngagementTask(
     const access = await accessFor(brand, task.platform as Platform);
     const session = access ? await openAccountSession(task.platform as Platform, access) : null;
     if (!session) throw new Error(`${task.platform} is not connected for this brand.`);
-    let answer: { resultType?: string; data?: unknown };
+    let answer: { resultType?: string; error?: unknown; data?: unknown };
     if (task.platform === 'YOUTUBE' && task.kind === 'REPLY') {
       answer = await session.execute('YOUTUBE_CREATE_COMMENT_REPLY', { parentId: task.targetId, textOriginal: message });
     } else if (task.platform === 'YOUTUBE') {
@@ -574,7 +587,7 @@ export async function postEngagementTask(
     } else {
       answer = await session.execute('FACEBOOK_CREATE_COMMENT', { object_id: task.targetId, message, ...(access?.pageId ? { page_id: access.pageId } : {}) });
     }
-    if (answer.resultType && answer.resultType !== 'completed') throw new Error(`The platform did not accept it (${answer.resultType}).`);
+    if (answer.resultType && answer.resultType !== 'completed') throw new Error(refusalReason(task.platform, answer));
     const data = asRecord(answer.data);
     const postedId = str(data?.id) ?? str(asRecord(data?.data)?.id) ?? str(asRecord(data?.response_data)?.id);
     await prisma.engagementTask.update({ where: { id: task.id }, data: { status: 'POSTED', postedId, error: null, decidedAt: now, postedBy: by } });

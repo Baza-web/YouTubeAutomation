@@ -28,6 +28,7 @@ import {
   postEngagementTask,
   reviewAndPostForBrand,
   settleEngagementTask,
+  dismissWatchdogIssue,
   draftOutreachForLink,
   EngagementRefusedError,
   markDriveClipOwnerRemoved,
@@ -2031,6 +2032,13 @@ export async function setEarnedFreedom(formData: FormData) {
     : 'Earned freedom is off. Nothing goes out without your approval.';
   revalidatePath(back);
   redirect(`${back}?notice=${encodeURIComponent(notice)}#freedom`);
+}
+
+/** "Hide" on something the watchdog found. Changes nothing else; it comes back only if the problem does. */
+export async function dismissWatchdog(formData: FormData) {
+  const accountId = await resolveRequestAccountId();
+  if (accountId) await dismissWatchdogIssue(accountId, String(formData.get('issueId') ?? ''));
+  revalidatePath('/');
 }
 
 /** "Skip" or "I posted it" on a draft. Nothing is sent anywhere. */

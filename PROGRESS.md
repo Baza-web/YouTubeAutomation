@@ -2091,3 +2091,15 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - **Undo:** a decision is sent 5 seconds later or with the next swipe. A refused one goes back to the end of the deck.
 - **Social choice** starts on the video's own social and stays as set for the next videos while the deck is open.
 - **Kids videos** need the kids check ticked per video before they can be approved.
+
+## Watchdog agent (2026-12-23)
+
+- **What:** `apps/api/src/agents/watchdog-agent.ts`, hourly at :57 (`/api/cron/watchdog`). Per business it finds: the same video
+  (same file or same title) posted or booked twice on one social within 30 days, failed / cut-off / overdue posts, comments that
+  could not be posted, a lost connection with videos booked on it, and agents that went quiet for 6 hours.
+- **It only reads and reports.** It never posts, retries, moves, rejects or deletes.
+- **Told once:** one row per problem in `WatchdogIssue` (unique key). New ones become ONE bell + Telegram message per round.
+  A problem closes itself when it is gone; a check that could not run closes nothing. "Hide" lasts until the problem comes back.
+- **Shown** on the dashboard under the morning brief, and given to the manager agent for the brief.
+- **Different from Double-post Watch** (`duplicate-watch`), which removes accidental extra copies within 4 hours on the social itself.
+- Failed comments now store the platform's real reason (`refusalReason` in `engagement-agent.ts`).

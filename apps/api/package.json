@@ -47,6 +47,7 @@
     "test:reach": "node --import tsx/esm --test src/agents/reach-agent.test.ts",
     "test:engage": "node --import tsx/esm --test src/agents/engagement-agent.test.ts",
     "test:review": "node --import tsx/esm --test src/agents/comment-review-agent.test.ts",
+    "test:watchdog": "node --import tsx/esm --test src/agents/watchdog-agent.test.ts",
     "test:manager": "node --import tsx/esm --test src/agents/manager.test.ts",
     "test:foldertag": "tsx src/render/folder-tag.test.ts"
   },

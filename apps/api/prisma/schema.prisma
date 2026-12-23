@@ -41,6 +41,7 @@ model Account {
   notifications Notification[]
   managerBriefs ManagerBrief[]
   telegramChats TelegramChat[]
+  watchdogIssues WatchdogIssue[]
 }
 
 // The account's own music library for the in-page clip editor
@@ -208,6 +209,7 @@ model Brand {
   nonFollowerShareAt    DateTime?
   postMeasurements  PostMeasurement[]
   agentRuns         AgentRun[]
+  watchdogIssues WatchdogIssue[]
   engagementTasks   EngagementTask[]
 }
 
@@ -1300,6 +1302,31 @@ model DuplicatePost {
 /// Only ever written after the post is on the platform; never decides or
 /// sends anything itself.
 // Manager agent: one brief a day per account (agents/manager-brief.ts).
+/// What the watchdog agent found wrong (agents/watchdog-agent.ts). One row per problem; it closes itself.
+model WatchdogIssue {
+  id          String    @id @default(cuid())
+  accountId   String
+  account     Account   @relation(fields: [accountId], references: [id])
+  brandId     String
+  brand       Brand     @relation(fields: [brandId], references: [id])
+  /// Names the problem itself, so the same one is never reported twice.
+  key         String
+  kind        String
+  urgent      Boolean   @default(false)
+  title       String
+  detail      String
+  /// Tab on the brand page: "schedule" | "history" | "talk" | "setup" | ""
+  place       String    @default("")
+  firstSeenAt DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  resolvedAt  DateTime?
+  dismissedAt DateTime?
+
+  @@unique([accountId, key])
+  @@index([accountId, resolvedAt])
+  @@index([brandId])
+}
+
 model ManagerBrief {
   id        String   @id @default(cuid())
   accountId String

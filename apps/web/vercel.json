@@ -61,6 +61,10 @@
       "schedule": "47 * * * *"
     },
     {
+      "path": "/api/cron/watchdog",
+      "schedule": "57 * * * *"
+    },
+    {
       "path": "/api/cron/duplicate-watch",
       "schedule": "3,18,33,48 * * * *"
     }
