@@ -1,3 +1,4 @@
+import { parseExtraDriveFolders } from './drive-folders.js';
 import { prisma } from '../prisma/client.js';
 import { contentFingerprint, duplicateReason, type DriveListedFile, type DriveLister } from './drive-listing.js';
 import { isPhotoMimeType, PHOTO_Q } from './photo-to-clip.js';
@@ -169,6 +170,19 @@ export function chooseFromHeld(
   return picks;
 }
 
+/** Priority folders of the same business's other brands (never one this brand uses itself). */
+async function otherBrandsPriorityFolders(brandId: string): Promise<Set<string>> {
+  const own = await prisma.brand.findUnique({ where: { id: brandId }, select: { accountId: true, priorityDriveFolders: true } });
+  if (!own) return new Set();
+  const others = await prisma.brand.findMany({
+    where: { accountId: own.accountId, id: { not: brandId }, priorityDriveFolders: { not: '[]' } },
+    select: { priorityDriveFolders: true },
+  });
+  const ids = new Set(others.flatMap((other) => parseExtraDriveFolders(other.priorityDriveFolders).map((folder) => folder.id)));
+  for (const folder of parseExtraDriveFolders(own.priorityDriveFolders)) ids.delete(folder.id);
+  return ids;
+}
+
 async function planPicks(brandId: string, rootId: string[], limit: number, goRoundAgain: boolean): Promise<{ picks: string[]; room: number }> {
   const [queued, takenRows, held] = await Promise.all([
     prisma.driveSourceClip.count({ where: { brandId, status: 'QUEUED' } }),
@@ -275,11 +289,24 @@ export async function syncDeepDriveQueue(
   const seenContent = new Map<string, string>();
   for (const row of rows) if (row.contentHash && !seenContent.has(row.contentHash)) seenContent.set(row.contentHash, row.fileName);
 
+  // Brands can share a main folder. A video put in another brand's priority
+  // folder is meant for that brand, so it is not picked up here as a general one.
+  const notOurs = await otherBrandsPriorityFolders(brand.id);
+  const inOtherPriority = (folderId: string) => {
+    const seen = new Set<string>();
+    for (let id: string | null = folderId; id && !seen.has(id); id = folders[id]?.[1] ?? null) {
+      if (notOurs.has(id)) return true;
+      seen.add(id);
+    }
+    return false;
+  };
+
   const record = async (files: DriveListedFile[]) => {
     const creates: Array<Record<string, unknown>> = [];
     for (const file of files) {
       const folderId = (file.parents ?? []).find((parent) => folders[parent]);
       if (!folderId) continue; // not inside this brand's folders
+      if (!known.has(file.id) && inOtherPriority(folderId)) continue;
       const folderName = folders[folderId]![0].trim() || null;
       const created = file.createdTime ? new Date(file.createdTime) : null;
       const content = contentFingerprint(file);

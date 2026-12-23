@@ -2077,3 +2077,5 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
   Drive (also beside Pull from Drive on Review), and a "Priority" label on the video.
 - **Database:** `Brand.priorityDriveFolders`, `DriveSourceClip.isPriority` (added to Supabase, additive).
 - **Tests:** `test:deep-search` (27), `test:drive-folders` (4), `test:reshuffle` (13) pass; web build passes.
+- **Folders made (owner's request):** a "PRIORITY - ..." subfolder in each of the 7 brands' main Drive folders, set as that
+  brand's priority folder. Brands sharing a main folder do not pick up each other's priority videos (`drive-deep-scan.ts`).

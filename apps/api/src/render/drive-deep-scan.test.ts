@@ -606,3 +606,18 @@ test('Taken out of the priority folder, a video goes back to being a general one
   await sync(brand, drive);
   assert.equal(await statusOf(brand.id, id), null);
 });
+
+test("Two brands sharing a main folder: one brand's priority videos are not offered to the other", async () => {
+  const a = await makeBrand('share-a', { priorityDriveFolders: JSON.stringify([{ id: 'PRIO_SHARE_A', name: 'A first' }]) });
+  const accountId = (await prisma.brand.findUniqueOrThrow({ where: { id: a.id } })).accountId;
+  const b = await makeBrand('share-b', { accountId, priorityDriveFolders: JSON.stringify([{ id: 'PRIO_SHARE_B', name: 'B first' }]) });
+  const drive = new PretendDrive().folder('PRIO_SHARE_A', 'MAIN').folder('INSIDE_A', 'PRIO_SHARE_A').folder('PRIO_SHARE_B', 'MAIN');
+  const forA = [drive.video('PRIO_SHARE_A', 9), drive.video('INSIDE_A', 8)];
+  const forB = drive.video('PRIO_SHARE_B', 7);
+  const both = drive.video('MAIN', 1);
+  await sync(a, drive);
+  await sync(b, drive);
+  const files = async (id: string) => (await clipsOf(id, 'QUEUED')).map((clip) => clip.driveFileId).sort();
+  assert.deepEqual(await files(a.id), [...forA, both].sort());
+  assert.deepEqual(await files(b.id), [forB, both].sort());
+});
