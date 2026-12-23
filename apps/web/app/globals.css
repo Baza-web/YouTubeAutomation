@@ -7362,7 +7362,7 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
 }
 .swipe-place small { display: block; font-size: 0.7rem; font-weight: 500; }
 .swipe-place.is-on, .swipe-place.is-on:disabled { border-color: var(--accent); background: rgba(94, 242, 200, 0.12); color: var(--fg); opacity: 1; }
-.swipe-kids { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; font-size: 0.88rem; }
+.swipe-kids { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; font-size: 0.88rem; color: var(--fg); text-transform: none; letter-spacing: 0; }
 .swipe-kids input { width: 22px; height: 22px; flex: none; }
 .swipe-buttons { display: flex; align-items: center; justify-content: center; gap: 1.6rem; }
 .swipe-round {

@@ -428,7 +428,7 @@ export function SwipeReview({ cards, fromDrive }: { cards: SwipeCard[]; fromDriv
                     className="secondary"
                     onClick={() => setGone((current) => Object.fromEntries(Object.entries(current).filter(([, value]) => value !== 'SKIPPED')))}
                   >
-                    Look at those {skipped} now
+                    {skipped === 1 ? 'Look at that one now' : `Look at those ${skipped} now`}
                   </button>
                 )}
                 <button type="button" onClick={hide}>
