@@ -34,7 +34,7 @@
     },
     {
       "path": "/api/cron/video-cleanup",
-      "schedule": "38 4 * * *"
+      "schedule": "38 * * * *"
     },
     {
       "path": "/api/cron/reshuffle-fill",

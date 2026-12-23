@@ -2061,8 +2061,10 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - **Rule (owner):** Human Studio and Auto Post videos already live in Google Drive, so the site's own stored copy is
   removed 30 days after posting (`posted-video-cleanup.ts`, daily cron `video-cleanup`). AI Studio videos are kept.
 - **Kept:** the post record, caption, links, cover photo and the Drive file id. Google Drive is never touched.
+- **Rejected videos too (owner):** same rule 30 days after the reject; everything rejected before 2026-12-23 goes at once.
+  The cron now runs hourly. The Drive originals of all 242 were checked to exist first.
 - **Waits** while another copy is not posted yet, an ad uses the file, or the clip was loaded again.
-- **Tests:** `npm run test:video-cleanup` (6 pass), web build passes.
+- **Tests:** `npm run test:video-cleanup` (8 pass), web build passes.
 
 ## Priority Drive folders for Human Studio (2026-12-23)
 

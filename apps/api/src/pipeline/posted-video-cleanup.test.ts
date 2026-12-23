@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { prisma } from '../prisma/client.js';
-import { removePostedDriveVideos, storedDriveVideoPath, type StoredFile } from './posted-video-cleanup.js';
+import { REJECTED_BACKLOG_BEFORE, removePostedDriveVideos, storedDriveVideoPath, type StoredFile } from './posted-video-cleanup.js';
 
 // Local test database only; the file store is a fake.
 const HOST = 'https://store123.public.blob.vercel-storage.com';
@@ -35,7 +35,7 @@ async function brand(contentMode = 'DRIVE_LIBRARY') {
   return row;
 }
 
-type Extra = { status?: string; posted?: number[]; clip?: string; raw?: boolean; asset?: string };
+type Extra = { updatedAt?: Date; status?: string; posted?: number[]; clip?: string; raw?: boolean; asset?: string };
 async function item(owner: { id: string; slug: string }, extra: Extra = {}) {
   const clip = extra.clip ?? `driveFile${run}x${++counter}`;
   const base = `${HOST}/drive-library/${owner.slug}/${clip}`;
@@ -44,6 +44,7 @@ async function item(owner: { id: string; slug: string }, extra: Extra = {}) {
       brandId: owner.id,
       platform: 'INSTAGRAM',
       topic: 't',
+      ...(extra.updatedAt ? { updatedAt: extra.updatedAt } : {}),
       caption: 'kept [GB1111]',
       status: extra.status ?? 'PUBLISHED',
       assetPath: extra.asset ?? `${base}.mp4`,
@@ -96,7 +97,7 @@ test('kept: AI Studio, under 30 days, a newer second post, and every status but 
     await item(human, { posted: [29] }),
     await item(human, { posted: [45, 3] }),
     await item(human, { posted: [] }),
-    ...(await Promise.all(['PENDING_APPROVAL', 'APPROVED', 'FAILED', 'REJECTED'].map((status) => item(human, { status })))),
+    ...(await Promise.all(['PENDING_APPROVAL', 'APPROVED', 'FAILED', 'REJECTED'].map((status) => item(human, { status, updatedAt: daysAgo(5) })))),
   ];
   const files = store(rows.flatMap(paths));
   const before = files.files.size;
@@ -130,6 +131,40 @@ test('kept when the same clip was loaded again recently; a failed delete is trie
   assert.equal((await removePostedDriveVideos(5000, { store: broken, now: NOW, brandId: owner.id })).failed, 1);
   assert.equal((await again(row.id)).assetPath, row.assetPath);
   assert.equal((await removePostedDriveVideos(5000, { store: files, now: NOW, brandId: owner.id })).removed, 1);
+});
+
+test('rejected: gone after 30 days, kept before; the record stays rejected with its Drive link', async () => {
+  const owner = await brand();
+  const old = await item(owner, { status: 'REJECTED', posted: [], updatedAt: daysAgo(31) });
+  const recent = await item(owner, { status: 'REJECTED', posted: [], updatedAt: daysAgo(29) });
+  const ai = await brand('AUTOMATED');
+  const aiRow = await item(ai, { status: 'REJECTED', posted: [], updatedAt: daysAgo(60) });
+  const first = await item(owner, { status: 'REJECTED', posted: [], raw: false, updatedAt: daysAgo(40) });
+  const files = store([...paths(old), ...paths(first), ...paths(recent), ...paths(aiRow)]);
+  for (const id of [owner.id, ai.id]) await removePostedDriveVideos(5000, { store: files, now: NOW, brandId: id });
+  assert.deepEqual([...files.files.keys()].sort(), [...paths(recent), ...paths(aiRow)].sort());
+  const now = await again(old.id);
+  assert.deepEqual([now.status, now.assetPath, now.rawAssetPath, now.updatedAt.getTime()], ['REJECTED', null, old.rawAssetPath, old.updatedAt.getTime()]);
+});
+
+test('everything rejected before the owner asked goes at once, unless the video is still used', async () => {
+  const owner = await brand();
+  const today = new Date('2026-12-23T08:00:00Z');
+  const before = new Date('2026-12-20T09:00:00Z');
+  const reject = { status: 'REJECTED', posted: [], updatedAt: before };
+  const gone = await item(owner, reject);
+  const twin = await item(owner, { ...reject, clip: gone.rawAssetPath!.split('/').pop()!.replace('-raw.mp4', '') });
+  const later = await item(owner, { ...reject, updatedAt: REJECTED_BACKLOG_BEFORE });
+  const used = await item(owner, reject);
+  const live = await prisma.contentItem.create({
+    data: { brandId: owner.id, platform: 'FACEBOOK', topic: 't', caption: 'c', status: 'PUBLISHED', assetPath: used.assetPath, rawAssetPath: used.rawAssetPath, publishLogs: { create: [{ platform: 'FACEBOOK', externalId: 'e', url: 'https://x', publishedAt: before }] } },
+  });
+  const files = store([...paths(gone), ...paths(later), ...paths(used)], new Date('2026-12-19T00:00:00Z'));
+  const result = await removePostedDriveVideos(5000, { store: files, now: today, brandId: owner.id });
+  assert.deepEqual([...files.files.keys()].sort(), [...paths(later), ...paths(used)].sort());
+  assert.deepEqual([result.removed, result.files, result.kept, result.failed], [1, 2, 1, 0]);
+  assert.equal((await again(twin.id)).assetPath, null);
+  assert.equal((await again(live.id)).assetPath, live.assetPath);
 });
 
 test('only files in the Drive video folder of our own store count', () => {

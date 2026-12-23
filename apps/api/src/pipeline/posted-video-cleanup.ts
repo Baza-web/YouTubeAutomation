@@ -8,11 +8,17 @@ import { logActivity } from '../activity/activity-log.service.js';
  * (nothing here can reach Drive), and AI Studio videos are always kept,
  * because no other copy of those exists.
  *
+ * The same goes for a rejected video, 30 days after the reject (owner's
+ * rule, same day). Everything rejected before REJECTED_BACKLOG_BEFORE is
+ * removed without the wait: the owner asked for those to go at once.
+ *
  * What stays: the item, its caption, its post links, its cover photo and
  * rawAssetPath, which is how the app knows which Drive file it came from.
  * A removed video is an item with rawAssetPath set and assetPath null.
  */
 export const KEEP_POSTED_VIDEO_DAYS = 30;
+export const REJECTED_BACKLOG_BEFORE = new Date('2026-12-23T00:00:00Z');
+const AT_ONCE = 5;
 const DRIVE_MODES = ['DRIVE_LIBRARY', 'DRIVE_AUTO_POST'];
 const BLOB_HOST_SUFFIX = '.public.blob.vercel-storage.com';
 const FOLDER = 'drive-library/';
@@ -99,31 +105,38 @@ export async function removePostedDriveVideos(
   const cutoff = new Date((options.now ?? new Date()).getTime() - KEEP_POSTED_VIDEO_DAYS * 86_400_000);
   const summary: PostedVideoCleanup = { removed: 0, files: 0, bytes: 0, kept: 0, failed: 0 };
 
+  const rejectedCutoff = cutoff > REJECTED_BACKLOG_BEFORE ? cutoff : REJECTED_BACKLOG_BEFORE;
   const due = await prisma.contentItem.findMany({
     where: {
       ...(options.brandId ? { brandId: options.brandId } : {}),
       brand: { contentMode: { in: DRIVE_MODES } },
-      status: 'PUBLISHED',
       publishClaimedAt: null,
       assetPath: { not: null },
-      rawAssetPath: { not: null },
-      publishLogs: { some: {}, every: { publishedAt: { lt: cutoff } } },
+      OR: [
+        { status: 'PUBLISHED', rawAssetPath: { not: null }, publishLogs: { some: {}, every: { publishedAt: { lt: cutoff } } } },
+        // updatedAt is when it was rejected, or later: never too early.
+        { status: 'REJECTED', updatedAt: { lt: rejectedCutoff }, publishLogs: { none: {} } },
+      ],
     },
-    select: { id: true, assetPath: true, rawAssetPath: true },
+    select: { id: true, status: true, assetPath: true, rawAssetPath: true },
     orderBy: { createdAt: 'asc' },
   });
 
-  for (const item of due) {
-    if (Date.now() - started > budgetMs) break;
+  const done = new Set<string>();
+  const clean = async (item: (typeof due)[number]): Promise<void> => {
+    const rejected = item.status === 'REJECTED';
+    const fileCutoff = rejected ? rejectedCutoff : cutoff;
     const assetPath = item.assetPath!;
-    const rawAssetPath = item.rawAssetPath!;
+    // The first rejects have no rawAssetPath: their file is "<driveFileId>.mp4".
+    const rawAssetPath = item.rawAssetPath ?? assetPath;
+    if (done.has(assetPath)) return;
     const asset = storedDriveVideoPath(assetPath);
     const raw = storedDriveVideoPath(rawAssetPath);
-    if (!asset || !raw) continue;
+    if (!asset || !raw) return;
     try {
       if (await stillNeeded([assetPath, rawAssetPath], cutoff)) {
         summary.kept += 1;
-        continue;
+        return;
       }
       // The posted file and the untouched clip, plus earlier saves of the
       // same item from the editor ("<item id>-edit-<time>.mp4").
@@ -132,13 +145,13 @@ export async function removePostedDriveVideos(
       const listed = (await Promise.all([...new Set([asset, raw, automatic, `${folder}${item.id}-`])].map((prefix) => store.list(prefix)))).flat();
       // A clip that is loaded again reuses its name, so a file saved inside
       // the 30 days belongs to newer work: leave the whole item for later.
-      if (listed.some((file) => [assetPath, rawAssetPath].includes(file.url) && file.uploadedAt >= cutoff)) {
+      if (listed.some((file) => [assetPath, rawAssetPath].includes(file.url) && file.uploadedAt >= fileCutoff)) {
         summary.kept += 1;
-        continue;
+        return;
       }
       const files: StoredFile[] = [];
       for (const file of new Map(listed.map((entry) => [entry.url, entry])).values()) {
-        if (file.uploadedAt < cutoff && !(await stillNeeded([file.url], cutoff))) files.push(file);
+        if (file.uploadedAt < fileCutoff && !(await stillNeeded([file.url], cutoff))) files.push(file);
       }
       if (files.length > 0) await store.remove(files.map((file) => file.url));
       // Files first, then the record: a run cut off in between simply tries
@@ -147,6 +160,7 @@ export async function removePostedDriveVideos(
         where: { assetPath, status: { in: ['PUBLISHED', 'REJECTED'] } },
         select: { id: true, updatedAt: true },
       });
+      done.add(assetPath);
       for (const row of pointing) {
         await prisma.contentItem.update({ where: { id: row.id }, data: { assetPath: null, updatedAt: row.updatedAt } });
       }
@@ -154,7 +168,7 @@ export async function removePostedDriveVideos(
         item.id,
         'Storage',
         'Removed the stored copy',
-        `posted more than ${KEEP_POSTED_VIDEO_DAYS} days ago · the original in Google Drive was not touched`,
+        `${rejected ? 'rejected' : `posted more than ${KEEP_POSTED_VIDEO_DAYS} days ago`} · the original in Google Drive was not touched${item.rawAssetPath ? '' : ` (${asset.split('/').pop()})`}`,
       );
       summary.removed += 1;
       summary.files += files.length;
@@ -163,6 +177,23 @@ export async function removePostedDriveVideos(
       console.error('[posted-video-cleanup] could not finish', item.id, err);
       summary.failed += 1;
     }
+  };
+  // Cards made from the same clip share files, so they go one after another.
+  const groups = new Map<string, typeof due>();
+  for (const item of due) {
+    const key = item.rawAssetPath ?? item.assetPath!;
+    groups.set(key, [...(groups.get(key) ?? []), item]);
   }
+  const queue = [...groups.values()];
+  await Promise.all(
+    Array.from({ length: AT_ONCE }, async () => {
+      for (let group = queue.shift(); group; group = queue.shift()) {
+        for (const item of group) {
+          if (Date.now() - started > budgetMs) return;
+          await clean(item);
+        }
+      }
+    }),
+  );
   return summary;
 }
