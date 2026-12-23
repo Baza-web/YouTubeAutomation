@@ -157,6 +157,14 @@ export class BrandService {
     });
   }
 
+  /** Sets the brand's priority Drive folders (render/drive-priority.ts). Nothing in Drive is touched. */
+  async setPriorityDriveFolders(id: string, folders: DriveFolderRef[]) {
+    return prisma.brand.update({
+      where: { id },
+      data: { priorityDriveFolders: JSON.stringify(folders.map((f) => ({ id: f.id, name: f.name }))) },
+    });
+  }
+
   /**
    * Removes a brand and everything that belongs to it, in every table, and
    * queues its stored files and sign-ins for removal (see

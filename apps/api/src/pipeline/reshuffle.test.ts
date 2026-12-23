@@ -391,3 +391,19 @@ test('Changing the niche forgets what was learned about the old one', async () =
   assert.equal(parkedClip!.status, 'SHUFFLED');
   assert.equal(parkedClip!.nicheVerdict, null);
 });
+
+test('Reshuffle keeps priority videos unless another priority video can take their place, and brings them back first', async () => {
+  const brand = await makeBrand('priority');
+  const general = await loadClip(brand, 'general');
+  const prio = await loadClip(brand, 'prio');
+  await prisma.driveSourceClip.update({ where: { id: prio.clip.id }, data: { isPriority: true } });
+  assert.deepEqual(await reshuffleDriveLibrary(brand), { removed: 1, kept: 1, keptPriority: 1 });
+  assert.equal(await clipStatus(brand.id, general.driveFileId), 'SHUFFLED');
+  assert.equal(await clipStatus(brand.id, prio.driveFileId), 'USED');
+
+  await prisma.driveSourceClip.create({ data: { brandId: brand.id, driveFileId: fileId('fresh'), fileName: 'fresh.mp4', status: 'QUEUED', isPriority: true } });
+  assert.deepEqual(await reshuffleDriveLibrary(brand), { removed: 1, kept: 0 });
+  const later = new Date(Date.now() + SHUFFLE_REST_MS + 60_000);
+  assert.equal(await recycleShuffledClips(brand.id, 1, later), 1);
+  assert.equal(await clipStatus(brand.id, prio.driveFileId), 'QUEUED', 'the priority one returns before the general one');
+});

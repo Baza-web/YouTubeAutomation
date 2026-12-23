@@ -9,6 +9,8 @@ export interface ReshuffleResult {
   removed: number;
   /** Waiting videos left where they were (already posted somewhere, or not from the Drive folder). */
   kept: number;
+  /** Of those, how many stayed because they come from a priority folder and nothing newer is there to replace them. */
+  keptPriority?: number;
   /** Set when nothing was done. */
   skipped?: 'not-human-studio' | 'no-folder';
 }
@@ -40,13 +42,15 @@ export async function reshuffleDriveLibrary(
   if (brand.contentMode !== 'DRIVE_LIBRARY') return { removed: 0, kept: 0, skipped: 'not-human-studio' };
   if (!brand.driveFolderId) return { removed: 0, kept: 0, skipped: 'no-folder' };
 
-  // The same 20 the review list shows (brand-engine.tsx: newest first).
-  const waiting = await prisma.contentItem.findMany({
+  // The same 20 the review list shows (brand-engine.tsx: priority videos, then newest first).
+  const list = await prisma.contentItem.findMany({
     where: { brandId: brand.id, status: 'PENDING_APPROVAL' },
     orderBy: { createdAt: 'desc' },
-    take: DRIVE_PULL_LIMIT,
-    select: { id: true, rawAssetPath: true, copyOfId: true, _count: { select: { publishLogs: true } } },
+    select: { id: true, rawAssetPath: true, copyOfId: true, nicheVerdict: true, _count: { select: { publishLogs: true } } },
   });
+  const waiting = list
+    .sort((a, b) => Number(b.nicheVerdict === 'PRIORITY') - Number(a.nicheVerdict === 'PRIORITY'))
+    .slice(0, DRIVE_PULL_LIMIT);
   if (waiting.length === 0) {
     // Nothing to remove — but the press still counts: clips set aside by an
     // earlier reshuffle are now old enough to come back.
@@ -63,9 +67,15 @@ export async function reshuffleDriveLibrary(
   const fileIds = waiting.map((item) => driveFileIdFromAssetPath(item.rawAssetPath)).filter((value): value is string => !!value);
   const clips = await prisma.driveSourceClip.findMany({
     where: { brandId: brand.id, driveFileId: { in: fileIds } },
-    select: { driveFileId: true },
+    select: { driveFileId: true, isPriority: true },
   });
   const ownClip = new Set(clips.map((clip) => clip.driveFileId));
+  // Priority videos stay at the front: one is only swapped out when another
+  // priority video, not shown yet, can take its place.
+  const priority = new Set(clips.filter((clip) => clip.isPriority).map((clip) => clip.driveFileId));
+  let priorityFresh =
+    priority.size > 0 ? await prisma.driveSourceClip.count({ where: { brandId: brand.id, isPriority: true, status: { in: ['HELD', 'QUEUED'] } } }) : 0;
+  let keptPriority = 0;
 
   const removable: Array<{ id: string; driveFileId: string }> = [];
   for (const item of waiting) {
@@ -73,6 +83,10 @@ export async function reshuffleDriveLibrary(
     if (!driveFileId || !ownClip.has(driveFileId)) continue; // not one of this brand's Drive clips
     if (item.copyOfId || hasCopies.has(item.id)) continue; // the video is in use on another social
     if (item._count.publishLogs > 0) continue; // it has been sent to a platform before
+    if (priority.has(driveFileId) && priorityFresh-- <= 0) {
+      keptPriority += 1;
+      continue;
+    }
     removable.push({ id: item.id, driveFileId });
   }
 
@@ -101,7 +115,7 @@ export async function reshuffleDriveLibrary(
     return goingIds.length;
   });
 
-  return { removed, kept: waiting.length - removed };
+  return { removed, kept: waiting.length - removed, ...(keptPriority > 0 ? { keptPriority } : {}) };
 }
 
 /** The page stops loading replacements by itself: the list is full again, or the folder has nothing left to offer. */

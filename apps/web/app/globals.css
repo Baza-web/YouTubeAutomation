@@ -7303,3 +7303,10 @@ label.ads-check {
 .telegram-steps { margin: 0.9rem 0; padding-left: 1.3rem; display: grid; gap: 0.5rem; }
 .telegram-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.9rem; }
 .bell-head a { color: inherit; text-decoration: underline; }
+
+/* Human Studio: the folder whose videos go first */
+.priority-box { margin-top: 0.9rem; padding: 0.8rem 0.9rem; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.03); display: grid; gap: 0.5rem; }
+.priority-box > strong { display: inline-flex; align-items: center; gap: 0.4rem; }
+.priority-link { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0.4rem 0.9rem; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.priority-link:hover { background: rgba(255, 255, 255, 0.06); }
+.pill.priority { color: var(--accent); border: 1px solid var(--accent); background: transparent; }

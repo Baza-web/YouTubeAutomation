@@ -44,6 +44,8 @@ import {
   driveScanProgress,
   brandDriveFolders,
   changeDriveFolders,
+  changePriorityFolders,
+  parseExtraDriveFolders,
   CONNECTABLE_PLATFORMS,
   SKILL_PACKS,
   bestTimeService,
@@ -263,6 +265,10 @@ export async function setDriveFolder(formData: FormData) {
 
   const brand = await brandService.getById(brandId);
   await assertOwnsBrand(brand);
+  if (formData.get('list') === 'priority') return savePriorityFolder(brand, mode, { id: folderId, name: folderName });
+  if (folderId === 'root' && mode === 'use' && parseExtraDriveFolders(brand.priorityDriveFolders).length > 0) {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('Remove the priority folders first, then pick the whole of My Drive.')}#studio`);
+  }
   const current = brandDriveFolders(brand);
   const changed = changeDriveFolders(current, { mode, folder: folderId ? { id: folderId, name: folderName } : undefined });
   if ('error' in changed) {
@@ -281,6 +287,28 @@ export async function setDriveFolder(formData: FormData) {
           ? `Stopped using "${label}". Nothing in your Drive was changed.${folders.length > 1 ? ` Still pulling from ${folders.length} folders.` : ''}`
           : `Now pulling from "${label}".`;
   redirect(`/brands/${brand.slug}?notice=${encodeURIComponent(message)}`);
+}
+
+/** The same picker, for the brand's priority folders: their videos are loaded before any general one. */
+async function savePriorityFolder(
+  brand: { id: string; slug: string; contentMode: string; driveFolderId: string | null; priorityDriveFolders: string },
+  mode: string,
+  folder: { id: string; name: string },
+): Promise<never> {
+  const back = (kind: 'error' | 'notice', text: string): never => redirect(`/brands/${brand.slug}?${kind}=${encodeURIComponent(text)}#studio`);
+  if (brand.contentMode !== 'DRIVE_LIBRARY') return back('error', 'Priority folders are for Human Studio brands.');
+  if (!brand.driveFolderId || brand.driveFolderId === 'root') return back('error', 'Pick a general folder first (not the whole of My Drive), then add a priority one.');
+  const changed = changePriorityFolders(parseExtraDriveFolders(brand.priorityDriveFolders), { mode: mode === 'remove' ? 'remove' : 'add', folder });
+  if ('error' in changed) return back('error', changed.error);
+  await brandService.setPriorityDriveFolders(brand.id, changed.folders);
+  revalidatePath(`/brands/${brand.slug}`);
+  const label = folder.name || 'that folder';
+  return back(
+    'notice',
+    mode === 'remove'
+      ? `"${label}" is no longer a priority folder. Nothing in your Drive was changed.`
+      : `"${label}" is now a priority folder. Its videos go first, before the general ones.`,
+  );
 }
 
 /**
@@ -1475,7 +1503,8 @@ export async function reshuffleBrandVideos(formData: FormData) {
     console.error('[reshuffleBrandVideos] failed', brand.slug, err);
     redirect(`${back}?error=${encodeURIComponent('Could not reshuffle just now — nothing was changed. Please try again.')}#review`);
   }
-  const { removed, kept } = result!;
+  const { removed, kept, keptPriority = 0 } = result!;
+  const inUse = kept - keptPriority;
 
   after(async () => {
     try {
@@ -1486,7 +1515,9 @@ export async function reshuffleBrandVideos(formData: FormData) {
     }
   });
 
-  const keptNote = kept > 0 ? ` ${plural(kept)} stayed because ${kept === 1 ? 'it is' : 'they are'} already posted or scheduled somewhere.` : '';
+  const keptNote =
+    (keptPriority > 0 ? ` ${plural(keptPriority)} from your priority folder stayed first in line.` : '') +
+    (inUse > 0 ? ` ${plural(inUse)} stayed because ${inUse === 1 ? 'it is' : 'they are'} already posted or scheduled somewhere.` : '');
   revalidatePath('/');
   redirect(
     `${back}?notice=${encodeURIComponent(

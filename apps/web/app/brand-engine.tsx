@@ -23,6 +23,7 @@ import {
   localParts,
   timeZoneLabel,
   brandDriveFolders,
+  parseExtraDriveFolders,
   isYouTubeDailyLimit,
   parseBrandMemory,
   FREEDOM,
@@ -240,7 +241,11 @@ export function BrandEngine({
   const competitors = moodboard ? (JSON.parse(moodboard.competitorLinks) as string[]) : [];
   const images = moodboard ? (JSON.parse(moodboard.referenceImageUrls) as string[]) : [];
   const awaitingRender = brand.contentItems.filter((item) => item.status === 'SCRIPT_READY' || item.status === 'IDEA');
-  const pending = brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL');
+  // Videos from a priority folder are shown first (the sort keeps the order within each group).
+  const pending = brand.contentItems
+    .filter((item) => item.status === 'PENDING_APPROVAL')
+    .sort((a, b) => Number(b.nicheVerdict === 'PRIORITY') - Number(a.nicheVerdict === 'PRIORITY'));
+  const priorityFolders = parseExtraDriveFolders(brand.priorityDriveFolders);
   const rest = brand.contentItems.filter(
     (item) => item.status !== 'PENDING_APPROVAL' && item.status !== 'SCRIPT_READY' && item.status !== 'IDEA',
   );
@@ -360,6 +365,7 @@ export function BrandEngine({
           </div>
           {isHumanStudio && brand.driveFolderId && (
             <div className="review-actions">
+              <PriorityLinks folders={priorityFolders} />
               <form action={syncDriveNow}>
                 <input type="hidden" name="brandId" value={brand.id} />
                 <SubmitButton className="secondary" pendingLabel="Pulling from Drive… about a minute">
@@ -1176,6 +1182,19 @@ function FolderNames({ folders }: { folders: { id: string; name: string }[] }) {
   );
 }
 
+/** "Click here" to the priority folder in Google Drive, where anyone it is shared with can add a video. */
+function PriorityLinks({ folders }: { folders: { id: string; name: string }[] }) {
+  return (
+    <>
+      {folders.map((folder) => (
+        <a key={folder.id} className="priority-link" href={`https://drive.google.com/drive/folders/${folder.id}`} target="_blank" rel="noreferrer">
+          <Icon name="bolt" size={15} /> Add videos to {folder.name || 'the priority folder'} <Icon name="arrow" size={13} />
+        </a>
+      ))}
+    </>
+  );
+}
+
 type OffTopicClip = { id: string; fileName: string; skipReason: string | null; nicheVerdict?: string | null; nicheSees?: string | null };
 
 function DriveLibrarySection({
@@ -1195,6 +1214,7 @@ function DriveLibrarySection({
 }) {
   const approved = brand.contentItems.filter((item) => item.status === 'APPROVED').length;
   const published = brand.contentItems.filter((item) => item.status === 'PUBLISHED').length;
+  const priorityFolders = parseExtraDriveFolders(brand.priorityDriveFolders);
 
   return (
     <section className="card studio-card">
@@ -1285,6 +1305,22 @@ function DriveLibrarySection({
           <div className="drive-picker-launch">
             <DriveFolderBrowser brandId={brand.id} currentFolders={folderList} />
           </div>
+          {brand.driveFolderId && brand.driveFolderId !== 'root' && (
+            <div className="priority-box">
+              <strong>
+                <Icon name="bolt" size={15} /> Priority folder
+              </strong>
+              <div className="section-hint">
+                Videos and photos in here always load first, before the general folders above, and skip the niche check. You
+                still approve each one. If {DRIVE_PULL_LIMIT} videos are already waiting, they come in as places free up, or straight away when you
+                press Reshuffle. Files up to 200 MB.
+              </div>
+              <div className="drive-picker-launch">
+                <PriorityLinks folders={priorityFolders} />
+                <DriveFolderBrowser brandId={brand.id} currentFolders={priorityFolders} list="priority" />
+              </div>
+            </div>
+          )}
         </>
       ) : (
         <div className="section-hint">
@@ -2161,6 +2197,7 @@ function ContentItemCard({
         <div className="item-top">
           <h3>{item.topic}</h3>
           <div className="item-pills">
+            {item.nicheVerdict === 'PRIORITY' && <span className="pill priority">Priority</span>}
             {item.madeForKids && <span className="pill kids">Kids</span>}
             <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status] ?? item.status}</span>
           </div>

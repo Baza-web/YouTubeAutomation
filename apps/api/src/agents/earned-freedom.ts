@@ -146,7 +146,9 @@ export async function freedomPassForBrand(brandId: string, now = new Date()): Pr
   if (today >= FREEDOM.perDay) return { ...pass, note: 'Already approved one today.' };
 
   const waiting = await prisma.contentItem.findMany({
-    where: { brandId: brand.id, status: 'PENDING_APPROVAL', copyOfId: null, assetPath: { not: null }, madeForKids: false, reachCheck: { not: null } },
+    where: { brandId: brand.id, status: 'PENDING_APPROVAL', copyOfId: null, assetPath: { not: null }, madeForKids: false, reachCheck: { not: null },
+      // Nobody checked these against the niche, and others may add to the folder: a person always decides.
+      OR: [{ nicheVerdict: null }, { nicheVerdict: { not: 'PRIORITY' } }] },
     orderBy: { createdAt: 'asc' },
     take: 30,
     select: { id: true, topic: true, platform: true, reachCheck: true },

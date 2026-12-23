@@ -42,7 +42,7 @@ export async function ensureRulingsMatchNiche(brandId: string): Promise<boolean>
       data: cleared,
     }),
     prisma.contentItem.updateMany({
-      where: { brandId, status: 'PENDING_APPROVAL', nicheCheckedAt: { not: null } },
+      where: { brandId, status: 'PENDING_APPROVAL', nicheCheckedAt: { not: null }, OR: [{ nicheVerdict: null }, { nicheVerdict: { not: 'PRIORITY' } }] },
       data: { nicheVerdict: null, nicheNote: null, nicheCheckedAt: null },
     }),
     prisma.brand.update({

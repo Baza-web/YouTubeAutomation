@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_DRIVE_FOLDERS, brandDriveFolders, changeDriveFolders, parseExtraDriveFolders } from './drive-folders.js';
+import { MAX_DRIVE_FOLDERS, brandDriveFolders, changeDriveFolders, changePriorityFolders, parseExtraDriveFolders } from './drive-folders.js';
 
 // The picker's rules for a brand's Drive folders. Pure functions: no database, no Drive.
 
@@ -33,4 +33,14 @@ test('My Drive cannot be mixed with other folders, nothing odd is saved, and the
   assert.ok('error' in changeDriveFolders([main], { mode: 'add', folder: { id: "x' or 1=1", name: 'odd' } }));
   const ten = Array.from({ length: MAX_DRIVE_FOLDERS }, (_, i) => ({ id: `FOLDER_NUMBER_${i}`, name: `${i}` }));
   assert.ok('error' in changeDriveFolders(ten, { mode: 'add', folder: extra }));
+});
+
+test('A brand can have two priority folders, never the whole of My Drive', () => {
+  const one = changePriorityFolders([], { mode: 'add', folder: main });
+  assert.deepEqual(one, { folders: [main] });
+  const two = changePriorityFolders([main], { mode: 'add', folder: extra });
+  assert.deepEqual(two, { folders: [main, extra] });
+  assert.ok('error' in changePriorityFolders([main, extra], { mode: 'add', folder: { id: 'THIRD_FOLDER_3', name: 'x' } }));
+  assert.ok('error' in changePriorityFolders([], { mode: 'add', folder: { id: 'root', name: 'My Drive' } }));
+  assert.deepEqual(changePriorityFolders([main, extra], { mode: 'remove', folder: main }), { folders: [extra] });
 });

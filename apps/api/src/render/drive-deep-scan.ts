@@ -174,7 +174,7 @@ async function planPicks(brandId: string, rootId: string[], limit: number, goRou
     prisma.driveSourceClip.count({ where: { brandId, status: 'QUEUED' } }),
     prisma.driveSourceClip.groupBy({ by: ['folderId'], where: { brandId, status: { in: TAKEN }, folderId: { not: null } }, _count: { _all: true } }),
     prisma.driveSourceClip.findMany({
-      where: { brandId, status: 'HELD' },
+      where: { brandId, status: 'HELD', isPriority: false }, // priority clips are queued by drive-priority.ts
       orderBy: [{ driveCreatedAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'asc' }],
       select: { id: true, folderId: true },
     }),
@@ -217,7 +217,7 @@ export async function syncDeepDriveQueue(
       // A folder was taken away (or swapped for another). What was found but
       // never put in line may belong to it: forget it and start afresh.
       // (Clips already in line, on the review list or decided on are kept.)
-      await prisma.driveSourceClip.deleteMany({ where: { brandId: brand.id, status: 'HELD' } });
+      await prisma.driveSourceClip.deleteMany({ where: { brandId: brand.id, status: 'HELD', isPriority: false } });
       await prisma.driveScanState.delete({ where: { brandId: brand.id } }).catch(() => undefined);
       state = null;
     }

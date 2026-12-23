@@ -99,6 +99,9 @@ model Brand {
   // More folders this brand also pulls from, besides driveFolderId:
   // JSON [{"id":"...","name":"..."}] — see render/drive-folders.ts.
   extraDriveFolders String   @default("[]")
+  // Human Studio: folders whose videos always go first, same JSON shape —
+  // see render/drive-priority.ts.
+  priorityDriveFolders String @default("[]")
   // The Facebook Page this brand posts to, picked from the Pages the
   // business's one Facebook sign-in (AccountConnection) can manage.
   facebookPageId    String?
@@ -470,6 +473,9 @@ model DriveSourceClip {
   // moving clip when it is downloaded (render/photo-to-clip.ts); the file in
   // Drive is only read.
   isPhoto        Boolean   @default(false)
+  // It sits in one of the brand's priority folders (drive-priority.ts):
+  // loaded before every general clip, without the niche check.
+  isPriority     Boolean   @default(false)
   createdAt      DateTime  @default(now())
   usedAt         DateTime?
 

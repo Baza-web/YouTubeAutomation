@@ -224,7 +224,7 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
       if (unreachable || pass.loaded >= LOADS_PER_PASS) return;
       const [onList, inLine] = await Promise.all([
         prisma.contentItem.count({ where: { brandId: brand.id, status: 'PENDING_APPROVAL' } }),
-        prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED', OR: [{ nicheVerdict: 'MATCH' }, { forceInclude: true }] } }),
+        prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED', OR: [{ nicheVerdict: 'MATCH' }, { forceInclude: true }, { isPriority: true }] } }),
       ]);
       const timeLeft = deadline - Date.now();
       if (inLine === 0 || onList >= DRIVE_PULL_LIMIT || timeLeft < 50_000) return;
@@ -281,7 +281,7 @@ export async function scoutBrand(brand: ScoutBrand, deadline: number, now = new 
     await loadMatches();
     const [waiting, ready] = await Promise.all([
       prisma.contentItem.count({ where: { brandId: brand.id, status: 'PENDING_APPROVAL' } }),
-      prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED', OR: [{ nicheVerdict: 'MATCH' }, { forceInclude: true }] } }),
+      prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED', OR: [{ nicheVerdict: 'MATCH' }, { forceInclude: true }, { isPriority: true }] } }),
     ]);
 
     const parts: string[] = [];

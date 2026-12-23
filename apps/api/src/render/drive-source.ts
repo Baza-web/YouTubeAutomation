@@ -4,6 +4,7 @@ import { composioDriveLister, contentFingerprint, driveListerForTests, duplicate
 import { syncDeepDriveQueue } from './drive-deep-scan.js';
 import { looksLikePhoto, photoToClip } from './photo-to-clip.js';
 import { brandDriveFolderIds } from './drive-folders.js';
+import { syncPriorityFolders } from './drive-priority.js';
 
 const VIDEO_ONLY_Q = "mimeType contains 'video/' and trashed = false";
 
@@ -47,7 +48,7 @@ export async function setAsideDuplicates(brandId: string): Promise<number> {
           SELECT k.id FROM "DriveSourceClip" k
           WHERE k."brandId" = d."brandId" AND k."contentHash" = d."contentHash" AND k.status <> 'DUPLICATE'
           ORDER BY CASE k.status WHEN 'USED' THEN 0 WHEN 'REJECTED' THEN 1 WHEN 'OFF_TOPIC' THEN 2 WHEN 'SHUFFLED' THEN 3 ELSE 4 END,
-                   k."forceInclude" DESC, CASE WHEN k."nicheVerdict" = 'MATCH' THEN 0 ELSE 1 END, k."createdAt", k.id
+                   k."isPriority" DESC, k."forceInclude" DESC, CASE WHEN k."nicheVerdict" = 'MATCH' THEN 0 ELSE 1 END, k."createdAt", k.id
           LIMIT 1
         )
         AND o.id <> d.id`;
@@ -98,7 +99,8 @@ export async function syncDriveQueue(
       if (mode?.contentMode === 'DRIVE_LIBRARY') {
         const lister = driveListerForTests() ?? (await composioDriveLister(brand.slug, connectedAccountId));
         if (!lister) return 0;
-        const added = await syncDeepDriveQueue({ ...brand, driveFolderIds: folderIds }, lister, { limit: DRIVE_PULL_LIMIT });
+        const first = await syncPriorityFolders(brand.id, async () => lister, DRIVE_PULL_LIMIT);
+        const added = first + (await syncDeepDriveQueue({ ...brand, driveFolderIds: folderIds }, lister, { limit: DRIVE_PULL_LIMIT }));
         await setAsideDuplicates(brand.id);
         return added;
       }
@@ -208,6 +210,23 @@ export async function syncDriveQueue(
     return added;
   } catch (err) {
     console.error('[drive-source] syncDriveQueue threw', brand.slug, err);
+    return 0;
+  }
+}
+
+/**
+ * Only the quick look at the brand's priority folders (drive-priority.ts) —
+ * for a pull that already has enough general clips in line. Best-effort.
+ */
+export async function syncPriorityQueue(brand: { id: string; slug: string }, connectedAccountId: string): Promise<number> {
+  try {
+    return await syncPriorityFolders(
+      brand.id,
+      async () => driveListerForTests() ?? (await composioDriveLister(brand.slug, connectedAccountId)),
+      DRIVE_PULL_LIMIT,
+    );
+  } catch (err) {
+    console.error('[drive-source] syncPriorityQueue threw', brand.slug, err);
     return 0;
   }
 }
@@ -356,15 +375,17 @@ export async function listDriveFolders(
  */
 export async function claimNextDriveClip(
   brandId: string,
-): Promise<{ driveFileId: string; fileName: string; folderName: string | null; forceInclude: boolean; nicheVerdict: string | null; isPhoto: boolean } | null> {
+): Promise<{ driveFileId: string; fileName: string; folderName: string | null; forceInclude: boolean; nicheVerdict: string | null; isPhoto: boolean; isPriority: boolean } | null> {
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
       const next = await prisma.driveSourceClip.findFirst({
         where: { brandId, status: 'QUEUED', OR: [{ screeningSince: null }, { screeningSince: { lt: new Date(Date.now() - SCREENING_CLAIM_MS) } }] },
-        // A clip the owner asked for by hand ("Bring it in anyway") goes
+        // Priority folders come before everything (drive-priority.ts). Then
+        // a clip the owner asked for by hand ("Bring it in anyway") goes
         // first, then clips the niche agent has already passed, then the rest.
         // Among the rest, the file added to Drive most recently (deep search) comes first.
         orderBy: [
+          { isPriority: 'desc' },
           { forceInclude: 'desc' },
           { nicheCheckedAt: { sort: 'asc', nulls: 'last' } },
           { driveCreatedAt: { sort: 'desc', nulls: 'last' } },
@@ -377,7 +398,7 @@ export async function claimNextDriveClip(
         data: { status: 'USED', usedAt: new Date(), screeningSince: null },
       });
       if (claimed.count === 1) {
-        return { driveFileId: next.driveFileId, fileName: next.fileName, folderName: next.folderName, forceInclude: next.forceInclude, nicheVerdict: next.nicheVerdict, isPhoto: next.isPhoto };
+        return { driveFileId: next.driveFileId, fileName: next.fileName, folderName: next.folderName, forceInclude: next.forceInclude, nicheVerdict: next.nicheVerdict, isPhoto: next.isPhoto, isPriority: next.isPriority };
       }
     }
     return null;
@@ -403,6 +424,7 @@ export async function claimClipForScreening(brandId: string): Promise<{ id: stri
           brandId,
           status: 'QUEUED',
           forceInclude: false,
+          isPriority: false,
           nicheVerdict: null,
           OR: [{ screeningSince: null }, { screeningSince: { lt: stale } }],
         },
@@ -500,7 +522,7 @@ export async function driveFileForItem(
   const clip = await prisma.driveSourceClip.findUnique({
     where: { brandId_driveFileId: { brandId, driveFileId } },
   });
-  return clip ? { driveFileId: clip.driveFileId, fileName: clip.fileName, forceInclude: clip.forceInclude } : null;
+  return clip ? { driveFileId: clip.driveFileId, fileName: clip.fileName, forceInclude: clip.forceInclude || clip.isPriority } : null;
 }
 
 /**
@@ -566,7 +588,7 @@ export const SHUFFLE_REST_MS = 24 * 60 * 60_000;
  * clip is never touched here — a reject is for good. A returning clip
  * keeps the niche agent's ruling, so it is not looked at a second time.
  */
-export async function recycleShuffledClips(brandId: string, want: number, now = new Date()): Promise<number> {
+export async function recycleShuffledClips(brandId: string, want: number, now = new Date(), priorityOnly = false): Promise<number> {
   if (want <= 0) return 0;
   try {
     const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { reshuffledAt: true } });
@@ -575,13 +597,14 @@ export async function recycleShuffledClips(brandId: string, want: number, now = 
       where: {
         brandId,
         status: 'SHUFFLED',
+        ...(priorityOnly ? { isPriority: true } : {}),
         OR: [
           { shuffledAt: null },
           { shuffledAt: { lt: rested } },
           ...(brand?.reshuffledAt ? [{ shuffledAt: { lt: brand.reshuffledAt } }] : []),
         ],
       },
-      orderBy: [{ shuffledAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
+      orderBy: [{ isPriority: 'desc' }, { shuffledAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
       take: want,
       select: { id: true },
     });

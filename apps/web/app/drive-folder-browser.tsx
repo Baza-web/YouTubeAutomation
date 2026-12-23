@@ -21,20 +21,27 @@ type FolderNode = { id: string; name: string };
  * nested inside the brand's "Edit" form when the button sits in there.
  */
 /** Most folders one brand can use — the same number the server checks (drive-folders.ts). */
-const MAX_FOLDERS = 10;
+const MAX_GENERAL = 10;
+const MAX_PRIORITY = 2;
 
 export function DriveFolderBrowser({
   brandId,
   currentFolders,
+  list = 'general',
 }: {
   brandId: string;
   /** The folders the brand uses now, main folder first. */
   currentFolders: FolderNode[];
+  /** Which of the brand's two lists this picker changes: the general folders, or the ones that go first. */
+  list?: 'general' | 'priority';
 }) {
+  const priority = list === 'priority';
+  const MAX_FOLDERS = priority ? MAX_PRIORITY : MAX_GENERAL;
+  const titleId = `drive-picker-title-${list}-${brandId}`;
   const inUse = new Set(currentFolders.map((f) => f.id));
   const onWholeDrive = inUse.has('root');
   // With a folder already in use, picking another adds it (unless the whole of My Drive is in use, which holds everything).
-  const adding = currentFolders.length > 0 && !onWholeDrive;
+  const adding = priority || (currentFolders.length > 0 && !onWholeDrive);
   const full = adding && currentFolders.length >= MAX_FOLDERS;
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -94,6 +101,7 @@ export function DriveFolderBrowser({
       <input type="hidden" name="driveFolderId" value={folder.id} />
       <input type="hidden" name="folderName" value={folder.name} />
       <input type="hidden" name="mode" value={mode} />
+      <input type="hidden" name="list" value={list} />
       <button type="submit" className={className} disabled={saving !== null}>
         {saving === `${mode}:${folder.id}` ? 'Saving…' : label}
       </button>
@@ -101,7 +109,7 @@ export function DriveFolderBrowser({
   );
   /** The button beside a folder: add it, use it, or (when already in use) remove it. */
   const rowAction = (folder: FolderNode) => {
-    if (inUse.has(folder.id)) return currentFolders.length > 1 ? pickForm(folder, 'Remove', 'secondary', 'remove') : null;
+    if (inUse.has(folder.id)) return priority || currentFolders.length > 1 ? pickForm(folder, 'Remove', 'secondary', 'remove') : null;
     if (!adding) return pickForm(folder, 'Use this folder', 'secondary', 'use');
     if (full) return null;
     return pickForm(folder, 'Add this folder', 'secondary', 'add');
@@ -111,7 +119,7 @@ export function DriveFolderBrowser({
     <dialog
       ref={dialogRef}
       className="drive-picker"
-      aria-labelledby={`drive-picker-title-${brandId}`}
+      aria-labelledby={titleId}
       onClose={() => setOpen(false)}
       onClick={(e) => {
         // A click on the dimmed area around the window closes it.
@@ -120,7 +128,7 @@ export function DriveFolderBrowser({
     >
       <div className="drive-picker-panel">
         <div className="drive-picker-head">
-          <h3 id={`drive-picker-title-${brandId}`}>{adding ? 'Drive folders' : 'Pick a Drive folder'}</h3>
+          <h3 id={titleId}>{priority ? 'Priority folders' : adding ? 'Drive folders' : 'Pick a Drive folder'}</h3>
           <button type="button" className="drive-picker-close" aria-label="Close" onClick={() => setOpen(false)}>
             ×
           </button>
@@ -138,7 +146,7 @@ export function DriveFolderBrowser({
                     <span aria-hidden="true">📁</span>{' '}
                     {folder.name || folders.find((f) => f.id === folder.id)?.name || (folder.id === 'root' ? 'My Drive' : 'Folder')}
                   </span>
-                  {currentFolders.length > 1 && pickForm(folder, 'Remove', 'secondary', 'remove')}
+                  {(priority || currentFolders.length > 1) && pickForm(folder, 'Remove', 'secondary', 'remove')}
                 </li>
               ))}
             </ul>
@@ -211,7 +219,7 @@ export function DriveFolderBrowser({
             !inUse.has(current.id) &&
             !full &&
             (adding ? pickForm(current, `Add "${current.name}"`, undefined, 'add') : pickForm(current, `Use "${current.name}"`, undefined, 'use'))}
-          {currentFolders.length > 0 &&
+          {!priority && currentFolders.length > 0 &&
             pickForm({ id: '', name: '' }, 'Stop using Drive', 'secondary drive-picker-clear', 'clear')}
           <button type="button" className="secondary" onClick={() => setOpen(false)}>
             Cancel
@@ -224,7 +232,7 @@ export function DriveFolderBrowser({
   return (
     <>
       <button type="button" className="secondary" onClick={() => setOpen(true)}>
-        📂 {currentFolders.length === 0 ? 'Pick a Drive folder' : onWholeDrive ? 'Change Drive folder' : 'Change or add Drive folders'}
+        📂 {priority ? (currentFolders.length === 0 ? 'Pick a priority folder' : 'Change priority folders') : currentFolders.length === 0 ? 'Pick a Drive folder' : onWholeDrive ? 'Change Drive folder' : 'Change or add Drive folders'}
       </button>
       {mounted && createPortal(windowContent, document.body)}
     </>

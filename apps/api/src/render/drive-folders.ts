@@ -16,6 +16,22 @@ export interface DriveFolderRef {
 
 /** Most folders one brand can use at once. */
 export const MAX_DRIVE_FOLDERS = 10;
+/** Most priority folders one brand can use (drive-priority.ts). */
+export const MAX_PRIORITY_FOLDERS = 2;
+
+/** A priority folder added or taken off. The whole of "My Drive" cannot be a priority. */
+export function changePriorityFolders(
+  current: DriveFolderRef[],
+  change: { mode: 'add' | 'remove'; folder?: DriveFolderRef },
+): { folders: DriveFolderRef[] } | { error: string } {
+  const folder = change.folder;
+  if (!folder || !isDriveFolderId(folder.id)) return { error: 'That is not a Drive folder.' };
+  if (change.mode === 'remove') return { folders: current.filter((f) => f.id !== folder.id) };
+  if (folder.id === 'root') return { error: 'Pick one folder for priority videos, not the whole of My Drive.' };
+  if (current.some((f) => f.id === folder.id)) return { folders: current };
+  if (current.length >= MAX_PRIORITY_FOLDERS) return { error: `A brand can use at most ${MAX_PRIORITY_FOLDERS} priority folders. Remove one first.` };
+  return { folders: [...current, { id: folder.id, name: folder.name.trim().slice(0, 200) }] };
+}
 
 /** A Drive file id, or 'root' for the whole of "My Drive". Anything else is refused. */
 export function isDriveFolderId(value: string): boolean {

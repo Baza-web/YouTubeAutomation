@@ -4,6 +4,7 @@ import { buildAgentPipelineForBrand, socialConnectionService } from '../bootstra
 import {
   DRIVE_PULL_LIMIT,
   syncDriveQueue,
+  syncPriorityQueue,
   driveFileForItem,
   markDriveClipRejected,
   recycleShuffledClips,
@@ -87,11 +88,16 @@ export async function topUpDriveLibrary(
           { id: brand.id, slug: brand.slug, driveFolderId: brand.driveFolderId },
           connected.composioConnectedAccountId,
         )
-      : 0;
+      : // Enough in line already, but a priority video may have been added since: it goes first.
+        await syncPriorityQueue(brand, connected.composioConnectedAccountId);
+  // Priority videos skipped with an earlier Reshuffle also come before any general one.
+  const priorityInLine = await prisma.driveSourceClip.count({ where: { brandId: brand.id, status: 'QUEUED', isPriority: true } });
+  const priorityBack = priorityInLine < slots ? await recycleShuffledClips(brand.id, slots - priorityInLine, new Date(), true) : 0;
   // The folder could not cover the free places with videos the owner has
   // not seen: clips an earlier Reshuffle set aside get their turn again.
   // (Rejected clips never do — see recycleShuffledClips.)
-  const recycled = alreadyQueued + queued < slots ? await recycleShuffledClips(brand.id, slots - alreadyQueued - queued) : 0;
+  const inQueue = alreadyQueued + queued + priorityBack;
+  const recycled = priorityBack + (inQueue < slots ? await recycleShuffledClips(brand.id, slots - inQueue) : 0);
 
   const enabledPlatforms = JSON.parse(brand.enabledPlatforms) as Platform[];
   const { driveLibrary } = await buildAgentPipelineForBrand({

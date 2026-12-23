@@ -2063,3 +2063,17 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - **Kept:** the post record, caption, links, cover photo and the Drive file id. Google Drive is never touched.
 - **Waits** while another copy is not posted yet, an ad uses the file, or the clip was loaded again.
 - **Tests:** `npm run test:video-cleanup` (6 pass), web build passes.
+
+## Priority Drive folders for Human Studio (2026-12-23)
+
+- **Rule (owner):** besides its general Drive folders a Human Studio brand can have up to 2 priority folders. Their videos
+  and photos always go first: pulls, hourly check, niche agent and Reshuffle (`render/drive-priority.ts`).
+- **Noticed quickly:** the priority folders (and folders inside) are listed directly on every check, so files moved or
+  copied in are found too. A video already shown, posted or rejected is never offered again.
+- **Niche check skipped** for them (chosen by hand); approval is still needed, and earned freedom never approves them.
+- **20-waiting cap stays:** with a full list they come in as places free up, or on Reshuffle. Reshuffle keeps a waiting
+  priority video unless another new priority one can replace it.
+- **Page:** "Priority folder" box in Studio with its own picker, an "Add videos to …" link that opens the folder in Google
+  Drive (also beside Pull from Drive on Review), and a "Priority" label on the video.
+- **Database:** `Brand.priorityDriveFolders`, `DriveSourceClip.isPriority` (added to Supabase, additive).
+- **Tests:** `test:deep-search` (27), `test:drive-folders` (4), `test:reshuffle` (13) pass; web build passes.

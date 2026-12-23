@@ -74,8 +74,10 @@ export class DriveLibraryIngestService {
     const rawBytes = await downloadDriveClip(this.brandSlug, claimed.driveFileId, this.brandDriveConnectedAccountId);
     if (!rawBytes) return null;
 
-    let nicheNote = claimed.forceInclude ? 'It was set aside as not on topic and you brought it in anyway.' : `Fits ${this.brandNiche}.`;
-    if (!claimed.forceInclude && claimed.nicheVerdict !== 'MATCH') {
+    // A video put in a priority folder was chosen by hand (drive-priority.ts).
+    const chosen = claimed.forceInclude || claimed.isPriority;
+    let nicheNote = claimed.isPriority ? 'It comes from your priority folder, so it goes first.' : claimed.forceInclude ? 'It was set aside as not on topic and you brought it in anyway.' : `Fits ${this.brandNiche}.`;
+    if (!chosen && claimed.nicheVerdict !== 'MATCH') {
       const context = await loadNicheContext(this.brandId);
       if (context) {
         const ruling = await judgeClip(context, claimed.fileName, rawBytes);
@@ -129,7 +131,7 @@ export class DriveLibraryIngestService {
     // The item carries the gate's answer, so the niche agent's audit of
     // waiting clips (niche-agent.ts) does not look at it a second time.
     await prisma.contentItem
-      .update({ where: { id: item.id }, data: { nicheVerdict: claimed.forceInclude ? 'OWNER' : 'MATCH', nicheCheckedAt: new Date() } })
+      .update({ where: { id: item.id }, data: { nicheVerdict: claimed.isPriority ? 'PRIORITY' : claimed.forceInclude ? 'OWNER' : 'MATCH', nicheCheckedAt: new Date() } })
       .catch(() => undefined);
     await logActivity(
       item.id,
@@ -142,7 +144,7 @@ export class DriveLibraryIngestService {
     await logActivity(
       item.id,
       'Niche Agent',
-      claimed.forceInclude ? 'Niche check skipped — you asked for this clip' : 'Checked it matches the niche',
+      claimed.isPriority ? 'Niche check skipped — priority video' : claimed.forceInclude ? 'Niche check skipped — you asked for this clip' : 'Checked it matches the niche',
       nicheNote,
     );
 

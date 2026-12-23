@@ -107,7 +107,9 @@ class PretendDrive implements DriveLister {
     // Like Drive: only the file types the query asks for.
     const typeAsked = (type = '') =>
       isFolders || (type.startsWith('video/') ? args.q.includes("mimeType contains 'video/'") : args.q.includes(`mimeType = '${type}'`));
+    const parents = [...args.q.matchAll(/'([^']+)' in parents/g)].map((match) => match[1]!);
     let files = (isFolders ? this.folders : this.videos).filter((file) => {
+      if (parents.length > 0 && !(file.parents ?? []).some((parent) => parents.includes(parent))) return false;
       if (!typeAsked(file.mimeType)) return false;
       const t = new Date(file.createdTime!).getTime();
       return (after === null || t > after) && (from === null || t >= from) && (upTo === null || t <= upTo);
@@ -529,4 +531,78 @@ test('Photos and videos share one per-folder limit while other folders are still
     { id: 'other', folderId: 'Q' },
   ];
   assert.deepEqual(chooseFromHeld(held, new Map(), 10, false), ['photo-a', 'photo-b', 'video-c', 'video-d', 'other'].slice(0, PER_FOLDER_LIMIT).concat('other'));
+});
+
+// ---- Priority folders (drive-priority.ts) ----
+
+const withPriority = (label: string) => makeBrand(label, { priorityDriveFolders: JSON.stringify([{ id: 'PRIO_FOLDER_1', name: 'Post first' }]) });
+/** What the hourly check does, with the pretend Drive. */
+const sync = async (brand: { id: string; slug: string; driveFolderId: string }, drive: DriveLister) => {
+  setDriveListerForTests(drive);
+  return syncDriveQueue(brand, 'not-a-real-account');
+};
+const statusOf = async (brandId: string, driveFileId: string) =>
+  prisma.driveSourceClip.findUnique({ where: { brandId_driveFileId: { brandId, driveFileId } }, select: { status: true, isPriority: true } });
+
+test('Priority videos are handed out before every general one, even when the line was already full', async () => {
+  const brand = await withPriority('prio-first');
+  const drive = new PretendDrive().folder('PRIO_FOLDER_1', 'ELSEWHERE').folder('PSUB', 'PRIO_FOLDER_1');
+  for (let i = 0; i < 40; i++) drive.video('MAIN', 200 + i, { name: `general-${i}.mov` });
+  await sync(brand, drive);
+  assert.equal((await clipsOf(brand.id, 'QUEUED')).length, DRIVE_PULL_LIMIT);
+  // Older than every general video, one of them in a folder inside.
+  const a = drive.video('PRIO_FOLDER_1', 1);
+  const b = drive.video('PSUB', 2);
+  await sync(brand, drive);
+  const first = [await claimNextDriveClip(brand.id), await claimNextDriveClip(brand.id)];
+  assert.deepEqual(first.map((clip) => clip?.driveFileId).sort(), [a, b].sort());
+  assert.ok(first.every((clip) => clip?.isPriority));
+  assert.equal((await claimNextDriveClip(brand.id))?.isPriority, false, 'then the general ones');
+});
+
+test('A video moved into the priority folder goes first; one already shown, posted or rejected is not offered again', async () => {
+  const brand = await withPriority('prio-moved');
+  const drive = new PretendDrive().folder('PRIO_FOLDER_1', 'MAIN').folder('A', 'MAIN');
+  const ids = Object.fromEntries(['QUEUED', 'SHUFFLED', 'OFF_TOPIC', 'USED', 'REJECTED'].map((status, i) => [status, drive.video('A', i)]));
+  await sync(brand, drive);
+  for (const [status, driveFileId] of Object.entries(ids)) await prisma.driveSourceClip.updateMany({ where: { brandId: brand.id, driveFileId }, data: { status } });
+  for (const video of drive.videos) video.parents = ['PRIO_FOLDER_1'];
+  await sync(brand, drive);
+  for (const status of ['QUEUED', 'SHUFFLED', 'OFF_TOPIC']) assert.deepEqual(await statusOf(brand.id, ids[status]!), { status: 'QUEUED', isPriority: true }, status);
+  for (const status of ['USED', 'REJECTED']) assert.equal((await statusOf(brand.id, ids[status]!))?.status, status);
+});
+
+test('A copy in the priority folder takes over from the general one, but never revives a rejected video', async () => {
+  const brand = await withPriority('prio-copy');
+  const drive = new PretendDrive().folder('PRIO_FOLDER_1', 'ELSEWHERE');
+  const general = drive.video('MAIN', 5, { md5: 'same' });
+  const rejected = drive.video('MAIN', 6, { md5: 'no' });
+  await sync(brand, drive);
+  await prisma.driveSourceClip.updateMany({ where: { brandId: brand.id, driveFileId: rejected }, data: { status: 'REJECTED' } });
+  const copy = drive.video('PRIO_FOLDER_1', 7, { md5: 'same' });
+  const again = drive.video('PRIO_FOLDER_1', 8, { md5: 'no' });
+  await sync(brand, drive);
+  assert.deepEqual(await statusOf(brand.id, copy), { status: 'QUEUED', isPriority: true });
+  assert.equal((await statusOf(brand.id, general))?.status, 'DUPLICATE');
+  assert.equal((await statusOf(brand.id, again))?.status, 'DUPLICATE');
+});
+
+test('Taken out of the priority folder, a video goes back to being a general one; a failed listing changes nothing', async () => {
+  const brand = await withPriority('prio-out');
+  const drive = new PretendDrive().folder('PRIO_FOLDER_1', 'ELSEWHERE');
+  const id = drive.video('PRIO_FOLDER_1', 5);
+  await sync(brand, drive);
+  drive.failVideos = true;
+  await sync(brand, drive);
+  assert.deepEqual(await statusOf(brand.id, id), { status: 'QUEUED', isPriority: true });
+  drive.failVideos = false;
+  drive.videos[0]!.parents = ['MAIN'];
+  await sync(brand, drive);
+  assert.deepEqual(await statusOf(brand.id, id), { status: 'QUEUED', isPriority: false });
+  // The folder is taken off the brand: nothing from it stays in line.
+  drive.videos[0]!.parents = ['PRIO_FOLDER_1'];
+  await sync(brand, drive);
+  await prisma.brand.update({ where: { id: brand.id }, data: { priorityDriveFolders: '[]' } });
+  await sync(brand, drive);
+  assert.equal(await statusOf(brand.id, id), null);
 });
