@@ -125,6 +125,7 @@ import { SubmitButton, AutoRefresh, CopyLink } from './ui';
 import { ReshuffleButton, ReshuffleFill } from './reshuffle';
 import { BrandTabController } from './brand-tabs';
 import { ReelPreview } from './reel-preview';
+import { SwipeReview, type SwipeCard } from './swipe-review';
 
 /**
  * One brand's whole "engine" — edit/delete, moodboard + brainstorm,
@@ -363,6 +364,7 @@ export function BrandEngine({
               )}
             </p>
           </div>
+          <SwipeReview cards={swipeCards(visible, posting, isHumanStudio)} fromDrive={isHumanStudio} />
           {isHumanStudio && brand.driveFolderId && (
             <div className="review-actions">
               <PriorityLinks folders={priorityFolders} />
@@ -2110,6 +2112,59 @@ function HistoryView({ items, posting }: { items: ContentItemWithTrail[]; postin
   );
 }
 
+/** The other cards that came out of the same approval. */
+function relativesOf(item: ContentItemWithTrail, posting: PostingContext) {
+  return (posting.family[item.copyOfId ?? item.id] ?? []).filter((member) => member.id !== item.id);
+}
+
+function destinationsFor(item: ContentItemWithTrail, posting: PostingContext) {
+  const relatives = relativesOf(item, posting);
+  return posting.destinations.map((choice) => {
+    const own = choice.platform === item.platform;
+    const taken = relatives.some((member) => member.platform === choice.platform && member.status !== 'REJECTED');
+    return {
+      ...choice,
+      own,
+      off: taken ? 'This video already has its own card for it' : choice.off,
+      options: PLACEMENT_OPTIONS[choice.platform] ?? null,
+      ticked: resolvePlacements(choice.platform, own ? item.placements : null, posting.defaultPlacements),
+    };
+  });
+}
+
+/** The waiting videos as "Swipe to review" shows them: same choices as the card, with its defaults. */
+function swipeCards(items: ContentItemWithTrail[], posting: PostingContext, fromDrive: boolean): SwipeCard[] {
+  return items.flatMap((item) => {
+    if (!item.assetPath || !/^https?:\/\//.test(item.assetPath)) return [];
+    const canChoose = fromDrive && !!item.rawAssetPath;
+    const choices = destinationsFor(item, posting).filter((choice) => canChoose || choice.own);
+    return [
+      {
+        id: item.id,
+        title: item.topic,
+        caption: item.caption ?? '',
+        src: item.assetPath,
+        priority: item.nicheVerdict === 'PRIORITY',
+        kids: item.madeForKids,
+        reachScore: parseReachCheck(item.reachCheck)?.score ?? null,
+        canChoose,
+        places: choices.map((choice) => {
+          const placements = (choice.options ?? []).filter((option) => option.available && choice.ticked.includes(option.placement));
+          return {
+            platform: choice.platform,
+            name: PLATFORM_NAME[choice.platform] ?? choice.platform,
+            placements: placements.map((option) => option.placement),
+            placementNames: choice.options ? placements.map((option) => option.label).join(' + ') : 'Short',
+            own: choice.own,
+            // A single-social card can be approved before its account is connected, as on the full card.
+            off: canChoose ? choice.off : null,
+          };
+        }),
+      },
+    ];
+  });
+}
+
 function ContentItemCard({
   item,
   posting,
@@ -2153,21 +2208,8 @@ function ContentItemCard({
   // Human Studio: the socials this one approval can send the video to. The
   // social the video was loaded for starts ticked (when it is connected);
   // another card that came out of the same approval already covers its social.
-  const relatives = (posting.family[item.copyOfId ?? item.id] ?? []).filter((member) => member.id !== item.id);
-  const destinationChoices = cameFromDrive
-    ? posting.destinations.map((choice) => {
-        const own = choice.platform === platform;
-        const taken = relatives.some((member) => member.platform === choice.platform && member.status !== 'REJECTED');
-        const off = taken ? 'This video already has its own card for it' : choice.off;
-        return {
-          ...choice,
-          own,
-          off,
-          options: PLACEMENT_OPTIONS[choice.platform] ?? null,
-          ticked: resolvePlacements(choice.platform, own ? item.placements : null, posting.defaultPlacements),
-        };
-      })
-    : null;
+  const relatives = relativesOf(item, posting);
+  const destinationChoices = cameFromDrive ? destinationsFor(item, posting) : null;
   const sameVideoElsewhere = relatives.filter((member) => member.status !== 'REJECTED').map((member) => PLATFORM_NAME[member.platform] ?? member.platform);
   // TikTok cannot be posted to from here yet, so an approved video gets the
   // by-hand steps: copy the caption, get the file, post in the app, tick it off.

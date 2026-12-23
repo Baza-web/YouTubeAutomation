@@ -2081,3 +2081,13 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - **Tests:** `test:deep-search` (27), `test:drive-folders` (4), `test:reshuffle` (13) pass; web build passes.
 - **Folders made (owner's request):** a "PRIORITY - ..." subfolder in each of the 7 brands' main Drive folders, set as that
   brand's priority folder. Brands sharing a main folder do not pick up each other's priority videos (`drive-deep-scan.ts`).
+
+## Swipe to review (2026-12-23)
+
+- **What:** a "Swipe to review" button on every brand's Review tab (`apps/web/app/swipe-review.tsx`). One waiting video at a
+  time, full screen: right approves, left rejects, "Later" leaves it waiting. Buttons and arrow keys do the same.
+- **Same human gate:** `swipeDecision` and the card's `decideApproval` share one server step (`runDecision` in `actions.ts`).
+  The post time is picked on the server at each decision, so quick approvals never share an hour.
+- **Undo:** a decision is sent 5 seconds later or with the next swipe. A refused one goes back to the end of the deck.
+- **Social choice** starts on the video's own social and stays as set for the next videos while the deck is open.
+- **Kids videos** need the kids check ticked per video before they can be approved.

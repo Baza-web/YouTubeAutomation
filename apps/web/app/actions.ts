@@ -49,6 +49,7 @@ import {
   CONNECTABLE_PLATFORMS,
   SKILL_PACKS,
   bestTimeService,
+  suggestPublishTime,
   formatLocal,
   isValidTimeZone,
   timeZoneLabel,
@@ -1553,8 +1554,16 @@ export async function keepFlaggedClip(formData: FormData) {
 
 const PLATFORM_LABEL: Record<string, string> = { YOUTUBE: 'YouTube', INSTAGRAM: 'Instagram', FACEBOOK: 'Facebook', TIKTOK: 'TikTok' };
 
-/** Mirrors agent:approve — the one mandatory human gate. */
-export async function decideApproval(formData: FormData) {
+type DecisionResult = { ok: true; slug: string; notice: string | null; when: string | null } | { ok: false; error: string; goTo: string };
+
+/**
+ * Mirrors agent:approve — the one mandatory human gate. Shared by the review
+ * card and by "Swipe to review". With `pickTime` the timing agent's next
+ * strong, free time is worked out here, at the moment of the decision, so
+ * several quick approvals never land on the same hour.
+ */
+async function runDecision(formData: FormData, { pickTime = false } = {}): Promise<DecisionResult> {
+  const refuse = (error: string, goTo = '/'): DecisionResult => ({ ok: false, error, goTo });
   const id = String(formData.get('id') ?? '');
   const decision = formData.get('reject') === 'true' ? 'REJECTED' : 'APPROVED';
   const decidedBy = String(formData.get('decidedBy') ?? 'operator').trim() || 'operator';
@@ -1564,14 +1573,14 @@ export async function decideApproval(formData: FormData) {
   // deterministic, documented interpretation rather than silently depending
   // on whatever timezone the server happens to run in.
   const scheduledForRaw = String(formData.get('scheduledFor') ?? '').trim();
-  const scheduledFor = scheduledForRaw ? new Date(`${scheduledForRaw}:00Z`) : undefined;
+  let scheduledFor = scheduledForRaw ? new Date(`${scheduledForRaw}:00Z`) : undefined;
   if (scheduledFor && Number.isNaN(scheduledFor.getTime())) {
-    redirect(`/?error=${encodeURIComponent('Invalid scheduled publish time')}`);
+    return refuse('Invalid scheduled publish time');
   }
-  if (!id) redirect(`/?error=${encodeURIComponent('Missing content item id')}`);
+  if (!id) return refuse('Missing content item id');
 
   const contentItem = await prisma.contentItem.findUnique({ where: { id } });
-  if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
+  if (!contentItem) return refuse(`No content item "${id}"`);
 
   const brand = await brandService.getById(contentItem!.brandId);
   await assertOwnsBrand(brand);
@@ -1585,9 +1594,7 @@ export async function decideApproval(formData: FormData) {
   if (decision === 'APPROVED' && platformHasPlacements(platform) && formData.has('placementsShown')) {
     placements = cleanPlacements(platform, formData.getAll('placements').map(String));
     if (placements.length === 0) {
-      redirect(
-        `/brands/${brand.slug}?error=${encodeURIComponent('Tick at least one place for it to go — Reel, Post or Story.')}#review`,
-      );
+      return refuse('Tick at least one place for it to go — Reel, Post or Story.', `/brands/${brand.slug}#review`);
     }
   }
   const keepExactTime = formData.get('keepExactTime') === 'on';
@@ -1605,6 +1612,11 @@ export async function decideApproval(formData: FormData) {
     }));
   }
 
+  if (decision === 'APPROVED' && pickTime) {
+    const first = destinations?.find((entry) => entry.platform === platform)?.platform ?? destinations?.[0]?.platform ?? platform;
+    scheduledFor = (await bestTimeService.suggestTimes(brand, [first]))[first] ?? suggestPublishTime(first);
+  }
+
   // Every item this approval set going: the reviewed one, plus a copy per extra social.
   const approved: Array<{ id: string; platform: string }> = [];
   try {
@@ -1616,9 +1628,9 @@ export async function decideApproval(formData: FormData) {
   } catch (err) {
     // A choice the approver can fix on the card goes back to that card.
     if (err instanceof Error && err.name === 'ApprovalChoiceError') {
-      redirect(`/brands/${brand.slug}?error=${encodeURIComponent(err.message)}#item-${id}`);
+      return refuse(err.message, `/brands/${brand.slug}#item-${id}`);
     }
-    redirect(`/?error=${encodeURIComponent(err instanceof Error ? err.message : String(err))}`);
+    return refuse(err instanceof Error ? err.message : String(err));
   }
 
   // The timing agent looks at a newly scheduled video straight away, so the
@@ -1705,8 +1717,32 @@ export async function decideApproval(formData: FormData) {
   }
 
   revalidatePath('/');
-  if (movedNotice) redirect(`/brands/${brand.slug}?notice=${encodeURIComponent(movedNotice)}#review`);
+  let when: string | null = null;
+  if (decision === 'APPROVED') {
+    const placed = await prisma.contentItem.findUnique({ where: { id }, select: { scheduledFor: true } });
+    if (placed?.scheduledFor) when = `${formatLocal(placed.scheduledFor, brand.audienceTimeZone)} (${timeZoneLabel(brand.audienceTimeZone)} time)`;
+  }
+  return { ok: true, slug: brand.slug, notice: movedNotice, when };
 }
+
+/** Approve or Reject on a review card. */
+export async function decideApproval(formData: FormData) {
+  const result = await runDecision(formData);
+  if (!result.ok) {
+    const [path, hash] = result.goTo.split('#');
+    redirect(`${path}?error=${encodeURIComponent(result.error)}${hash ? `#${hash}` : ''}`);
+  }
+  if (result.notice) redirect(`/brands/${result.slug}?notice=${encodeURIComponent(result.notice)}#review`);
+}
+
+/** One swipe (swipe-review.tsx). Answers in place: a redirect would close the deck. */
+export async function swipeDecision(formData: FormData): Promise<{ ok: true; when: string | null } | { ok: false; error: string; settled?: boolean }> {
+  const result = await runDecision(formData, { pickTime: true });
+  if (result.ok) return { ok: true, when: result.when };
+  if (/not awaiting approval/.test(result.error)) return { ok: false, settled: true, error: 'was already decided somewhere else, so nothing changed.' };
+  return { ok: false, error: result.error };
+}
+
 
 /**
  * "Use my time instead" on a video the timing agent moved: puts it back at
