@@ -33,6 +33,10 @@
       "schedule": "53 * * * *"
     },
     {
+      "path": "/api/cron/video-cleanup",
+      "schedule": "38 4 * * *"
+    },
+    {
       "path": "/api/cron/reshuffle-fill",
       "schedule": "*/5 * * * *"
     },

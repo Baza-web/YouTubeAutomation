@@ -2055,3 +2055,11 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - **Database:** new table `Notification` (added to Supabase, additive). Added to the account-delete plan, along with
   `DuplicatePost`, which the erase check showed had been missed.
 - **Tests:** `npm run test:post-alert` (5 pass), `npm run test:erasure` (7 pass), web build passes.
+
+## Posted Drive videos: stored copy removed after 30 days (2026-12-23)
+
+- **Rule (owner):** Human Studio and Auto Post videos already live in Google Drive, so the site's own stored copy is
+  removed 30 days after posting (`posted-video-cleanup.ts`, daily cron `video-cleanup`). AI Studio videos are kept.
+- **Kept:** the post record, caption, links, cover photo and the Drive file id. Google Drive is never touched.
+- **Waits** while another copy is not posted yet, an ad uses the file, or the clip was loaded again.
+- **Tests:** `npm run test:video-cleanup` (6 pass), web build passes.

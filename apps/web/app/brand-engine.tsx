@@ -2087,6 +2087,8 @@ function ContentItemCard({
   const isPlayableVideo = !!item.assetPath && /^https?:\/\//.test(item.assetPath);
   const isLocalOnlyAsset = !!item.assetPath && !isPlayableVideo;
   const isPending = item.status === 'PENDING_APPROVAL';
+  // Posted over 30 days ago: the stored copy is gone, the Drive original is not (pipeline/posted-video-cleanup.ts).
+  const storedCopyRemoved = item.status === 'PUBLISHED' && !item.assetPath && !!item.rawAssetPath;
   // Human Studio: the reach agent's advice on a waiting video (agents/reach-agent.ts).
   const reach = parseReachCheck(item.reachCheck);
   // Set once the clip has been saved from the in-page editor — lets the
@@ -2163,6 +2165,11 @@ function ContentItemCard({
             <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status] ?? item.status}</span>
           </div>
         </div>
+        {storedCopyRemoved && (
+          <p className="section-hint">
+            Posted more than 30 days ago, so the copy stored here was removed. Your original is still in Google Drive.
+          </p>
+        )}
         {sameVideoElsewhere.length > 0 && (
           <div className="item-also">
             <Icon name="send" size={14} /> The same video also has its own card for {sameVideoElsewhere.join(' and ')}.

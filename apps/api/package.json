@@ -40,6 +40,7 @@
     "test:clip-parts": "node --import tsx/esm --test src/render/clip-parts.test.ts",
     "test:duplicate-watch": "node --import tsx/esm --test src/pipeline/duplicate-watch.test.ts",
     "test:post-alert": "node --import tsx/esm --test src/notifications/post-alert.test.ts",
+    "test:video-cleanup": "node --import tsx/esm --test src/pipeline/posted-video-cleanup.test.ts",
     "test:table-lock": "node --import tsx/esm --test src/prisma/table-lock.test.ts",
     "test:telegram": "node --import tsx/esm --test src/notifications/telegram.test.ts",
     "test:learning": "node --import tsx/esm --test src/agents/performance-learning.test.ts",

@@ -31,6 +31,7 @@ export {
   accountErasureService,
   listFacebookPageStoriesForBrand,
 } from './bootstrap.js';
+export { removePostedDriveVideos, KEEP_POSTED_VIDEO_DAYS } from './pipeline/posted-video-cleanup.js';
 export { AccountErasureService, ErasureRefusedError, MAX_TASK_ATTEMPTS } from './account/account-erasure.service.js';
 export type { ErasureHandlers, ErasureResult, PendingSummary } from './account/account-erasure.service.js';
 export { HOUSE_ACCOUNT_EMAIL } from './account/house-account.js';
