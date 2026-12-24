@@ -113,6 +113,7 @@ export class AIDriveCaptionWriter implements DriveCaptionWriter {
         ? `What has reached people who do not follow this brand yet — write the caption to reach them too (open with the words a buyer would search, give a reason to share or save):\n${input.lessons.join('\n')}`
         : null,
       input.voice?.length ? input.voice.join('\n') : null,
+      input.trial ? `For this caption only, do exactly this, even where it differs from the advice above. Everything else stays the same: ${input.trial}` : null,
       input.revisionNote
         ? `You already wrote a draft of this, and the studio's manager flagged it: "${input.revisionNote}" — write a corrected version that actually addresses that.`
         : null,

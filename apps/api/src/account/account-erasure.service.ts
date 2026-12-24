@@ -73,6 +73,8 @@ export const ERASE_PLAN: ReadonlyArray<readonly [Prisma.ModelName, WhereBuilder]
   ['AgentRun', byBrand],
   ['EngagementTask', byBrand],
   ['OwnerEdit', byBrand],
+  ['ExperimentVideo', byBrand],
+  ['ContentExperiment', byBrand],
   ['BestTimeProfile', byBrand],
   ['Moodboard', byBrand],
   ['SocialConnection', byBrand],

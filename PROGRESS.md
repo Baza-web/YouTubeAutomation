@@ -2162,3 +2162,21 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
   version, since it was not kept.
 - Evidence: `test:voice` (6), and three saves through the review card in a
   browser, panel checked at two widths.
+
+## Automatic caption tests (2026-12-24): **done**
+
+- `apps/api/src/agents/experiments.ts`, Human Studio only: one test at a
+  time per brand (how a caption ends, how it starts, how long it is). New
+  captions are written in one of two ways, evenly shared; each still waits
+  for approval. A caption that was changed, or not written as asked, does
+  not count.
+- Result: Instagram reach or YouTube views against a typical video of the
+  test on that platform. Two looks only (10 and 16 measured videos of each
+  kind) with a shuffle test; otherwise "no real difference". The winner goes
+  to the caption writer and the brand memory.
+- Starts only with 4+ measured posts in 45 days and a typical post at 20+
+  views. Never on kids channels. Brands whose owner's style is known only
+  test the ending. Off switch per brand, on by default.
+- Facebook and Stories are not measured, so they do not count.
+- Checked hourly in `/api/cron/manager`. Evidence: `test:experiments` (5) and
+  the panel, with its switch, in a browser at two widths.

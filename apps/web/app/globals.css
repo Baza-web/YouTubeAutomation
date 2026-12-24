@@ -7578,3 +7578,7 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
 .voice-changes dt { font-size: 0.78rem; color: var(--muted); }
 .voice-changes dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .voice-changes .was { color: var(--muted); text-decoration: line-through; }
+.test-now { margin: 4px 0 12px; }
+.test-way { display: grid; grid-template-columns: minmax(0, 1fr) minmax(80px, 160px) auto; gap: 4px 12px; align-items: center; margin-top: 8px; font-size: 0.9rem; }
+.test-way progress { width: 100%; height: 8px; accent-color: var(--accent); }
+@media (max-width: 560px) { .test-way { grid-template-columns: minmax(0, 1fr) auto; } .test-way span:first-child { grid-column: 1 / -1; } }

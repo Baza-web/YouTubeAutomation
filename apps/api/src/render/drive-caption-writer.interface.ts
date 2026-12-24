@@ -27,6 +27,8 @@ export interface DriveCaptionInput {
   lessons?: string[];
   /** How this brand's owner writes, learned from their own edits (agents/owner-voice.ts). Empty until there are enough. */
   voice?: string[];
+  /** One thing to do in this caption, for a running test (agents/experiments.ts). */
+  trial?: string;
 }
 
 export interface DriveCaptionResult {

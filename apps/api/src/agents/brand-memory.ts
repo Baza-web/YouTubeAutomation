@@ -5,6 +5,7 @@ import { parseClipTaste } from './clip-taste.js';
 import { parsePerformanceNotes } from './performance-learning.js';
 import { noteAgentRun } from './agent-run.js';
 import { parseOwnerVoice, refreshOwnerVoice, type OwnerVoice } from './owner-voice.js';
+import { loadExperimentBrief } from './experiments.js';
 import { payoffRows, payoffScore, summarisePayoff } from './comment-lessons.js';
 
 /**
@@ -80,6 +81,8 @@ export interface MemoryEvidence {
   ownerRejected: string[];
   /** How the owner writes, from their own edits. Left out until it is known. */
   ownerWriting?: OwnerVoice;
+  /** What caption tests proved. Left out until one has. */
+  provenByTests?: string[];
   clipTaste: { uses: string; avoids: string } | null;
   performance: { summary: string; working: string[]; notWorking: string[] } | null;
   reach: { nonFollowerShare: number | null; notes: unknown };
@@ -109,7 +112,8 @@ export async function gatherEvidence(brandId: string, now = new Date()): Promise
     },
   });
   if (!brand) return null;
-  const [payoff, decisions, profiles, published, measurements, posted, putAside] = await Promise.all([
+  const [proven, payoff, decisions, profiles, published, measurements, posted, putAside] = await Promise.all([
+    loadExperimentBrief(brandId),
     payoffRows(brandId, now),
     prisma.approvalDecision.findMany({
       where: { contentItem: { brandId }, decidedAt: { gte: since } },
@@ -167,6 +171,7 @@ export async function gatherEvidence(brandId: string, now = new Date()): Promise
       .filter(Boolean)
       .slice(0, 12),
     ownerWriting: parseOwnerVoice(brand.ownerVoice) ?? undefined,
+    provenByTests: proven.length ? proven : undefined,
     clipTaste: parseClipTaste(brand.clipTaste),
     performance: performance ? { summary: performance.summary, working: performance.working, notWorking: performance.notWorking } : null,
     reach: { nonFollowerShare: brand.nonFollowerShare, notes: reachNotes },

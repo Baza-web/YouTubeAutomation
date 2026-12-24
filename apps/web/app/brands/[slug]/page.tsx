@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { prisma, socialConnectionService, moodboardService, listDriveFolders, driveFolderNamesById, brandDriveFolders, listOffTopicDriveClips, bestTimeService, agentStatus, driveScanProgress, OUTREACH_POSTS_PER_DAY, AUTO_OUTREACH_PER_DAY, commentPayoff, ownerVoiceView } from '@baza/api';
+import { prisma, socialConnectionService, moodboardService, listDriveFolders, driveFolderNamesById, brandDriveFolders, listOffTopicDriveClips, bestTimeService, agentStatus, driveScanProgress, OUTREACH_POSTS_PER_DAY, AUTO_OUTREACH_PER_DAY, commentPayoff, ownerVoiceView, experimentsView } from '@baza/api';
 import type { FacebookPageOption } from '@baza/api';
 import type { Platform } from '@baza/shared';
 import { BrandEngine } from '../../brand-engine';
@@ -109,7 +109,7 @@ export default async function BrandEnginePage({
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   // What the timing agent believes about this brand's accounts, and the
   // next strong free time on each platform (prefills "Post at").
-  const [bestTimes, suggestedTimes, timingAgent, nicheAgent, learningAgent, reachAgent, engageAgent, managerAgent, voice, talk] = await Promise.all([
+  const [bestTimes, suggestedTimes, timingAgent, nicheAgent, learningAgent, reachAgent, engageAgent, managerAgent, voice, tests, talk] = await Promise.all([
     bestTimeService.viewsForBrand(brand),
     bestTimeService.suggestTimes(brand, [...new Set(brand.contentItems.filter((item) => item.status === 'PENDING_APPROVAL').map((item) => item.platform as Platform))]),
     // What the two background agents last did here — the "on duty" strips.
@@ -121,6 +121,7 @@ export default async function BrandEnginePage({
     agentStatus(brand.id, 'MANAGER').catch(() => null),
     // What the writers learned from wording changed by hand. Auto Post has no review, so nothing to learn from.
     brand.contentMode === 'DRIVE_AUTO_POST' ? Promise.resolve(null) : ownerVoiceView(brand.id).catch(() => null),
+    brand.contentMode === 'DRIVE_LIBRARY' && brand.audience !== 'MADE_FOR_KIDS' ? experimentsView(brand.id).catch(() => null) : Promise.resolve(null),
     // The engagement agent's drafts (replies and outreach) for the "Talk with people" panel.
     brand.contentMode === 'DRIVE_LIBRARY'
       ? Promise.all([
@@ -222,6 +223,7 @@ export default async function BrandEnginePage({
         engageAgent={engageAgent}
         managerAgent={managerAgent}
         voice={voice}
+        tests={tests}
         talk={talk}
         moodboard={moodboard}
         driveFolders={driveFolders}

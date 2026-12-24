@@ -2080,6 +2080,18 @@ export async function setAutoEngage(formData: FormData) {
   redirect(`${back}?notice=${encodeURIComponent(notice)}#talk`);
 }
 
+/** Caption tests on a Human Studio brand (agents/experiments.ts). On by default; every caption still waits for approval. */
+export async function setExperiments(formData: FormData) {
+  const on = formData.get('on') === '1';
+  const brand = await brandService.getById(String(formData.get('brandId') ?? ''));
+  await assertOwnsBrand(brand, 'own');
+  const back = `/brands/${brand.slug}`;
+  await prisma.brand.update({ where: { id: brand.id }, data: { experimentsOff: !on } });
+  const notice = on ? 'Caption tests are on.' : 'Caption tests are off. New captions are written the usual way.';
+  revalidatePath(back);
+  redirect(`${back}?notice=${encodeURIComponent(notice)}#tests`);
+}
+
 /** The earned-freedom switch on a Human Studio brand. Off by default; only the owner turns it on. */
 export async function setEarnedFreedom(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');

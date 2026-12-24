@@ -48,6 +48,7 @@
     "test:learning": "node --import tsx/esm --test src/agents/performance-learning.test.ts",
     "test:reach": "node --import tsx/esm --test src/agents/reach-agent.test.ts",
     "test:engage": "node --import tsx/esm --test src/agents/engagement-agent.test.ts",
+    "test:experiments": "node --import tsx/esm --test src/agents/experiments.test.ts",
     "test:voice": "node --import tsx/esm --test src/agents/owner-voice.test.ts",
     "test:payoff": "node --import tsx/esm --test src/agents/comment-payoff.test.ts",
     "test:review": "node --import tsx/esm --test src/agents/comment-review-agent.test.ts",

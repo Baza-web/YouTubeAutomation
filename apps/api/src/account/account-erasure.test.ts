@@ -58,6 +58,7 @@ async function seedBusiness(label: string, overrides: Record<string, Record<stri
         contentItemId: ids.ContentItem,
         leadId: ids.AdLead,
         adAccountId: ids.AdAccount,
+        experimentId: ids.ContentExperiment,
       };
       if (field.name in linked && linked[field.name]) {
         data[field.name] = linked[field.name];

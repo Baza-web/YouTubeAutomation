@@ -1,5 +1,6 @@
 import { loadReachBrief } from '../agents/reach-agent.js';
 import { loadVoiceBrief } from '../agents/owner-voice.js';
+import { joinTrial, loadExperimentBrief, nextTrial } from '../agents/experiments.js';
 import type { Audience, Platform } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
@@ -103,12 +104,15 @@ export class DriveLibraryIngestService {
     const toneNotes = moodboard?.toneNotes ?? null;
 
     // What has reached non-followers on this brand so far (reach-agent.ts). Best effort.
-    const lessons = await loadReachBrief(this.brandId).catch(() => [] as string[]);
+    const lessons = (await Promise.all([loadReachBrief(this.brandId), loadExperimentBrief(this.brandId)].map((brief) => brief.catch(() => [] as string[])))).flat();
+    // Which of two ways this caption is written, when a test is running (experiments.ts).
+    const trial = await nextTrial(this.brandId);
     // How the owner words things, from the captions and titles they changed (owner-voice.ts). Best effort.
     const voice = await loadVoiceBrief(this.brandId).catch(() => [] as string[]);
     const draft = await this.captionWriter.write({
       lessons,
       voice,
+      trial: trial?.tell,
       fileName: claimed.fileName,
       folderName: claimed.folderName,
       niche: this.brandNiche,
@@ -185,6 +189,7 @@ export class DriveLibraryIngestService {
         revisionNote: review.feedback,
         lessons,
         voice,
+        trial: trial?.tell,
       });
       topic = revised.topic;
       caption = revised.caption;
@@ -234,6 +239,7 @@ export class DriveLibraryIngestService {
       musicAdded,
       editorState: automaticEditorState(musicAdded ? music : null, musicAdded ? sound.decision.originalVolume : 1),
     });
+    await joinTrial(trial, { brandId: this.brandId, contentItemId: item.id, caption });
     if (claimed.isPhoto) {
       await logActivity(
         item.id,

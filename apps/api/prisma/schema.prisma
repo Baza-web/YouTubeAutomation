@@ -223,6 +223,8 @@ model Brand {
   // How the owner writes, learned from wording they changed (owner-voice.ts).
   ownerVoice            String?
   ownerVoiceAt          DateTime?
+  // The owner switched automatic caption tests off (experiments.ts).
+  experimentsOff        Boolean   @default(false)
   memoryKey             String?
   /// Earned freedom (agents/earned-freedom.ts): the owner's opt-in, and the
   /// level the track record has earned: "ASKS" (everything waits for the
@@ -237,6 +239,7 @@ model Brand {
   postMeasurements  PostMeasurement[]
   agentRuns         AgentRun[]
   ownerEdits        OwnerEdit[]
+  experiments       ContentExperiment[]
   watchdogIssues WatchdogIssue[]
   engagementTasks   EngagementTask[]
 }
@@ -323,8 +326,6 @@ model PostMeasurement {
   @@index([brandId, platform])
 }
 
-// One line per working pass of a background agent on one brand — what the
-// "on duty" strips on the brand page are read from. Old rows are pruned.
 // Wording a person changed before approving: the first version and theirs.
 // One row per video and field (CAPTION | TITLE | HOOK). See owner-voice.ts.
 model OwnerEdit {
@@ -343,6 +344,47 @@ model OwnerEdit {
   @@index([brandId, updatedAt])
 }
 
+// One caption test on one brand (experiments.ts). `openFor` is the brand's id
+// while it runs and null once it ended, so a brand runs one at a time.
+model ContentExperiment {
+  id        String            @id @default(cuid())
+  brandId   String
+  brand     Brand             @relation(fields: [brandId], references: [id])
+  openFor   String?           @unique
+  // CLOSING | OPENING | LENGTH
+  kind      String
+  startedAt DateTime          @default(now())
+  // When the first of its two looks at the numbers was taken.
+  lookedAt  DateTime?
+  endedAt   DateTime?
+  // Measured videos of each kind so far.
+  countA    Int               @default(0)
+  countB    Int               @default(0)
+  // A | B | NONE once ended; lift is how much more the winner was seen, in percent.
+  result    String?
+  lift      Int?
+  videos    ExperimentVideo[]
+
+  @@index([brandId, startedAt])
+}
+
+// A video whose caption was written for a test. `caption` is what the agent
+// wrote: once a person changes it, the video no longer counts.
+model ExperimentVideo {
+  id            String            @id @default(cuid())
+  experimentId  String
+  experiment    ContentExperiment @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+  brandId       String
+  contentItemId String            @unique
+  arm           String
+  caption       String
+  createdAt     DateTime          @default(now())
+
+  @@index([experimentId])
+}
+
+// One line per working pass of a background agent on one brand — what the
+// "on duty" strips on the brand page are read from. Old rows are pruned.
 model AgentRun {
   id      String   @id @default(cuid())
   brandId String
