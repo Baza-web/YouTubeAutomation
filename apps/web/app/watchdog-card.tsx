@@ -1,5 +1,5 @@
 import type { WatchdogView } from '@baza/api';
-import { dismissWatchdog } from './actions';
+import { dismissWatchdog, markFoundPost } from './actions';
 import { Icon } from './icons';
 import { SubmitButton } from './ui';
 
@@ -32,9 +32,23 @@ export function WatchdogCard({ view }: { view: WatchdogView }) {
         <p>{issue.detail}</p>
       </div>
       <div className="dog-actions">
-        <a className="button secondary small" href={issue.href}>
-          Open brand
-        </a>
+        {issue.postUrl ? (
+          <>
+            <a className="button secondary small" href={issue.postUrl} target="_blank" rel="noopener noreferrer">
+              See post
+            </a>
+            <form action={markFoundPost}>
+              <input type="hidden" name="issueId" value={issue.id} />
+              <SubmitButton className="button small" pendingLabel="Saving…">
+                Mark as posted
+              </SubmitButton>
+            </form>
+          </>
+        ) : (
+          <a className="button secondary small" href={issue.href}>
+            Open brand
+          </a>
+        )}
         <form action={dismissWatchdog}>
           <input type="hidden" name="issueId" value={issue.id} />
           <SubmitButton className="button secondary small" pendingLabel="…">

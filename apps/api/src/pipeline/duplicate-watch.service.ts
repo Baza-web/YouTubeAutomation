@@ -245,6 +245,15 @@ async function clientFor(brandId: string, platform: WatchedPlatform, apiKey: str
   return connected.pageId ? facebookClient(session, connected.pageId) : null;
 }
 
+/** Reads one brand's own recent posts on one social. Changes nothing there. Null when it is not connected. */
+export async function listOwnPosts(brandId: string, platform: string, since: Date): Promise<PlatformPost[] | null> {
+  const apiKey = process.env.COMPOSIO_API_KEY;
+  const watched = WATCHED.find((name) => name === platform);
+  if (!apiKey || !watched || !socialConnectionService.isConfigured) return null;
+  const client = await clientFor(brandId, watched, apiKey);
+  return client ? client.list(since) : null;
+}
+
 // ---------------------------------------------------------------- the agent
 
 function parsePlacements(raw: string | null): string[] {

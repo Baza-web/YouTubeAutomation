@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { runWatchdogPass, socialConnectionService } from '@baza/api';
+import { listOwnPosts, runWatchdogPass, socialConnectionService } from '@baza/api';
 
 export const maxDuration = 300;
 
@@ -18,6 +18,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   const read = socialConnectionService.isConfigured ? (brandId: string) => socialConnectionService.listForBrand(brandId) : null;
-  const rounds = await runWatchdogPass(240_000, read);
+  const rounds = await runWatchdogPass(240_000, read, new Date(), listOwnPosts);
   return NextResponse.json({ ranAt: new Date().toISOString(), rounds });
 }

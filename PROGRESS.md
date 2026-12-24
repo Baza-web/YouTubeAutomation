@@ -2103,3 +2103,7 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - **Shown** on the dashboard under the morning brief, and given to the manager agent for the brief.
 - **Different from Double-post Watch** (`duplicate-watch`), which removes accidental extra copies within 4 hours on the social itself.
 - Failed comments now store the platform's real reason (`refusalReason` in `engagement-agent.ts`).
+- **It looks before it worries you (added 2026-12-24).** When YouTube, Instagram or Facebook never confirmed a post, the watchdog
+  reads the brand's own recent posts once (`listOwnPosts`) and says "it is there" (See post / Mark as posted) or "it is not there".
+  The answer is kept in `WatchdogIssue.proof`. "Mark as posted" (`confirmFoundPost`) only corrects our own record, and only on the
+  owner's press. An unconfirmed Story older than a day is dropped, since it has gone from the social anyway.

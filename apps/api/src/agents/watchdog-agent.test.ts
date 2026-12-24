@@ -1,7 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { prisma } from '../prisma/client.js';
-import { dismissWatchdogIssue, findRepeats, plainFailure, quietAgents, watchAccount, watchdogView, type StatusReader } from './watchdog-agent.js';
+import { confirmFoundPost, dismissWatchdogIssue, findRepeats, lookFor, plainFailure, quietAgents, watchAccount, watchdogView, type StatusReader } from './watchdog-agent.js';
 import { refusalReason } from './engagement-agent.js';
 
 // Local test database only. Nothing here talks to a social network.
@@ -135,4 +135,57 @@ test('hide: only the owner of the business can, and it stays hidden while the pr
   assert.equal(await dismissWatchdogIssue(mine.account.id, issue!.id), true);
   await watchAccount(mine.account.id, async () => [], NOW);
   assert.equal((await watchdogView(mine.account.id)).issues.length, 0);
+});
+
+const post = (id: string, text: string, at: Date, kind: 'VIDEO' | 'REEL' = 'VIDEO') => ({ id, text, postedAt: at, kind, permalink: `https://youtube.com/watch?v=${id}` });
+
+test('looking: matches words and time, never another card\'s post, and admits when the list is too short', () => {
+  const mine = { topic: 'Two Purple Sapphires Side by Side', caption: null, triedAt: day(-1) };
+  assert.equal(lookFor(mine, [post('a', 'Two purple sapphires side by side', day(-1))], new Set())?.state, 'LIVE');
+  assert.equal(lookFor(mine, [post('a', 'Two purple sapphires side by side', day(-1))], new Set(['a']))?.state, 'ABSENT');
+  assert.equal(lookFor(mine, [post('a', 'Two purple sapphires side by side', day(-3))], new Set())?.state, 'ABSENT');
+  assert.equal(lookFor(mine, [post('a', 'Something else entirely', day(-1))], new Set())?.state, 'ABSENT');
+  const full = Array.from({ length: 50 }, (_, i) => post(`n${i}`, 'newer', NOW));
+  assert.equal(lookFor(mine, full, new Set()), null);
+});
+
+test('unconfirmed posts: looked up once, told as found or missing; the owner marks a found one as posted', async () => {
+  const { account, brand } = await business('Unsure');
+  const other = await business('Stranger');
+  const cut = async (topic: string, detail = 'It may already be on YOUTUBE.', platform = 'YOUTUBE', at = day(-1)) => {
+    const item = await video(brand.id, topic, { status: 'FAILED', platform });
+    await prisma.contentItem.update({ where: { id: item.id }, data: { updatedAt: at } });
+    await prisma.activityLogEntry.create({ data: { contentItemId: item.id, role: 'Publishing', action: platform === 'YOUTUBE' ? 'Posting was cut off part-way' : 'Uploaded, but needs attention', detail, createdAt: at } });
+    return item;
+  };
+  const live = await cut('Two purple sapphires side by side');
+  const gone = await cut('Natural spinel in raspberry red');
+  await cut('Eclipse pendant story', 'Instagram took too long to confirm this Story, so it has probably been posted anyway.', 'INSTAGRAM', day(-2));
+  let looks = 0;
+  const look = async () => { looks++; return [post('yt1', 'Two Purple Sapphires Side by Side', day(-1))]; };
+  await watchAccount(account.id, connected, NOW, look);
+  await watchAccount(account.id, connected, NOW, look);
+  assert.equal(looks, 1, 'one look, then remembered');
+  const { issues } = await watchdogView(account.id);
+  assert.equal(issues.length, 2, 'an old Story is not a problem any more');
+  const found = issues.find((issue) => issue.postUrl)!;
+  assert.match(found.title, /is on YouTube after all/);
+  assert.match(issues.find((issue) => !issue.postUrl)!.detail, /it is not there/);
+
+  assert.equal(await confirmFoundPost(other.account.id, found.id), false);
+  assert.equal(await confirmFoundPost(account.id, issues.find((issue) => !issue.postUrl)!.id), false, 'a missing post cannot be marked');
+  assert.equal(await confirmFoundPost(account.id, found.id), true);
+  assert.equal(await confirmFoundPost(account.id, found.id), false);
+  assert.equal((await prisma.contentItem.findUniqueOrThrow({ where: { id: live.id } })).status, 'PUBLISHED');
+  assert.equal((await prisma.contentItem.findUniqueOrThrow({ where: { id: gone.id } })).status, 'FAILED');
+  assert.deepEqual((await prisma.publishLog.findMany({ where: { contentItemId: live.id }, select: { externalId: true } })), [{ externalId: 'yt1' }]);
+});
+
+test('when the account cannot be read, the careful message stays', async () => {
+  const { account, brand } = await business('Blind');
+  const item = await video(brand.id, 'Blue sapphire up close', { status: 'FAILED' });
+  await prisma.contentItem.update({ where: { id: item.id }, data: { updatedAt: day(-1) } });
+  await prisma.activityLogEntry.create({ data: { contentItemId: item.id, role: 'Publishing', action: 'Posting was cut off part-way', detail: 'x', createdAt: day(-1) } });
+  await watchAccount(account.id, connected, NOW, async () => { throw new Error('down'); });
+  assert.match((await watchdogView(account.id)).issues[0]!.title, /may already be on YouTube/);
 });

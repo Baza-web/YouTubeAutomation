@@ -136,7 +136,8 @@ export { refreshBrandMemory, runMemoryPass, parseBrandMemory, memoryBrief, loadM
 export type { BrandMemory } from './agents/brand-memory.js';
 export { runFreedomPass, freedomPassForBrand, trustFrom, FREEDOM, AGENT_DECIDER } from './agents/earned-freedom.js';
 export type { FreedomPass } from './agents/earned-freedom.js';
-export { runWatchdogPass, watchdogView, dismissWatchdogIssue } from './agents/watchdog-agent.js';
+export { listOwnPosts } from './pipeline/duplicate-watch.service.js';
+export { runWatchdogPass, watchdogView, dismissWatchdogIssue, confirmFoundPost } from './agents/watchdog-agent.js';
 export type { WatchdogView } from './agents/watchdog-agent.js';
 export { runManagerPass, briefForAccount, latestBrief, parseBrief } from './agents/manager-brief.js';
 export type { ManagerBriefBody } from './agents/manager-brief.js';

@@ -29,6 +29,7 @@ import {
   reviewAndPostForBrand,
   settleEngagementTask,
   dismissWatchdogIssue,
+  confirmFoundPost,
   draftOutreachForLink,
   EngagementRefusedError,
   markDriveClipOwnerRemoved,
@@ -2032,6 +2033,13 @@ export async function setEarnedFreedom(formData: FormData) {
     : 'Earned freedom is off. Nothing goes out without your approval.';
   revalidatePath(back);
   redirect(`${back}?notice=${encodeURIComponent(notice)}#freedom`);
+}
+
+/** "Mark as posted" on a post the watchdog found live on the account. Only corrects our own record. */
+export async function markFoundPost(formData: FormData) {
+  const accountId = await resolveRequestAccountId();
+  if (accountId) await confirmFoundPost(accountId, String(formData.get('issueId') ?? ''));
+  revalidatePath('/');
 }
 
 /** "Hide" on something the watchdog found. Changes nothing else; it comes back only if the problem does. */

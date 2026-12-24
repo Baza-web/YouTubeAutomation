@@ -55,7 +55,7 @@ const STORY_WINDOW_MS = 3 * 60 * 60 * 1000;
 /** Picture fingerprints at most this many bits apart are the same picture. */
 const SAME_PICTURE_BITS = 10;
 
-function normalise(text: string): string {
+export function normalise(text: string): string {
   return text
     .normalize('NFKC')
     .replace(/…$/u, '')
@@ -65,7 +65,7 @@ function normalise(text: string): string {
 }
 
 /** The start of what we sent — enough to recognise it, short enough to survive the platform trimming it. */
-function ourTextStarts(video: OurVideo): string[] {
+export function ourTextStarts(video: Pick<OurVideo, 'topic' | 'caption'>): string[] {
   const starts = new Set<string>();
   const caption = (video.caption ?? '').trim();
   if (caption && !caption.startsWith('[mock')) starts.add(normalise(caption).slice(0, 40));

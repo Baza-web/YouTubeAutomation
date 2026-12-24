@@ -1317,6 +1317,8 @@ model WatchdogIssue {
   detail      String
   /// Tab on the brand page: "schedule" | "history" | "talk" | "setup" | ""
   place       String    @default("")
+  /// JSON, for an unconfirmed post it looked up: {"state":"LIVE","id","url","at","kind"} or {"state":"ABSENT"}
+  proof       String?
   firstSeenAt DateTime  @default(now())
   lastSeenAt  DateTime  @default(now())
   resolvedAt  DateTime?

@@ -1,5 +1,7 @@
 import { prisma } from '../prisma/client.js';
 import { sendTelegram } from '../notifications/telegram.js';
+import { logActivity } from '../activity/activity-log.service.js';
+import { normalise, ourTextStarts, type PlatformPost } from '../pipeline/duplicate-watch.js';
 import { noteAgentRun } from './agent-run.js';
 
 /**
@@ -12,6 +14,9 @@ import { noteAgentRun } from './agent-run.js';
  *  - comments that could not be posted
  *  - a social that lost its connection while videos are booked on it
  *  - another agent that has gone quiet
+ *
+ * When a social never confirmed a post, it looks at the brand's own account
+ * and says whether the post is there.
  *
  * It only reads and reports. It never posts, retries, moves, rejects or
  * deletes anything. A problem that goes away closes itself.
@@ -28,6 +33,8 @@ export interface Finding {
   detail: string;
   /** The tab on the brand page where it can be dealt with. */
   place: string;
+  /** What it saw on the account itself (JSON), for a post that was never confirmed. */
+  proof?: string;
 }
 
 /** What can still be stopped or saved comes before what has already happened. */
@@ -171,34 +178,94 @@ async function checkRepeats(brand: BrandRow, now: Date): Promise<Finding[]> {
 
 const FAIL_ACTIONS = ['Publish failed', 'Uploaded, but needs attention', 'Posting was cut off part-way'];
 
+/** Reads the brand's own recent posts on a social; null when it cannot. */
+export type PostReader = (brandId: string, platform: string, since: Date) => Promise<PlatformPost[] | null>;
+
+export type Proof = { state: 'LIVE'; id: string; url: string; at: string; kind: string } | { state: 'ABSENT' };
+
+export function readProof(stored: string | null | undefined): Proof | null {
+  if (!stored) return null;
+  try {
+    const value = JSON.parse(stored) as Proof;
+    return value.state === 'LIVE' ? (value.id && value.url ? value : null) : value.state === 'ABSENT' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Is our video among the account's posts from around the time it was sent? Null = the list does not say. */
+export function lookFor(video: { topic: string; caption: string | null; triedAt: Date }, posts: PlatformPost[], takenIds: Set<string>): Proof | null {
+  const from = video.triedAt.getTime() - 2 * HOUR;
+  const to = video.triedAt.getTime() + 3 * HOUR;
+  const starts = ourTextStarts(video);
+  if (starts.length === 0) return null;
+  const match = posts.find((post) => {
+    const at = post.postedAt.getTime();
+    return post.kind !== 'STORY' && post.text && post.permalink && at >= from && at <= to && !takenIds.has(post.id) && starts.some((start) => normalise(post.text!).startsWith(start));
+  });
+  if (match) return { state: 'LIVE', id: match.id, url: match.permalink!, at: match.postedAt.toISOString(), kind: match.kind };
+  // The platforms list 50 at a time: a full list may stop before the moment we care about.
+  const reachesBack = posts.length < 50 || posts.some((post) => post.postedAt.getTime() < from);
+  return reachesBack ? { state: 'ABSENT' } : null;
+}
+
+const UNCONFIRMED = /probably been posted|cut off part-way|timed out/i;
+const ABOUT_STORY = /this Story|^Story:/i;
+
 /** What a failed post means for the owner, in plain words. */
 export function plainFailure(platform: string, action: string | null, detail: string | null): { title: string; detail: string; urgent: boolean } {
   const social = nameOf(platform);
   const text = `${action ?? ''} ${detail ?? ''}`;
-  if (/probably been posted|cut off part-way/i.test(text)) {
+  if (UNCONFIRMED.test(text)) {
     return { title: `may already be on ${social}`, detail: `${social} did not confirm the post in time. Look at the account first. Only try again if it is not there, or it goes out twice.`, urgent: true };
   }
+  if (/ENOSPC|no space left/i.test(text)) return { title: `did not post to ${social}`, detail: 'The server ran out of space for a moment. That has been fixed, so it is safe to try again.', urgent: true };
   if (/quota|429|per day/i.test(text)) return { title: `did not post to ${social}`, detail: `${social}'s daily upload limit was reached. It can go out another day.`, urgent: true };
   if (/not connected|token|unauthori[sz]ed|401|expired/i.test(text)) return { title: `did not post to ${social}`, detail: `${social} did not accept the sign-in. Reconnect it under Setup, then try again.`, urgent: true };
   return { title: `did not post to ${social}`, detail: 'Open the video to see the reason and try again.', urgent: true };
 }
 
-async function checkPosts(brand: BrandRow, now: Date): Promise<Finding[]> {
+async function checkPosts(brand: BrandRow, now: Date, look: PostReader | null): Promise<Finding[]> {
   const [failed, late] = await Promise.all([
     prisma.contentItem.findMany({
       where: { brandId: brand.id, status: 'FAILED', updatedAt: { gte: new Date(now.getTime() - SHOW_FAILED_MS) } },
-      select: { id: true, topic: true, platform: true, activityLog: { where: { action: { in: FAIL_ACTIONS } }, orderBy: { createdAt: 'desc' }, take: 1, select: { action: true, detail: true } } },
+      select: { id: true, topic: true, caption: true, platform: true, activityLog: { where: { action: { in: FAIL_ACTIONS } }, orderBy: { createdAt: 'desc' }, take: 6, select: { action: true, detail: true, createdAt: true } } },
     }),
     prisma.contentItem.findMany({
       where: { brandId: brand.id, status: 'APPROVED', scheduledFor: { lt: new Date(now.getTime() - LATE_AFTER_MS) } },
       select: { id: true, topic: true, platform: true, scheduledFor: true },
     }),
   ]);
+  // The last try only: everything within ten minutes of the newest failure.
+  const tries = failed.map((item) => {
+    const newest = item.activityLog[0]?.createdAt.getTime() ?? 0;
+    const lastTry = item.activityLog.filter((entry) => newest - entry.createdAt.getTime() < 10 * 60_000);
+    const notStory = lastTry.filter((entry) => !ABOUT_STORY.test(entry.detail ?? ''));
+    return { item, entry: notStory[0] ?? lastTry[0] ?? null, storyOnly: lastTry.length > 0 && notStory.length === 0 };
+  });
+  const proofs = await proveUnconfirmed(brand, tries.filter((row) => !row.storyOnly), now, look);
+
+  const problems = tries.flatMap(({ item, entry, storyOnly }): Finding[] => {
+    const base = { key: `failed:${item.id}`, kind: 'POST_FAILED' as const, brandId: brand.id, place: 'history' };
+    const name = `“${short(item.topic)}”`;
+    const social = nameOf(item.platform);
+    if (storyOnly && entry && UNCONFIRMED.test(entry.detail ?? '')) {
+      // A Story is gone after a day, so there is nothing left to check or fix.
+      if (now.getTime() - entry.createdAt.getTime() > DAY) return [];
+      return [{ ...base, urgent: false, title: `The ${social} Story of ${name} was not confirmed`, detail: `${social} was slow to answer. The Story is probably up; it disappears by itself after a day.` }];
+    }
+    const proof = proofs.get(item.id);
+    if (proof?.state === 'LIVE') {
+      return [{ ...base, urgent: false, title: `${name} is on ${social} after all`, detail: `${social} never confirmed it, so I looked: it went up ${when(new Date(proof.at), brand.audienceTimeZone, true)}. Mark it as posted, so it is not sent twice.`, proof: JSON.stringify(proof) }];
+    }
+    if (proof?.state === 'ABSENT') {
+      return [{ ...base, urgent: true, title: `${name} did not post to ${social}`, detail: `${social} never confirmed it, so I looked at the account and it is not there. Open the video to send it again.`, proof: JSON.stringify(proof) }];
+    }
+    const reason = plainFailure(item.platform, entry?.action ?? null, entry?.detail ?? null);
+    return [{ ...base, urgent: reason.urgent, title: `${name} ${reason.title}`, detail: reason.detail }];
+  });
   return [
-    ...failed.map((item) => {
-      const reason = plainFailure(item.platform, item.activityLog[0]?.action ?? null, item.activityLog[0]?.detail ?? null);
-      return { key: `failed:${item.id}`, kind: 'POST_FAILED' as const, brandId: brand.id, urgent: reason.urgent, title: `“${short(item.topic)}” ${reason.title}`, detail: reason.detail, place: 'history' };
-    }),
+    ...problems,
     ...late.map((item) => ({
       key: `late:${item.id}`,
       kind: 'POST_LATE' as const,
@@ -209,6 +276,47 @@ async function checkPosts(brand: BrandRow, now: Date): Promise<Finding[]> {
       place: 'schedule',
     })),
   ];
+}
+
+/** Looks at the brand's own account for posts that were sent but never confirmed. Each is looked up once. */
+async function proveUnconfirmed(
+  brand: BrandRow,
+  tries: Array<{ item: { id: string; topic: string; caption: string | null; platform: string }; entry: { action: string; detail: string | null; createdAt: Date } | null }>,
+  now: Date,
+  look: PostReader | null,
+): Promise<Map<string, Proof>> {
+  const out = new Map<string, Proof>();
+  const unsure = tries.filter(({ entry }) => entry && UNCONFIRMED.test(`${entry.action} ${entry.detail ?? ''}`));
+  if (unsure.length === 0) return out;
+  const before = await prisma.watchdogIssue.findMany({ where: { brandId: brand.id, key: { in: unsure.map(({ item }) => `failed:${item.id}`) } }, select: { key: true, proof: true } });
+  const stored = new Map(before.map((row) => [row.key, readProof(row.proof)]));
+  const todo = new Map<string, typeof unsure>();
+  for (const row of unsure) {
+    const known = stored.get(`failed:${row.item.id}`);
+    if (known) out.set(row.item.id, known);
+    // Give the social an hour to show it before saying it is not there.
+    else if (now.getTime() - row.entry!.createdAt.getTime() > HOUR) todo.set(row.item.platform, [...(todo.get(row.item.platform) ?? []), row]);
+  }
+  if (!look) return out;
+  for (const [platform, rows] of todo) {
+    try {
+      const since = new Date(Math.min(...rows.map((row) => row.entry!.createdAt.getTime())) - DAY);
+      const posts = await look(brand.id, platform, since);
+      if (!posts) continue;
+      const logs = await prisma.publishLog.findMany({ where: { platform, externalId: { in: posts.map((post) => post.id) }, contentItemId: { notIn: rows.map((row) => row.item.id) } }, select: { externalId: true } });
+      const taken = new Set(logs.map((log) => log.externalId));
+      for (const { item, entry } of rows) {
+        const proof = lookFor({ topic: item.topic, caption: item.caption, triedAt: entry!.createdAt }, posts, taken);
+        if (!proof) continue;
+        if (proof.state === 'LIVE') taken.add(proof.id);
+        out.set(item.id, proof);
+      }
+    } catch (err) {
+      // Not being able to look leaves the plain "may already be there" message.
+      console.error('[watchdog] could not look at the account', brand.id, platform, err);
+    }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ comments
@@ -303,7 +411,7 @@ export interface WatchdogRound {
 }
 
 /** One look over a business: stores what is wrong, closes what is fixed, tells the owner about new things once. */
-export async function watchAccount(accountId: string, read: StatusReader | null, now = new Date()): Promise<WatchdogRound> {
+export async function watchAccount(accountId: string, read: StatusReader | null, now = new Date(), look: PostReader | null = null): Promise<WatchdogRound> {
   const brands = await prisma.brand.findMany({ where: { accountId }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], select: { id: true, name: true, audienceTimeZone: true } });
   const round: WatchdogRound = { accountId, open: 0, fresh: 0, closed: 0, skipped: [] };
   if (brands.length === 0) return round;
@@ -323,7 +431,7 @@ export async function watchAccount(accountId: string, read: StatusReader | null,
   for (const brand of brands) {
     await Promise.all([
       attempt(['REPEAT_POSTED', 'REPEAT_COMING'], brand.id, () => checkRepeats(brand, now)),
-      attempt(['POST_FAILED', 'POST_LATE'], brand.id, () => checkPosts(brand, now)),
+      attempt(['POST_FAILED', 'POST_LATE'], brand.id, () => checkPosts(brand, now, look)),
       attempt(['COMMENT_FAILED'], brand.id, () => checkComments(brand, now)),
       read ? attempt(['NOT_CONNECTED'], brand.id, () => checkConnections(brand, now, read)) : unknown.push({ kinds: ['NOT_CONNECTED'], brandId: brand.id }),
     ]);
@@ -391,14 +499,14 @@ async function tell(accountId: string, fresh: Array<Finding & { id: string }>, n
   }
 }
 
-export async function runWatchdogPass(budgetMs: number, read: StatusReader | null, now = new Date()): Promise<WatchdogRound[]> {
+export async function runWatchdogPass(budgetMs: number, read: StatusReader | null, now = new Date(), look: PostReader | null = null): Promise<WatchdogRound[]> {
   const started = Date.now();
   const accounts = await prisma.account.findMany({ where: { brands: { some: {} } }, select: { id: true } });
   const rounds: WatchdogRound[] = [];
   for (const account of accounts) {
     if (Date.now() - started > budgetMs) break;
     try {
-      rounds.push(await watchAccount(account.id, read, now));
+      rounds.push(await watchAccount(account.id, read, now, look));
     } catch (err) {
       console.error('[watchdog] round failed', account.id, err);
     }
@@ -410,7 +518,7 @@ export async function runWatchdogPass(budgetMs: number, read: StatusReader | nul
 
 export interface WatchdogView {
   checkedAt: Date | null;
-  issues: Array<{ id: string; kind: string; urgent: boolean; title: string; detail: string; brandName: string; href: string; firstSeenAt: Date }>;
+  issues: Array<{ id: string; kind: string; urgent: boolean; title: string; detail: string; brandName: string; href: string; postUrl: string | null; firstSeenAt: Date }>;
 }
 
 export async function watchdogView(accountId: string): Promise<WatchdogView> {
@@ -432,9 +540,42 @@ export async function watchdogView(accountId: string): Promise<WatchdogView> {
       detail: row.detail,
       brandName: row.kind === 'AGENT_QUIET' ? 'All brands' : row.brand.name,
       href: `/brands/${row.brand.slug}${row.place ? `#${row.place}` : ''}`,
+      postUrl: foundUrl(row.proof),
       firstSeenAt: row.firstSeenAt,
     })),
   };
+}
+
+function foundUrl(stored: string | null): string | null {
+  const proof = readProof(stored);
+  return proof?.state === 'LIVE' && /^https:\/\//.test(proof.url) ? proof.url : null;
+}
+
+/**
+ * "Mark as posted", pressed by the owner on a post the watchdog found on the
+ * account. Writes down what already happened; nothing is sent anywhere.
+ */
+export async function confirmFoundPost(accountId: string, issueId: string): Promise<boolean> {
+  const issue = await prisma.watchdogIssue.findFirst({ where: { id: issueId, accountId, kind: 'POST_FAILED', resolvedAt: null } });
+  const proof = readProof(issue?.proof);
+  if (!issue || proof?.state !== 'LIVE') return false;
+  const itemId = issue.key.replace(/^failed:/, '');
+  const item = await prisma.contentItem.findFirst({ where: { id: itemId, brandId: issue.brandId, brand: { accountId } }, select: { id: true, platform: true, madeForKids: true } });
+  if (!item) return false;
+  const placement = item.platform === 'YOUTUBE' ? null : proof.kind;
+  const done = await prisma.$transaction(async (tx) => {
+    const updated = await tx.contentItem.updateMany({ where: { id: item.id, status: 'FAILED' }, data: { status: 'PUBLISHED', publishedUrl: proof.url } });
+    if (updated.count === 0) return false;
+    // An unconfirmed post may already have a line without its real address: correct that one.
+    const line = await tx.publishLog.findFirst({ where: { contentItemId: item.id, platform: item.platform, OR: [{ externalId: proof.id }, { placement }] } });
+    const real = { externalId: proof.id, url: proof.url, publishedAt: new Date(proof.at) };
+    if (line) await tx.publishLog.update({ where: { id: line.id }, data: real });
+    else await tx.publishLog.create({ data: { contentItemId: item.id, platform: item.platform, placement, madeForKids: item.madeForKids, ...real } });
+    await tx.watchdogIssue.update({ where: { id: issue.id }, data: { resolvedAt: new Date() } });
+    return true;
+  });
+  if (done) await logActivity(item.id, 'Publishing', 'Marked as posted', `The watchdog found it on the account: ${proof.url}`);
+  return done;
 }
 
 /** The owner has seen it. It stays hidden until the problem goes away and comes back. */
