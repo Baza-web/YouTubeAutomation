@@ -78,7 +78,7 @@ export interface VideoOnSocial {
   sent: boolean;
 }
 
-const sameTitle = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const sameTitle = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 export interface Repeat {
   latestRootId: string;
@@ -120,7 +120,7 @@ export function findRepeats(videos: VideoOnSocial[]): Repeat[] {
 }
 
 /** The file id Drive videos carry in their stored address (".../<driveFileId>-raw.mp4"). */
-const driveFileOf = (path: string | null) => path?.match(/\/([^/]+)-raw\.\w+(?:\?.*)?$/)?.[1] ?? null;
+export const driveFileOf = (path: string | null) => path?.match(/\/([^/]+)-raw\.\w+(?:\?.*)?$/)?.[1] ?? null;
 
 interface BrandRow {
   id: string;

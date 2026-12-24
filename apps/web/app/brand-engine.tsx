@@ -32,6 +32,7 @@ import type { Platform } from '@baza/shared';
 import { PLATFORMS, PLACEMENT_OPTIONS, brandDefaultPlacements, placementLabel, resolvePlacements } from '@baza/shared';
 import type { ActivityLogEntry, Brand, ContentItem, Moodboard, PublishLog } from '@prisma/client';
 
+type Twin = import('@baza/api').Twin;
 type ContentItemWithTrail = ContentItem & { activityLog: ActivityLogEntry[]; publishLogs: PublishLog[] };
 
 /** What a video card needs to know about its brand's posting plan. */
@@ -50,6 +51,10 @@ interface PostingContext {
   family: Record<string, Array<{ id: string; platform: string; status: string }>>;
   /** When a video was ticked off as posted on TikTok by hand, keyed like `family` so every card of that video agrees. */
   tiktokByHand: Record<string, Date>;
+  /** Videos that look like the same thing as another of this brand (schedule/double-booking.ts), by item. */
+  twins: Record<string, Twin[]>;
+  /** The waiting cards on this page, which can be linked to. */
+  onPage: Set<string>;
 }
 
 interface DestinationChoice {
@@ -160,6 +165,7 @@ export function BrandEngine({
   voice = null,
   tests = null,
   trends = null,
+  twins = {},
   trendNote = null,
   talk = null,
   parkedClips = 0,
@@ -196,6 +202,7 @@ export function BrandEngine({
   /** Human Studio: the caption test that is running, and what earlier ones showed. */
   tests?: Awaited<ReturnType<typeof import('@baza/api').experimentsView>> | null;
   /** Human Studio: what works in the niche now, and which own clips suit it. */
+  twins?: Record<string, Twin[]>;
   trends?: Awaited<ReturnType<typeof import('@baza/api').trendsView>> | null;
   trendNote?: string | null;
   talk?: { open: EngagementTask[]; recent: EngagementTask[]; outreachToday: number; outreachCap: number; autoEngage: boolean; autoPerDay: number; payoff: Awaited<ReturnType<typeof import('@baza/api').commentPayoff>> | null } | null;
@@ -258,6 +265,8 @@ export function BrandEngine({
     destinations,
     family,
     tiktokByHand,
+    twins,
+    onPage: new Set(),
   };
   const pillars = moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [];
   const competitors = moodboard ? (JSON.parse(moodboard.competitorLinks) as string[]) : [];
@@ -299,6 +308,7 @@ export function BrandEngine({
   // The owner's cap: 20 on screen at a time. Anything already loaded beyond
   // that is held back, not lost — it moves up as the ones above are cleared.
   const visible = pending.slice(0, DRIVE_PULL_LIMIT);
+  for (const item of visible) posting.onPage.add(item.id);
   const heldBack = pending.length - visible.length;
   // Waiting clips the niche agent flagged. It never removes one itself.
   const offNiche = isHumanStudio ? pending.filter((item) => item.nicheVerdict === 'NO_MATCH').length : 0;
@@ -1914,7 +1924,10 @@ function VideoRow({
         <PlatformMarks platforms={[item.platform]} size={15} />
         <span className="vrow-main">
           <strong>{item.topic}</strong>
-          <small>{detail}</small>
+          <small>
+            {posting.twins[item.id] && <b className="twin-mark">{item.status === 'APPROVED' ? 'Booked twice?' : 'Repeat?'}</b>}
+            {detail}
+          </small>
         </span>
         {nicheFlag && <span className={`pill niche-${nicheFlag}`}>{nicheFlag === 'NO_MATCH' ? 'Off niche' : 'Not sure it fits'}</span>}
         <span className={`pill status-${item.status}`}>{STATUS_LABEL[item.status] ?? item.status}</span>
@@ -1935,8 +1948,50 @@ function VideoRow({
           </GatedForm>
         </div>
       )}
+      <TwinNote item={item} posting={posting} />
       <ContentItemCard item={item} posting={posting} fromDrive={fromDrive} />
     </details>
+  );
+}
+
+const TWIN_WHY: Record<Twin['reason'], string> = {
+  FILE: 'the same video file',
+  TITLE: 'the same title',
+  WEIGHT: 'the same carat weight',
+  WORDS: 'nearly the same title',
+};
+
+/** "Booked for Fri 25 Dec, 18:00 on YouTube", "Posted 17 Dec …", "Also waiting for review". */
+function twinWhere(twin: Twin, zone: string): string {
+  const on = twin.platforms.map((platform) => PLATFORM_NAME[platform] ?? platform).join(', ');
+  if (twin.state === 'WAITING') return 'Also waiting for review';
+  if (twin.state === 'BOOKED') return twin.at ? `Booked for ${formatLocal(twin.at, zone)} on ${on}` : `Approved for ${on}, no time set`;
+  return `Posted ${twin.at ? formatLocal(twin.at, zone).split(',')[0] : ''} on ${on}`;
+}
+
+/** The double-booking guard on an opened card. It only points; nothing is stopped. */
+function TwinNote({ item, posting }: { item: ContentItemWithTrail; posting: PostingContext }) {
+  const twins = posting.twins[item.id];
+  if (!twins) return null;
+  const booked = item.status === 'APPROVED';
+  return (
+    <div className="niche-flag twin-note">
+      <Icon name="alert" size={16} />
+      <div className="niche-flag-text">
+        <strong>{booked ? 'This may be going out twice.' : 'You may already have this one.'}</strong>
+        <ul>
+          {twins.slice(0, 3).map((twin) => (
+            <li key={`${twin.id}-${twin.state}`}>
+              {twinWhere(twin, posting.timeZone)}: {TWIN_WHY[twin.reason]}
+              {twin.reason === 'TITLE' || twin.reason === 'FILE' ? '' : `, “${twin.title}”`}.{' '}
+              {(twin.state === 'BOOKED' || posting.onPage.has(twin.id)) && <a href={`#item-${twin.id}`}>See it</a>}
+            </li>
+          ))}
+        </ul>
+        {twins.length > 3 && <span>And {twins.length - 3} more.</span>}
+        <span>{booked ? 'If it is one piece, cancel one or move it further away.' : 'If it is another piece, approve it as usual. A clearer title helps people tell them apart.'}</span>
+      </div>
+    </div>
   );
 }
 
@@ -2188,6 +2243,7 @@ function swipeCards(items: ContentItemWithTrail[], posting: PostingContext, from
         priority: item.nicheVerdict === 'PRIORITY',
         kids: item.madeForKids,
         reachScore: parseReachCheck(item.reachCheck)?.score ?? null,
+        twin: posting.twins[item.id] ? `${twinWhere(posting.twins[item.id]![0]!, posting.timeZone)}: ${TWIN_WHY[posting.twins[item.id]![0]!.reason]}.` : null,
         canChoose,
         places: choices.map((choice) => {
           const placements = (choice.options ?? []).filter((option) => option.available && choice.ticked.includes(option.placement));

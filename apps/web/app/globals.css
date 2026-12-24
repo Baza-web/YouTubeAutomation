@@ -7683,3 +7683,12 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .post-slot { transition: none !important; } }
 .move-hint { margin: 0.8rem 0 0; }
 .change-time { margin: 0.6rem 0; }
+
+/* --- double-booking guard (schedule/double-booking.ts) --- */
+.twin-mark { margin-right: 0.45rem; color: var(--warn); font-weight: 700; }
+.vrow > .twin-note { margin: 0.2rem 0.8rem 0.8rem; }
+.twin-note ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.2rem; }
+.twin-note li { overflow-wrap: anywhere; }
+.twin-note a { display: inline-block; padding: 0.35rem 0.3rem; margin: -0.35rem 0; font-weight: 600; }
+.swipe-twin { display: flex; align-items: flex-start; gap: 0.4rem; margin: 0.2rem 0 0.4rem; color: var(--warn); font-size: 0.88rem; line-height: 1.4; }
+.swipe-twin .icon { flex: none; margin-top: 0.15rem; }

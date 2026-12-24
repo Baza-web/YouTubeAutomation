@@ -2205,3 +2205,10 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - All or nothing: if a post was published, cancelled or re-timed meanwhile, nothing moves and the screen says so. Only already approved posts can move.
 - Code: `apps/api/src/schedule/move-posts.ts` (`test:move-posts`), `apps/web/app/schedule-board.tsx`.
 - Trend scout: asks YouTube about 50 videos at a time (its first live round failed because it asked for more).
+
+## Double-booking guard (24 Dec 2026)
+
+- Before a video is approved, its card and the swipe deck say when the brand already booked, posted (last 30 days) or is holding one that looks the same, with the date and a link. Booked posts on the Schedule are marked "Booked twice?" when the same social has another within 30 days.
+- Signals, strongest first: same file, same title, same carat weight (plus a shared word), nearly the same title. Two different weights are never a match. It does not look at the pictures.
+- It only points. Approving, moving and cancelling stay with the person. The hourly watchdog still reports exact repeats that are already booked.
+- Code: `apps/api/src/schedule/double-booking.ts` (`test:double-booking`). No database change.

@@ -23,6 +23,8 @@ export interface SwipeCard {
   priority: boolean;
   kids: boolean;
   reachScore: number | null;
+  /** The double-booking guard: a video that looks like the same thing, in one line. */
+  twin: string | null;
   places: SwipePlace[];
   /** Human Studio: the socials can be switched on and off. */
   canChoose: boolean;
@@ -370,6 +372,11 @@ export function SwipeReview({
                               {entry.reachScore !== null && <span className="pill">Reach {entry.reachScore}/10</span>}
                             </div>
                             <h3>{entry.title}</h3>
+                            {entry.twin && (
+                              <p className="swipe-twin">
+                                <Icon name="alert" size={14} /> <span>{entry.twin}</span>
+                              </p>
+                            )}
                             {entry.caption ? (
                               <details className="swipe-caption">
                                 <summary>{entry.caption}</summary>

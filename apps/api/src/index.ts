@@ -142,6 +142,8 @@ export type { PayoffSummary } from './agents/comment-lessons.js';
 export type { AgentStatus, AgentName } from './agents/agent-run.js';
 export { localTextToUtc, movePostToDay, movePosts } from './schedule/move-posts.js';
 export type { MoveResult, PostMove } from './schedule/move-posts.js';
+export { brandTwins } from './schedule/double-booking.js';
+export type { Twin } from './schedule/double-booking.js';
 export { planSchedule, topHoursByWeekday } from './schedule/schedule-planner.js';
 export { TIME_ZONE_CHOICES, WEEKDAY_NAMES, formatLocal, isValidTimeZone, timeZoneLabel, localParts } from './schedule/time-zone.js';
 export { isTimingAnalystReal, parseDebateAnswer } from './schedule/best-time-debate.js';
