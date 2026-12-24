@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { brandService, socialConnectionService, CONNECTABLE_PLATFORMS } from '@baza/api';
 import type { ConnectablePlatform } from '@baza/api';
-import { tryResolveRequestAccountId } from '../../../../lib/account-context';
+import { accountIdIfAllowed } from '../../../../lib/account-context';
 
 const PLATFORM_NAME: Record<ConnectablePlatform, string> = {
   YOUTUBE: 'YouTube',
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
   let brandPage = `${origin}/brands/${encodeURIComponent(brandSlug)}`;
   try {
     const brand = await brandService.getBySlug(brandSlug);
-    if (brand.accountId !== (await tryResolveRequestAccountId())) {
+    if (brand.accountId !== (await accountIdIfAllowed('setup'))) {
       // The sign-in was finished in a browser that is not signed in to this
       // brand's business (another device, or a link that was sent on).
       // Nothing is read or changed from here: the brand page re-checks the

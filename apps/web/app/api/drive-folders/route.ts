@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { prisma, socialConnectionService, listDriveFolderChildren } from '@baza/api';
-import { tryResolveRequestAccountId } from '../../../lib/account-context';
+import { accountIdIfAllowed } from '../../../lib/account-context';
 
 /**
  * Backs the click-in Drive folder browser on the brand page (DriveFolderBrowser
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Missing brandId' }, { status: 400 });
   }
 
-  const accountId = await tryResolveRequestAccountId();
+  const accountId = await accountIdIfAllowed('setup');
   if (!accountId) return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 });
 
   const brand = await prisma.brand.findUnique({ where: { id: brandId } });

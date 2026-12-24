@@ -5,14 +5,12 @@ import { WatchdogCard } from './watchdog-card';
 import { PLATFORMS } from '@baza/shared';
 import { createBrand, renameBrand, deleteBrand } from './actions';
 import { Dashboard, bucketCounts } from './dashboard';
-import { SiteNav } from './site-nav';
-import { adsEnabled } from '../lib/ad-flag';
 import { Icon, PlatformMarks, BrandAvatar, type IconName } from './icons';
 import { SubmitButton } from './ui';
 import { SortableBrandGrid } from './brand-sort';
-import { tenantLogout } from './login/actions';
-import { ownerLogout } from './admin/login/actions';
-import { resolveRequestAccountId, resolveTenantAccountId } from '../lib/account-context';
+import { requirePermission } from '../lib/account-context';
+import { Can, GatedForm } from './gate';
+import { MainNav } from './main-nav';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,16 +22,14 @@ export default async function BrandListPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
-  const tenantAccountId = await resolveTenantAccountId();
-  const accountId = await resolveRequestAccountId();
-  const [brands, account, publishLogs, brief, watchdog] = await Promise.all([
+  const { accountId, companyName } = await requirePermission('view');
+  const [brands, publishLogs, brief, watchdog] = await Promise.all([
     prisma.brand.findMany({
       where: { accountId },
       // The owner's own order from dragging the cards; brands not yet placed follow, oldest first.
       orderBy: [...BRAND_LIST_ORDER],
       include: { contentItems: { select: { status: true, createdAt: true, scheduledFor: true } } },
     }),
-    tenantAccountId ? prisma.account.findUnique({ where: { id: tenantAccountId } }) : null,
     // Scoped through the brand to this account, like everything else on this
     // page — the dashboard only ever counts the requesting business's posts.
     prisma.publishLog.findMany({
@@ -68,44 +64,11 @@ export default async function BrandListPage({
 
   return (
     <div className="wrap">
-      <SiteNav
-        links={[
-          { label: 'Dashboard', href: '#dashboard' },
-          { label: 'Brands', href: '#brands', count: brands.length },
-          { label: 'Photo editor', href: '/photo-editor' },
-          ...(adsEnabled() ? [{ label: 'Advertisements', href: '/advertisements' }] : []),
-          ...(account
-            ? [
-                { label: 'Billing', href: '/billing' },
-                { label: 'Account', href: '/account' },
-              ]
-            : []),
-          // No business account signed in means the owner is (everyone else
-          // was sent to /login by resolveRequestAccountId): their admin panel.
-          ...(!account ? [{ label: 'Admin', href: '/admin' }] : []),
-        ]}
-        right={
-          account ? (
-            <form action={tenantLogout} className="site-account">
-              <span className="site-account-name">{account.name}</span>
-              <button type="submit" className="secondary">
-                Log out
-              </button>
-            </form>
-          ) : (
-            <form action={ownerLogout} className="site-account">
-              <span className="site-account-name">Owner</span>
-              <button type="submit" className="secondary">
-                Log out
-              </button>
-            </form>
-          )
-        }
-      />
+      <MainNav home brandCount={brands.length} />
 
       <header className="hero">
         <div className="hero-copy">
-          <div className="eyebrow">Baza Content Engine</div>
+          <div className="eyebrow">{companyName}</div>
           <h1>
             Your content studio<span className="hero-dot">.</span>
           </h1>
@@ -160,14 +123,14 @@ export default async function BrandListPage({
         />
       )}
 
-      <details className="card add-brand">
+      <Can do="setup"><details className="card add-brand">
         <summary>
           <span className="add-brand-plus">
             <Icon name="plus" size={16} />
           </span>
           Add a brand
         </summary>
-        <form action={createBrand} className="form-row" style={{ marginTop: '0.9rem' }}>
+        <GatedForm need="setup" action={createBrand} className="form-row" style={{ marginTop: '0.9rem' }}>
           <div style={{ flex: 1, minWidth: 180 }}>
             <label htmlFor="brand-name">Name</label>
             <input type="text" name="name" id="brand-name" placeholder="e.g. Cosmic Crafts Co" required />
@@ -226,8 +189,8 @@ export default async function BrandListPage({
             </div>
           </div>
           <SubmitButton pendingLabel="Adding…">Add brand</SubmitButton>
-        </form>
-      </details>
+        </GatedForm>
+      </details></Can>
 
       <div className="channel-columns" id="brands">
         {/* Human Studio first: it's the one worked in every day, so it's what a phone shows without scrolling. */}
@@ -288,9 +251,20 @@ function ChannelColumn({
       {brands.length === 0 ? (
         <div className="channel-empty">{emptyHint}</div>
       ) : (
-        <SortableBrandGrid
-          brands={brands.map((brand) => ({ id: brand.id, name: brand.name, card: <BrandCard brand={brand} /> }))}
-        />
+        <Can
+          do="setup"
+          otherwise={
+            <div className="brand-grid">
+              {brands.map((brand) => (
+                <BrandCard key={brand.id} brand={brand} />
+              ))}
+            </div>
+          }
+        >
+          <SortableBrandGrid
+            brands={brands.map((brand) => ({ id: brand.id, name: brand.name, card: <BrandCard brand={brand} /> }))}
+          />
+        </Can>
       )}
     </section>
   );
@@ -368,25 +342,25 @@ function BrandCard({ brand }: { brand: BrandWithCounts }) {
       </a>
 
       {/* Rename / edit / delete right on the card, so managing a brand doesn't mean opening it and hunting for the form. */}
-      <details className="brand-card-manage">
+      <Can do="setup"><details className="brand-card-manage">
         <summary>
-          <Icon name="sliders" size={14} /> Rename, edit or delete
+          <Icon name="sliders" size={14} /> Rename or edit
         </summary>
 
-        <form action={renameBrand} className="brand-card-manage-row">
+        <GatedForm need="setup" action={renameBrand} className="brand-card-manage-row">
           <input type="hidden" name="brandId" value={brand.id} />
           <div style={{ flex: 1, minWidth: 140 }}>
             <label htmlFor={`rename-${brand.id}`}>Name</label>
             <input type="text" name="name" id={`rename-${brand.id}`} defaultValue={brand.name} required maxLength={80} />
           </div>
           <SubmitButton pendingLabel="Saving…">Rename</SubmitButton>
-        </form>
+        </GatedForm>
 
         <a className="brand-card-manage-link" href={`/brands/${brand.slug}?manage=1#manage`}>
           Edit everything else — niche, audience, platforms, Drive folder <Icon name="arrow" size={14} />
         </a>
 
-        <form action={deleteBrand} className="brand-card-manage-row">
+        <GatedForm need="own" action={deleteBrand} className="brand-card-manage-row">
           <input type="hidden" name="brandId" value={brand.id} />
           <div style={{ flex: 1, minWidth: 140 }}>
             <label htmlFor={`delete-${brand.id}`}>
@@ -405,8 +379,8 @@ function BrandCard({ brand }: { brand: BrandWithCounts }) {
           <SubmitButton className="danger" pendingLabel="Deleting…">
             Delete
           </SubmitButton>
-        </form>
-      </details>
+        </GatedForm>
+      </details></Can>
     </div>
   );
 }

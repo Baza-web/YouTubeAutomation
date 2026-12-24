@@ -1,5 +1,7 @@
 import { accountErasureService, HOUSE_ACCOUNT_EMAIL, MAX_TASK_ATTEMPTS, prisma } from '@baza/api';
 import { PLANS, PLAN_LIMITS } from '@baza/shared';
+import { InviteForm } from '../../staff/invite-form';
+import { openCompany } from '../open-company';
 import { createAccount, deleteAccount, updateAccountPlan } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +15,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const erasures = await accountErasureService.overview();
   const accounts = await prisma.account.findMany({
     orderBy: { createdAt: 'asc' },
-    include: { brands: { select: { id: true } } },
+    include: { brands: { select: { id: true } }, _count: { select: { staff: true } } },
   });
   // The owner's own account holds the site's own brands and is never offered for deletion.
   const deletable = accounts.filter((account) => account.email !== HOUSE_ACCOUNT_EMAIL);
@@ -27,7 +29,96 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      <section className="card">
+      <details className="card" style={{ marginTop: '1rem' }}>
+        <summary>Add a business ({accounts.length} so far)</summary>
+        <InviteForm action={createAccount} button="Add business" className="form-row admin-add">
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <label htmlFor="acct-name">Business name</label>
+            <input type="text" name="name" id="acct-name" placeholder="e.g. Acme Media Co" maxLength={80} required />
+          </div>
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <label htmlFor="acct-owner">Its owner&apos;s name (can be added later)</label>
+            <input type="text" name="ownerName" id="acct-owner" maxLength={80} autoComplete="off" />
+          </div>
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <label htmlFor="acct-email">Its owner&apos;s email</label>
+            <input type="email" name="ownerEmail" id="acct-email" autoComplete="off" />
+          </div>
+          <div>
+            <label htmlFor="acct-plan">Plan</label>
+            <select name="plan" id="acct-plan" defaultValue="LIMITED">
+              {PLANS.map((plan) => (
+                <option key={plan} value={plan}>
+                  {plan}
+                </option>
+              ))}
+            </select>
+          </div>
+        </InviteForm>
+      </details>
+
+      <section className="card" style={{ marginTop: '1rem' }}>
+        <h2>Businesses</h2>
+        {accounts.length === 0 ? (
+          <div className="item-detail">No businesses yet — add one above.</div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '0.6rem' }}>
+              <thead>
+                <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--line)' }}>
+                  <th style={{ padding: '0.4rem' }}>Business</th>
+                  <th style={{ padding: '0.4rem' }}>Open</th>
+                  <th style={{ padding: '0.4rem' }}>Staff</th>
+                  <th style={{ padding: '0.4rem' }}>Brands</th>
+                  <th style={{ padding: '0.4rem' }}>Status</th>
+                  <th style={{ padding: '0.4rem' }}>Plan</th>
+                </tr>
+              </thead>
+              <tbody>
+                {accounts.map((account) => {
+                  const limits = PLAN_LIMITS[account.plan as keyof typeof PLAN_LIMITS];
+                  return (
+                    <tr key={account.id} style={{ borderBottom: '1px solid var(--line)' }}>
+                      <td style={{ padding: '0.4rem' }}>{account.name}</td>
+                      <td style={{ padding: '0.4rem' }}>
+                        <form action={openCompany}>
+                          <input type="hidden" name="accountId" value={account.id} />
+                          <button type="submit" className="secondary">
+                            Open
+                          </button>
+                        </form>
+                      </td>
+                      <td style={{ padding: '0.4rem' }}>{account._count.staff}</td>
+                      <td style={{ padding: '0.4rem' }}>
+                        {account.brands.length}
+                        {limits.maxBrands !== null ? ` / ${limits.maxBrands}` : ''}
+                      </td>
+                      <td style={{ padding: '0.4rem' }}>{account.subscriptionStatus}</td>
+                      <td style={{ padding: '0.4rem' }}>
+                        <form action={updateAccountPlan} style={{ display: 'flex', gap: '0.4rem' }}>
+                          <input type="hidden" name="accountId" value={account.id} />
+                          <select name="plan" defaultValue={account.plan}>
+                            {PLANS.map((plan) => (
+                              <option key={plan} value={plan}>
+                                {plan}
+                              </option>
+                            ))}
+                          </select>
+                          <button type="submit" className="secondary">
+                            Update
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="card" style={{ marginTop: '1rem' }}>
         <h2>Plans</h2>
         <p className="section-hint">
           What each plan allows — Stripe isn&apos;t connected yet, so plans are assigned here by hand for now.
@@ -63,87 +154,6 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
-      <details className="card" style={{ marginTop: '1rem' }}>
-        <summary>Add a business ({accounts.length} so far)</summary>
-        <form action={createAccount} className="form-row" style={{ marginTop: '0.9rem' }}>
-          <div style={{ flex: 1, minWidth: 180 }}>
-            <label htmlFor="acct-name">Business name</label>
-            <input type="text" name="name" id="acct-name" placeholder="e.g. Acme Media Co" required />
-          </div>
-          <div style={{ flex: 1, minWidth: 180 }}>
-            <label htmlFor="acct-email">Login email</label>
-            <input type="email" name="email" id="acct-email" required />
-          </div>
-          <div style={{ flex: 1, minWidth: 180 }}>
-            <label htmlFor="acct-password">Password</label>
-            <input type="password" name="password" id="acct-password" minLength={8} required />
-          </div>
-          <div>
-            <label htmlFor="acct-plan">Plan</label>
-            <select name="plan" id="acct-plan" defaultValue="LIMITED">
-              {PLANS.map((plan) => (
-                <option key={plan} value={plan}>
-                  {plan}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button type="submit">Add business</button>
-        </form>
-      </details>
-
-      <section className="card" style={{ marginTop: '1rem' }}>
-        <h2>Businesses</h2>
-        {accounts.length === 0 ? (
-          <div className="item-detail">No businesses yet — add one above.</div>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '0.6rem' }}>
-              <thead>
-                <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--line)' }}>
-                  <th style={{ padding: '0.4rem' }}>Business</th>
-                  <th style={{ padding: '0.4rem' }}>Email</th>
-                  <th style={{ padding: '0.4rem' }}>Brands</th>
-                  <th style={{ padding: '0.4rem' }}>Status</th>
-                  <th style={{ padding: '0.4rem' }}>Plan</th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts.map((account) => {
-                  const limits = PLAN_LIMITS[account.plan as keyof typeof PLAN_LIMITS];
-                  return (
-                    <tr key={account.id} style={{ borderBottom: '1px solid var(--line)' }}>
-                      <td style={{ padding: '0.4rem' }}>{account.name}</td>
-                      <td style={{ padding: '0.4rem' }}>{account.email}</td>
-                      <td style={{ padding: '0.4rem' }}>
-                        {account.brands.length}
-                        {limits.maxBrands !== null ? ` / ${limits.maxBrands}` : ''}
-                      </td>
-                      <td style={{ padding: '0.4rem' }}>{account.subscriptionStatus}</td>
-                      <td style={{ padding: '0.4rem' }}>
-                        <form action={updateAccountPlan} style={{ display: 'flex', gap: '0.4rem' }}>
-                          <input type="hidden" name="accountId" value={account.id} />
-                          <select name="plan" defaultValue={account.plan}>
-                            {PLANS.map((plan) => (
-                              <option key={plan} value={plan}>
-                                {plan}
-                              </option>
-                            ))}
-                          </select>
-                          <button type="submit" className="secondary">
-                            Update
-                          </button>
-                        </form>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
       <details className="card admin-delete" style={{ marginTop: '1rem' }}>
         <summary>Delete a business</summary>
         {deletable.length === 0 ? (
@@ -163,7 +173,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 </option>
                 {deletable.map((account) => (
                   <option key={account.id} value={account.id}>
-                    {account.name} ({account.email}, {account.brands.length} brand{account.brands.length === 1 ? '' : 's'})
+                    {account.name} ({account.brands.length} brand{account.brands.length === 1 ? '' : 's'})
                   </option>
                 ))}
               </select>

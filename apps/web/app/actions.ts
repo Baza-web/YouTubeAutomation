@@ -63,8 +63,8 @@ import {
   resolveFfmpegPath,
   uploadCoverPhoto,
 } from '@baza/api';
-import type { ApprovalDestination, ConnectablePlatform, MoodboardContext, OverlayPlacementInput } from '@baza/api';
-import { resolveRequestAccountId } from '../lib/account-context';
+import type { ApprovalDestination, ConnectablePlatform, MoodboardContext, OverlayPlacementInput, Permission } from '@baza/api';
+import { currentViewer, refusal, requirePermission, resolveRequestAccountId } from '../lib/account-context';
 import { sanitizeClipEdit, parseClipEdit, finishedTime, MAX_CLIP_SECONDS, type ClipEdit, type MusicTrackView } from './clip-edit-types';
 import { TIKTOK_HAND_POSTED, TIKTOK_HAND_STATUSES, TIKTOK_HAND_UNDONE } from './tiktok-hand-mark';
 
@@ -98,9 +98,9 @@ function brandArgs(brand: {
  * with the same generic message a missing id gets, so it doesn't confirm the
  * brand exists for someone who doesn't own it.
  */
-async function assertOwnsBrand(brand: { accountId: string }): Promise<void> {
-  const requestAccountId = await resolveRequestAccountId();
-  if (brand.accountId !== requestAccountId) {
+async function assertOwnsBrand(brand: { accountId: string }, permission: Permission): Promise<void> {
+  const viewer = await requirePermission(permission);
+  if (brand.accountId !== viewer.accountId) {
     redirect(`/?error=${encodeURIComponent('Brand not found')}`);
   }
 }
@@ -132,7 +132,7 @@ export async function createBrand(formData: FormData) {
   const existing = await prisma.brand.findUnique({ where: { slug } });
   if (existing) redirect(`/?error=${encodeURIComponent(`A brand named "${name}" (slug "${slug}") already exists`)}`);
 
-  const accountId = await resolveRequestAccountId();
+  const { accountId } = await requirePermission('setup');
   try {
     await brandService.register({ accountId, slug, name, niche, audience, contentMode, enabledPlatforms });
   } catch (err) {
@@ -154,7 +154,7 @@ export async function updateBrand(formData: FormData) {
   if (!brandId || !name || !niche) redirect(`/?error=${encodeURIComponent('Brand name and niche are required')}`);
   if (enabledPlatforms.length === 0) redirect(`/?error=${encodeURIComponent('Pick at least one platform')}`);
 
-  await assertOwnsBrand(await brandService.getById(brandId));
+  await assertOwnsBrand(await brandService.getById(brandId), 'setup');
   await brandService.update(brandId, { name, niche, audience, renderStyle, useAiBackground, driveFolderId, enabledPlatforms });
   // A new niche makes every earlier niche ruling wrong for this brand —
   // clear them now, so the page never shows a flag from the old niche.
@@ -175,7 +175,7 @@ export async function renameBrand(formData: FormData) {
   if (!name) redirect(`/?error=${encodeURIComponent('A brand needs a name')}`);
 
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'setup');
   await brandService.update(brandId, {
     name,
     niche: brand.niche,
@@ -196,6 +196,8 @@ export async function renameBrand(formData: FormData) {
  * saved. Returns a short message on a refusal instead of leaving the page.
  */
 export async function reorderBrands(brandIds: string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const refused = await refusal('setup');
+  if (refused) return { ok: false, error: refused };
   const accountId = await resolveRequestAccountId();
   const owned = await prisma.brand.findMany({ where: { accountId }, select: { id: true } });
   const plan = brandOrderUpdates(
@@ -226,7 +228,7 @@ export async function deleteBrand(formData: FormData) {
 
   const brand = await prisma.brand.findUnique({ where: { id: brandId } });
   if (!brand) redirect(`/?error=${encodeURIComponent('Brand not found')}`);
-  await assertOwnsBrand(brand!);
+  await assertOwnsBrand(brand!, 'own');
   if (confirmSlug !== brand!.slug) {
     redirect(`/?error=${encodeURIComponent(`Type "${brand!.slug}" exactly to confirm deleting "${brand!.name}"`)}`);
   }
@@ -267,7 +269,7 @@ export async function setDriveFolder(formData: FormData) {
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
 
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'setup');
   if (formData.get('list') === 'priority') return savePriorityFolder(brand, mode, { id: folderId, name: folderName });
   if (folderId === 'root' && mode === 'use' && parseExtraDriveFolders(brand.priorityDriveFolders).length > 0) {
     redirect(`/brands/${brand.slug}?error=${encodeURIComponent('Remove the priority folders first, then pick the whole of My Drive.')}#studio`);
@@ -342,7 +344,8 @@ export async function syncDriveNow(formData: FormData) {
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
 
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  // On an Auto Post brand pulling a clip also posts it, so it takes the right to approve.
+  await assertOwnsBrand(brand, brand.contentMode === 'DRIVE_AUTO_POST' ? 'approve' : 'edit');
   if (!brand.driveFolderId) {
     redirect(`/brands/${brand.slug}?error=${encodeURIComponent('Pick a Drive folder in Setup first, then pull.')}`);
   }
@@ -445,7 +448,7 @@ export async function toggleAutoPostPaused(formData: FormData) {
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
 
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'approve');
   await prisma.brand.update({ where: { id: brandId }, data: { autoPostPaused: !brand.autoPostPaused } });
 
   revalidatePath(`/brands/${brand.slug}`);
@@ -482,7 +485,11 @@ export async function regenerateDriveClip(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'edit');
+  // What goes out must be what was approved, so a decided video can no longer be changed.
+  if (contentItem!.status !== 'PENDING_APPROVAL') {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('Only a video that is still waiting for approval can be changed.')}#review`);
+  }
   if (!contentItem!.rawAssetPath) {
     redirect(
       `/brands/${brand.slug}?error=${encodeURIComponent(
@@ -536,6 +543,8 @@ export async function regenerateDriveClip(formData: FormData) {
  * not from a <form>.
  */
 export async function attachEditedDriveClip(id: string, assetPath: string): Promise<{ error?: string }> {
+  const refused = await refusal('edit');
+  if (refused) return { error: refused };
   if (!id || !assetPath) return { error: 'Missing content item or uploaded file' };
 
   const contentItem = await prisma.contentItem.findUnique({ where: { id } });
@@ -618,6 +627,8 @@ function describeColor(edit: ClipEdit): string | null {
 export async function suggestClipTouchUp(
   id: string,
 ): Promise<{ color?: { brightness: number; contrast: number; saturation: number; warmth: number; sharpen: number }; notes?: string[]; error?: string }> {
+  const refused = await refusal('edit');
+  if (refused) return { error: refused };
   if (!id) return { error: 'Missing clip' };
   const contentItem = await prisma.contentItem.findUnique({ where: { id }, select: { brandId: true, rawAssetPath: true, editorState: true } });
   if (!contentItem) return { error: 'Clip not found' };
@@ -682,6 +693,8 @@ export async function listMusicTracks(): Promise<{
  * must be a file in this account's own music folder and nothing else.
  */
 export async function registerMusicTrack(name: string, url: string): Promise<{ track?: MusicTrackView; error?: string }> {
+  const refused = await refusal('edit');
+  if (refused) return { error: refused };
   const accountId = await resolveRequestAccountId();
   if (!isOwnMusicUrl(url, accountId)) return { error: 'That upload could not be verified — please try uploading again.' };
 
@@ -695,6 +708,8 @@ export async function registerMusicTrack(name: string, url: string): Promise<{ t
 
 /** Removes a track from the account's library (and its file). Clips already rendered with it are untouched — the music is baked into their video. */
 export async function deleteMusicTrack(id: string): Promise<{ error?: string }> {
+  const refused = await refusal('edit');
+  if (refused) return { error: refused };
   const accountId = await resolveRequestAccountId();
   const track = await prisma.musicTrack.findFirst({ where: { id, accountId } });
   if (!track) return { error: 'Track not found' };
@@ -728,6 +743,8 @@ export async function deleteMusicTrack(id: string): Promise<{ error?: string }> 
  * "Saved" always means the preview really has the chosen music and text.
  */
 export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error?: string }> {
+  const refused = await refusal('edit');
+  if (refused) return { error: refused };
   if (!id) return { error: 'Missing content item' };
   const edit = sanitizeClipEdit(input);
 
@@ -943,7 +960,7 @@ export async function saveMoodboard(formData: FormData) {
   const competitorLinks = splitLines(formData.get('competitorLinks'));
   const referenceImageUrls = splitLines(formData.get('referenceImageUrls'));
 
-  await assertOwnsBrand(await brandService.getById(brandId));
+  await assertOwnsBrand(await brandService.getById(brandId), 'setup');
   await moodboardService.upsert(brandId, { toneNotes, contentPillars, competitorLinks, referenceImageUrls });
   revalidatePath('/');
 }
@@ -959,7 +976,7 @@ export async function setAiVideo(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
   const enable = formData.get('enable') === 'true';
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'setup');
   if (enable && !isAiVideoConfigured()) {
     redirect(`/brands/${brand.slug}?error=${encodeURIComponent('AI video is not set up yet — no video service key (Higgsfield or MuAPI) has been added to this site.')}#studio`);
   }
@@ -989,7 +1006,7 @@ export async function applySkillPack(formData: FormData) {
   if (!pack) redirect(`/?error=${encodeURIComponent(`Unknown skill pack "${skillPackId}"`)}`);
 
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'setup');
   const existing = await moodboardService.get(brandId);
 
   await moodboardService.upsert(brandId, {
@@ -1024,7 +1041,7 @@ export async function brainstormIdeas(formData: FormData) {
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
 
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'edit');
   const moodboard = await moodboardService.get(brandId);
   const enabledPlatforms = JSON.parse(brand.enabledPlatforms) as MoodboardContext['enabledPlatforms'];
 
@@ -1055,7 +1072,7 @@ export async function createContent(formData: FormData) {
   }
 
   const brand = await brandService.getBySlug(brandSlug);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'edit');
   const enabledPlatforms: Platform[] = JSON.parse(brand.enabledPlatforms);
   const requestedPlatform = String(formData.get('platform') ?? '') as Platform;
   const platform = enabledPlatforms.includes(requestedPlatform) ? requestedPlatform : enabledPlatforms[0];
@@ -1096,7 +1113,11 @@ export async function editContent(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'edit');
+  // What goes out must be what was approved, so a decided video can no longer be changed.
+  if (contentItem!.status !== 'PENDING_APPROVAL') {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('Only a video that is still waiting for approval can be changed.')}#review`);
+  }
   const { contentRepo, pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
   const scriptChanged = scriptText.length > 0 && scriptText !== (contentItem!.scriptText ?? '');
 
@@ -1140,7 +1161,7 @@ async function loadItemForCaption(id: string) {
   const contentItem = id ? await prisma.contentItem.findUnique({ where: { id } }) : null;
   if (!contentItem) redirect(`/?error=${encodeURIComponent('That video could not be found.')}`);
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'edit');
   if (contentItem!.status !== 'PENDING_APPROVAL') {
     redirect(`/brands/${brand.slug}?error=${encodeURIComponent('The caption can only be changed while the video is waiting for your approval.')}#review`);
   }
@@ -1220,7 +1241,7 @@ export async function includeOffTopicClip(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
   const clipId = String(formData.get('clipId') ?? '');
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'edit');
   const back = `/brands/${brand.slug}`;
 
   const requeued = await requeueOffTopicDriveClip(brand.id, clipId);
@@ -1251,7 +1272,7 @@ export async function disconnectSocialConnection(formData: FormData) {
   const platform = String(formData.get('platform') ?? '') as ConnectablePlatform;
   if (!brandId || !platform) redirect(`/?error=${encodeURIComponent('Missing brand or platform')}`);
 
-  await assertOwnsBrand(await brandService.getById(brandId));
+  await assertOwnsBrand(await brandService.getById(brandId), 'setup');
   try {
     await socialConnectionService.disconnect(brandId, platform);
   } catch (err) {
@@ -1268,7 +1289,7 @@ export async function setFacebookPage(formData: FormData) {
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand')}`);
 
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'setup');
   const back = `/brands/${brand.slug}`;
   if (!pageId) redirect(`${back}?error=${encodeURIComponent('Choose a Page first.')}#accounts`);
 
@@ -1289,7 +1310,7 @@ export async function signOutOfFacebook(formData: FormData) {
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand')}`);
 
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'setup');
   const back = `/brands/${brand.slug}`;
   try {
     await socialConnectionService.disconnectSharedLogin(brand.accountId, 'FACEBOOK');
@@ -1314,7 +1335,7 @@ export async function useAiClip(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'edit');
   if (contentItem!.status !== 'PENDING_APPROVAL' || !contentItem!.aiVideoRequestId) {
     redirect(`/brands/${brand.slug}?error=${encodeURIComponent('This video has no AI clip waiting.')}#review`);
   }
@@ -1350,7 +1371,11 @@ export async function renderContent(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'edit');
+  // What goes out must be what was approved, so a decided video can no longer be changed.
+  if (contentItem!.status !== 'SCRIPT_READY') {
+    redirect(`/brands/${brand.slug}?error=${encodeURIComponent('That video has already been made.')}#studio`);
+  }
   const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {
@@ -1373,7 +1398,7 @@ export async function renderContent(formData: FormData) {
 export async function removeOffNicheClips(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'approve');
   const back = `/brands/${brand.slug}`;
   if (brand.contentMode !== 'DRIVE_LIBRARY') redirect(`${back}?error=${encodeURIComponent('That is only for Human Studio brands.')}#review`);
 
@@ -1440,7 +1465,7 @@ export async function reshuffleBrandVideos(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand id')}`);
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'edit');
   const back = `/brands/${brand.slug}`;
   const plural = (count: number) => `${count} video${count === 1 ? '' : 's'}`;
   if (brand.contentMode === 'AUTOMATED') {
@@ -1541,7 +1566,7 @@ export async function keepFlaggedClip(formData: FormData) {
   const contentItem = id ? await prisma.contentItem.findUnique({ where: { id } }) : null;
   if (!contentItem) redirect(`/?error=${encodeURIComponent('That clip is no longer there.')}`);
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'edit');
 
   await prisma.contentItem.updateMany({ where: { id, brandId: brand.id }, data: { nicheVerdict: 'OWNER', nicheNote: null } });
   const source = await driveFileForItem(brand.id, contentItem!.rawAssetPath);
@@ -1568,7 +1593,10 @@ async function runDecision(formData: FormData, { pickTime = false } = {}): Promi
   const refuse = (error: string, goTo = '/'): DecisionResult => ({ ok: false, error, goTo });
   const id = String(formData.get('id') ?? '');
   const decision = formData.get('reject') === 'true' ? 'REJECTED' : 'APPROVED';
-  const decidedBy = String(formData.get('decidedBy') ?? 'operator').trim() || 'operator';
+  const refused = await refusal('approve');
+  if (refused) return refuse(refused);
+  // A signed-in person's own name goes in the history, whatever the form says.
+  const decidedBy = (await currentViewer())?.name ?? (String(formData.get('decidedBy') ?? 'operator').trim() || 'operator');
   const note = String(formData.get('note') ?? '').trim() || undefined;
   // From a <input type="datetime-local"> — "YYYY-MM-DDTHH:mm", no timezone.
   // Treated as UTC (the field is labeled as such in the UI) so it's a
@@ -1585,7 +1613,7 @@ async function runDecision(formData: FormData, { pickTime = false } = {}): Promi
   if (!contentItem) return refuse(`No content item "${id}"`);
 
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'approve');
   const { approval } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   // Instagram / Facebook: where this video goes (Reel / Post / Story). The
@@ -1757,7 +1785,7 @@ export async function useMyScheduledTime(formData: FormData) {
   const contentItem = await prisma.contentItem.findUnique({ where: { id } });
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'approve');
   const back = `/brands/${brand.slug}`;
 
   if (contentItem!.status !== 'APPROVED' || !contentItem!.scheduledFor) {
@@ -1781,7 +1809,7 @@ export async function savePostingPlan(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand')}`);
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'setup');
   const back = `/brands/${brand.slug}`;
 
   const timeZone = String(formData.get('audienceTimeZone') ?? '').trim();
@@ -1848,7 +1876,7 @@ export async function researchBestTimes(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
   if (!brandId) redirect(`/?error=${encodeURIComponent('Missing brand')}`);
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'setup');
   const back = `/brands/${brand.slug}`;
   let notice: string;
   try {
@@ -1874,7 +1902,7 @@ export async function publishContent(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'approve');
   const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
   const triedAt = new Date(Date.now() - 5000);
 
@@ -1901,7 +1929,7 @@ export async function withdrawApproval(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'approve');
   const { approval } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {
@@ -1927,7 +1955,7 @@ export async function markTikTokByHand(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent('That video could not be found.')}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'approve');
   const back = `/brands/${brand.slug}`;
   if (!TIKTOK_HAND_STATUSES.includes(contentItem!.status)) {
     redirect(`${back}?error=${encodeURIComponent('Only an approved video can be ticked off as posted on TikTok.')}#item-${id}`);
@@ -1955,7 +1983,7 @@ export async function retryPublishContent(formData: FormData) {
   if (!contentItem) redirect(`/?error=${encodeURIComponent(`No content item "${id}"`)}`);
 
   const brand = await brandService.getById(contentItem!.brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'approve');
   const { pipeline } = await buildAgentPipelineForBrand(brandArgs(brand));
 
   try {
@@ -1981,7 +2009,7 @@ export async function postEngagement(formData: FormData) {
   const taskId = String(formData.get('taskId') ?? '');
   const text = String(formData.get('text') ?? '').replace(/\r\n?/g, '\n').trim();
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'approve');
   const back = `/brands/${brand.slug}`;
   let notice: string;
   let failed = false;
@@ -2003,7 +2031,7 @@ export async function setAutoEngage(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
   const on = formData.get('on') === '1';
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'own');
   const back = `/brands/${brand.slug}`;
   await prisma.brand.update({ where: { id: brand.id }, data: { autoEngage: on } });
   let notice = on
@@ -2025,7 +2053,7 @@ export async function setEarnedFreedom(formData: FormData) {
   const brandId = String(formData.get('brandId') ?? '');
   const on = formData.get('on') === '1';
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'own');
   const back = `/brands/${brand.slug}`;
   await prisma.brand.update({ where: { id: brand.id }, data: { earnedFreedom: on && brand.contentMode === 'DRIVE_LIBRARY' } });
   const notice = on
@@ -2037,14 +2065,14 @@ export async function setEarnedFreedom(formData: FormData) {
 
 /** "Mark as posted" on a post the watchdog found live on the account. Only corrects our own record. */
 export async function markFoundPost(formData: FormData) {
-  const accountId = await resolveRequestAccountId();
+  const { accountId } = await requirePermission('approve');
   if (accountId) await confirmFoundPost(accountId, String(formData.get('issueId') ?? ''));
   revalidatePath('/');
 }
 
 /** "Hide" on something the watchdog found. Changes nothing else; it comes back only if the problem does. */
 export async function dismissWatchdog(formData: FormData) {
-  const accountId = await resolveRequestAccountId();
+  const { accountId } = await requirePermission('approve');
   if (accountId) await dismissWatchdogIssue(accountId, String(formData.get('issueId') ?? ''));
   revalidatePath('/');
 }
@@ -2055,7 +2083,7 @@ export async function settleEngagement(formData: FormData) {
   const taskId = String(formData.get('taskId') ?? '');
   const outcome = formData.get('outcome') === 'DONE_BY_HAND' ? 'DONE_BY_HAND' : 'SKIPPED';
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'approve');
   const back = `/brands/${brand.slug}`;
   const done = await settleEngagementTask(brand.id, taskId, outcome);
   revalidatePath(back);
@@ -2070,7 +2098,7 @@ export async function draftOutreachFromLink(formData: FormData) {
   const link = String(formData.get('link') ?? '').slice(0, 500);
   const about = String(formData.get('about') ?? '').slice(0, 500);
   const brand = await brandService.getById(brandId);
-  await assertOwnsBrand(brand);
+  await assertOwnsBrand(brand, 'edit');
   const back = `/brands/${brand.slug}`;
   const result = await draftOutreachForLink(brand.id, link, about).catch((err) => {
     console.error('[draftOutreachFromLink]', brand.slug, err);

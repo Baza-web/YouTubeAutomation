@@ -24,9 +24,14 @@ export default async function AdminProtectedLayout({ children }: { children: Rea
           <div className="eyebrow">Baza Content Engine — Platform Admin</div>
           <h1>Admin</h1>
         </div>
-        <form action={adminLogout}>
-          <button type="submit" className="secondary">Log out</button>
-        </form>
+        <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
+          <a className="pill" href="/">
+            ← Back to brands
+          </a>
+          <form action={adminLogout}>
+            <button type="submit" className="secondary">Log out</button>
+          </form>
+        </div>
       </header>
       {children}
     </div>

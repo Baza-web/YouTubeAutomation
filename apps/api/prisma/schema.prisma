@@ -22,8 +22,9 @@ datasource db {
 model Account {
   id                   String   @id @default(cuid())
   name                 String
-  email                String   @unique
-  passwordHash         String
+  // Empty for a business whose people sign in through StaffMember.
+  email                String?  @unique
+  passwordHash         String?
   // "LIMITED" | "MEDIUM" | "UNLIMITED" — see packages/shared PLAN_LIMITS
   // for what each actually allows. Assigned by the platform admin today;
   // Stripe will drive this once that's wired up (not yet connected).
@@ -42,6 +43,29 @@ model Account {
   managerBriefs ManagerBrief[]
   telegramChats TelegramChat[]
   watchdogIssues WatchdogIssue[]
+  staff          StaffMember[]
+}
+
+/// A person who can sign in to one business (src/account/staff.service.ts).
+/// Only hashes are stored: of their password, and of their one-time link.
+model StaffMember {
+  id              String    @id @default(cuid())
+  accountId       String
+  account         Account   @relation(fields: [accountId], references: [id])
+  name            String
+  email           String    @unique
+  /// OWNER | MANAGER | EDITOR | VIEWER, see src/account/roles.ts
+  role            String    @default("EDITOR")
+  active          Boolean   @default(true)
+  passwordHash    String?
+  /// Raised to sign the person out everywhere (new password, pause).
+  sessionVersion  Int       @default(1)
+  inviteTokenHash String?   @unique
+  inviteExpiresAt DateTime?
+  lastSignInAt    DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([accountId])
 }
 
 // The account's own music library for the in-page clip editor

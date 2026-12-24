@@ -19,7 +19,7 @@ import {
   updateAdSettingsAction,
   verifyAdAccountAction,
 } from './actions';
-import { AD_SECTIONS, Back, NA, StatusTag, adHref, day, money, type AdSectionKey, type BrandLite } from './ads-ui';
+import { Back, NA, SECTION_TITLE, StatusTag, adHref, day, money, type AdSectionKey, type BrandLite } from './ads-ui';
 import { SubmitButton } from '../ui';
 import { FacebookLoginCard } from './sections-metalogin';
 
@@ -200,7 +200,7 @@ export async function BrandsSection({ actor, brands, brandId }: SectionProps) {
           <div className="ads-actions">
             {(['accounts', 'content', 'campaigns', 'leads'] as AdSectionKey[]).map((s) => (
               <a key={s} className="pill" href={adHref(s, { brand: b.brandId })}>
-                {AD_SECTIONS.find((x) => x.key === s)!.label}
+                {SECTION_TITLE[s]}
               </a>
             ))}
             <a className="pill" href={`/brands/${b.brandSlug}`}>

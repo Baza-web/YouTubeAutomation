@@ -2107,3 +2107,18 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
   reads the brand's own recent posts once (`listOwnPosts`) and says "it is there" (See post / Mark as posted) or "it is not there".
   The answer is kept in `WatchdogIssue.proof`. "Mark as posted" (`confirmFoundPost`) only corrects our own record, and only on the
   owner's press. An unconfirmed Story older than a day is dropped, since it has gone from the social anyway.
+
+## SaaS phase 0: businesses, staff and roles (2026-12-24): **done**
+
+- Staff page in the navigation (owners only): add a person, get a one-time
+  link, change role, new password link, pause, remove.
+- Baza Group of Companies is the first tenant, Prime Holdings Group the
+  second (no owner sign-in yet: add one on its Staff page).
+- Only the platform owner can add a business, and can open any business.
+- Approved videos can no longer be edited or regenerated from an old page.
+- Fixed: Advertisements → Brands crashed for everyone.
+- Evidence: a browser run with owner, second-business owner, manager, editor
+  and viewer (0 failures: isolation, role limits, stale pages, pausing, every
+  ads page, phone width) and all `test:*` suites.
+- Not in phase 0: sign-in attempt limits, sending the link by email,
+  self-service sign-up, live payments.

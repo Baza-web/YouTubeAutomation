@@ -55,10 +55,19 @@ const readName = () => {
  * seconds, or with the next swipe, so "Undo" really does undo it. If the
  * page is lost before then, the video is simply still waiting.
  */
-export function SwipeReview({ cards, fromDrive }: { cards: SwipeCard[]; fromDrive: boolean }) {
+export function SwipeReview({
+  cards,
+  fromDrive,
+  signedInAs = null,
+}: {
+  cards: SwipeCard[];
+  fromDrive: boolean;
+  /** The signed-in person: their name is saved with each decision, so it is not asked. */
+  signedInAs?: string | null;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(signedInAs ?? '');
   const [named, setNamed] = useState(false);
   // The order is fixed while the deck is open: a clip that loads meanwhile
   // joins at the end, never under the thumb.
@@ -313,8 +322,14 @@ export function SwipeReview({ cards, fromDrive }: { cards: SwipeCard[]; fromDriv
                   </li>
                   <li>You get 5 seconds to undo each one. The buttons work too.</li>
                 </ul>
-                <label htmlFor="swipe-name">Your name, saved with each approval</label>
-                <input id="swipe-name" type="text" value={name} maxLength={60} required onChange={(event) => setName(event.target.value)} />
+                {signedInAs ? (
+                  <p>Saved as decided by {signedInAs}.</p>
+                ) : (
+                  <>
+                    <label htmlFor="swipe-name">Your name, saved with each approval</label>
+                    <input id="swipe-name" type="text" value={name} maxLength={60} required onChange={(event) => setName(event.target.value)} />
+                  </>
+                )}
                 <button type="submit">Start</button>
               </form>
             ) : card ? (

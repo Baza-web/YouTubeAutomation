@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { DRIVE_PULL_LIMIT, endReshuffleFill, fillAiStudioForBrand, prisma, topUpDriveLibrary } from '@baza/api';
-import { tryResolveRequestAccountId } from '../../../../lib/account-context';
+import { accountIdIfAllowed } from '../../../../lib/account-context';
 
 // Each clip is downloaded, captioned and polished — a couple per call.
 export const maxDuration = 180;
@@ -21,7 +21,7 @@ const CALL_BUDGET_MS = 90_000;
  * posts anything.
  */
 export async function POST(request: NextRequest) {
-  const accountId = await tryResolveRequestAccountId();
+  const accountId = await accountIdIfAllowed('edit');
   if (!accountId) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
 
   let brandId = '';

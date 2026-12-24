@@ -33,7 +33,8 @@ if (!/@(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) {
 }
 delete process.env.ANTHROPIC_API_KEY;
 
-const NOW = new Date('2026-12-14T10:00:00.000Z');
+// Today, not a fixed day: the coach looks at the last days before the real clock.
+const NOW = new Date();
 const ids = { acctA: '', acctB: '', gems: '', kids: '', other: '', gemsAds: '', kidsAds: '', otherAds: '' };
 let owner: AdActor;
 let ownerB: AdActor;

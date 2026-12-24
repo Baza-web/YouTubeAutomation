@@ -1,12 +1,11 @@
 'use server';
 
 import bcrypt from 'bcryptjs';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { accountErasureService, ErasureRefusedError, prisma } from '@baza/api';
-import { resolveTenantAccountId } from '../../lib/account-context';
+import { requirePermission } from '../../lib/account-context';
 import { webErasureHandlers } from '../../lib/erasure-handlers';
-import { TENANT_SESSION_COOKIE } from '../../lib/tenant-session';
+import { endAllSessions } from '../../lib/sign-in';
 
 const back = (message: string) => `/account?error=${encodeURIComponent(message)}#delete`;
 
@@ -16,12 +15,13 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 /**
  * "Delete my account": removes the signed-in business and everything that
  * belongs to it (see AccountErasureService). It cannot be undone, so it
- * needs three things at once: the business's own sign-in (never the
- * owner's), its password again, and its name typed out.
+ * needs three things at once: the business owner's own sign-in (never the
+ * platform owner's), their password again, and its name typed out.
  */
 export async function deleteOwnAccount(formData: FormData) {
-  const accountId = await resolveTenantAccountId();
-  if (!accountId) redirect('/login');
+  const viewer = await requirePermission('own');
+  if (viewer.kind === 'PLATFORM') redirect(back('Use Admin to delete a customer’s business.'));
+  const { accountId } = viewer;
 
   const password = String(formData.get('password') ?? '');
   const confirmName = String(formData.get('confirmName') ?? '');
@@ -32,7 +32,10 @@ export async function deleteOwnAccount(formData: FormData) {
   });
   if (!account) redirect('/login');
 
-  if (!(await bcrypt.compare(password, account.passwordHash))) {
+  const passwordHash = viewer.staffId
+    ? (await prisma.staffMember.findUnique({ where: { id: viewer.staffId }, select: { passwordHash: true } }))?.passwordHash
+    : account.passwordHash;
+  if (!passwordHash || !(await bcrypt.compare(password, passwordHash))) {
     redirect(back('That password is not right. Nothing was deleted.'));
   }
   if (!sameName(confirmName, account.name)) {
@@ -47,7 +50,7 @@ export async function deleteOwnAccount(formData: FormData) {
     redirect(back('The account could not be deleted just now. Nothing was removed. Please try again in a minute.'));
   }
 
-  (await cookies()).delete(TENANT_SESSION_COOKIE);
+  await endAllSessions();
 
   // Sign-ins, stored files and the plan are ended now where there is time;
   // the hourly clean-up finishes whatever is left.

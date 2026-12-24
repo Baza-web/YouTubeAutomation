@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { put } from '@vercel/blob';
 import { prisma, logActivity } from '@baza/api';
-import { resolveOwnerAccountId } from '../../../../lib/account-context';
+import { currentViewer } from '../../../../lib/account-context';
 
 /**
  * Owner-only: takes a finished kids reel that the reel maker
@@ -25,8 +25,9 @@ const PATH_RE = /^backups\/characters\/[a-z0-9][a-z0-9\-/]*\.mp4$/;
 export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
-  const accountId = await resolveOwnerAccountId();
-  if (!accountId) return NextResponse.json({ error: 'Only the owner can do this.' }, { status: 403 });
+  const viewer = await currentViewer();
+  const accountId = viewer?.accountId;
+  if (viewer?.kind !== 'PLATFORM' || !accountId) return NextResponse.json({ error: 'Only the owner can do this.' }, { status: 403 });
 
   let body: { brandSlug?: string; commit?: string; repoPath?: string; title?: string; caption?: string; script?: string };
   try {

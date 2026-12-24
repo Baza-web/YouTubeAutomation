@@ -1,8 +1,7 @@
+import type { AdPermission } from '@baza/api/advertisements';
 import type { ReactNode } from 'react';
+import { MainNav } from '../main-nav';
 import { formatMoney } from '@baza/api/advertisements';
-import { SiteNav } from '../site-nav';
-import { tenantLogout } from '../login/actions';
-import { ownerLogout } from '../admin/login/actions';
 
 /**
  * The "All brands" sections, in the order they appear. `later` ones are
@@ -57,6 +56,16 @@ export const SECTION_TITLE: Record<string, string> = {
   content: 'All photos & videos',
   creatives: 'Saved ads',
   ...Object.fromEntries(AD_SECTIONS.map((s) => [s.key, s.label])),
+};
+
+/** Pages that need more than "view"; the services refuse the rest on their own. */
+export const SECTION_NEEDS: Partial<Record<AdSectionKey, AdPermission>> = {
+  studio: 'content.browse',
+  content: 'content.browse',
+  creatives: 'content.browse',
+  budgets: 'budgets.view',
+  billing: 'budgets.view',
+  leads: 'leads.view',
 };
 
 export type BrandLite = { id: string; name: string; slug: string };
@@ -138,44 +147,28 @@ export function AdsShell({
   section,
   brands,
   brandId,
-  isTenant,
-  accountName,
   ok,
   err,
   children,
   pendingApprovals,
+  allowed,
 }: {
   section: AdSectionKey;
   brands: BrandLite[];
   brandId: string | null;
-  isTenant: boolean;
-  accountName: string | null;
   ok?: string;
   err?: string;
   children: ReactNode;
   pendingApprovals: number;
+  /** Whether the signed-in person may open a page: the others are left out of the menus. */
+  allowed: (section: AdSectionKey) => boolean;
 }) {
   const brand = brands.find((b) => b.id === brandId) ?? null;
   const mode: 'home' | 'brand' | 'all' = brand ? 'brand' : section === 'home' ? 'home' : 'all';
   const title = SECTION_TITLE[section] ?? 'Advertisements';
   return (
     <div className="wrap ads-wrap">
-      <SiteNav
-        crumb="Advertisements"
-        links={[
-          { label: 'Brands', href: '/#brands' },
-          { label: 'Advertisements', href: '/advertisements', count: pendingApprovals },
-          { label: 'Photo editor', href: '/photo-editor' },
-        ]}
-        right={
-          <form action={isTenant ? tenantLogout : ownerLogout} className="site-account">
-            <span className="site-account-name">{isTenant ? accountName : 'Owner'}</span>
-            <button type="submit" className="secondary">
-              Log out
-            </button>
-          </form>
-        }
-      />
+      <MainNav crumb="Advertisements" approvals={pendingApprovals} />
 
       <nav className="ads-top" aria-label="Advertisements">
         <a href="/advertisements" className={mode !== 'all' ? 'is-current' : undefined} aria-current={mode === 'home' ? 'page' : undefined}>
@@ -220,7 +213,7 @@ export function AdsShell({
             <p>Nothing here spends money or changes a live ad by itself. Every ad and every budget is approved by a second person.</p>
           </header>
           <nav className="ads-sections ads-brand-tabs" aria-label={`${brand.name} tabs`}>
-            {BRAND_TABS.map((t) => (
+            {BRAND_TABS.filter((t) => allowed(t.key)).map((t) => (
               <a key={t.key} href={adHref(t.key, { brand: brand.id })} className={t.key === section ? 'is-current' : undefined} aria-current={t.key === section ? 'page' : undefined}>
                 {t.label}
                 {t.key === 'approvals' && pendingApprovals > 0 && <span className="site-count">{pendingApprovals}</span>}
@@ -229,7 +222,7 @@ export function AdsShell({
             <details className={`ads-more-tabs${BRAND_MORE.some((t) => t.key === section) ? ' is-current' : ''}`}>
               <summary>More</summary>
               <div>
-                {BRAND_MORE.map((t) => (
+                {BRAND_MORE.filter((t) => allowed(t.key)).map((t) => (
                   <a key={t.key} href={adHref(t.key, { brand: brand.id })} className={t.key === section ? 'is-current' : undefined}>
                     {t.label}
                   </a>
@@ -252,7 +245,7 @@ export function AdsShell({
             <p>Every brand together. To work on one brand, open it from the Ad Studio.</p>
           </header>
           <nav className="ads-sections" aria-label="All brands sections">
-            {AD_SECTIONS.map((s) => (
+            {AD_SECTIONS.filter((s) => allowed(s.key)).map((s) => (
               <a key={s.key} href={adHref(s.key)} className={s.key === section ? 'is-current' : undefined} aria-current={s.key === section ? 'page' : undefined}>
                 {s.label}
                 {s.key === 'approvals' && pendingApprovals > 0 && <span className="site-count">{pendingApprovals}</span>}

@@ -1,4 +1,28 @@
-# Brand Isolation Strategy
+# Isolation Strategy
+
+## Businesses, people and roles (SaaS phase 0, 2026-12-24)
+
+- A **business** (`Account`) is the tenant. It owns brands and people. The
+  first is Baza Group of Companies (`acct_house_baza`), the second Prime
+  Holdings Group.
+- The **platform owner** signs in with the admin sign-in. Only they can add,
+  open or delete a business (`/admin`). By default they work in Baza Group;
+  "Open" sets the `baza_open_company` cookie, which counts only together with
+  a valid admin session.
+- **Staff** (`StaffMember`) belong to one business: Owner, Manager, Editor,
+  Viewer. What each may do is in `apps/api/src/account/roles.ts`
+  (view / edit / approve / setup / own) and nowhere else.
+- Nobody types a password for someone else. Adding a person makes a one-time
+  link (7 days, only its hash is stored); the person sets their own password
+  at `/join`. A new link is also the password reset.
+- A staff session names the person and a version number. The person is read
+  from the database on every request, so pausing, removing or changing a role
+  counts at once.
+- Every server action calls `assertOwnsBrand(brand, permission)` or
+  `requirePermission(permission)`. Hidden buttons (`app/gate.tsx`) are only
+  for tidiness; the server is what refuses.
+
+# Brand isolation
 
 ## Model
 

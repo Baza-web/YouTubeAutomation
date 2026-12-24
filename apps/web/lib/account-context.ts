@@ -1,62 +1,99 @@
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { brandService, prisma } from '@baza/api';
+import { brandService, prisma, roleCan, staffForSession, type Permission, type StaffRole } from '@baza/api';
 import { ADMIN_SESSION_COOKIE, verifyAdminSessionCookieValue } from './admin-session';
 import { TENANT_SESSION_COOKIE, verifyTenantSessionCookieValue } from './tenant-session';
 
+/** Which business the platform owner has open. Only ever read together with a valid owner sign-in. */
+export const OPEN_COMPANY_COOKIE = 'baza_open_company';
+
 /**
- * Which Account the current request acts as, or null when nobody is signed
- * in. A signed-in business acts as itself. The owner's own ("house") brands
- * are reached with the admin sign-in — never by simply having no cookie:
- * the site's address is public, so "no sign-in" has to mean "no access".
+ * Who is making this request, and in which business (Account).
+ *
+ *  - PLATFORM: the owner of the whole site (admin sign-in). Works in their
+ *    own business, or in the one they opened from Admin.
+ *  - BUSINESS: a business's own sign-in (email on the Account). Its owner.
+ *  - STAFF: a person added on the Staff page, with a role.
  */
-export async function tryResolveRequestAccountId(): Promise<string | null> {
+export interface Viewer {
+  kind: 'PLATFORM' | 'BUSINESS' | 'STAFF';
+  accountId: string;
+  companyName: string;
+  role: StaffRole;
+  /** The person's own name; null when the sign-in is not a named person. */
+  name: string | null;
+  staffId: string | null;
+  /** The platform owner is looking at a business that is not their own. */
+  visiting: boolean;
+}
+
+/**
+ * Read from the signed cookies and then checked against the database every
+ * time, so a removed business, a paused person or a changed role counts from
+ * the next click. No cookie means no access: the site's address is public.
+ */
+export const currentViewer = cache(async (): Promise<Viewer | null> => {
   const cookieStore = await cookies();
-  const tenantAccountId = await existingAccountId(verifyTenantSessionCookieValue(cookieStore.get(TENANT_SESSION_COOKIE)?.value));
-  if (tenantAccountId) return tenantAccountId;
+  const session = verifyTenantSessionCookieValue(cookieStore.get(TENANT_SESSION_COOKIE)?.value);
+  if (session?.kind === 'STAFF') {
+    const person = await staffForSession(session.staffId, session.version);
+    if (person) {
+      return {
+        kind: 'STAFF',
+        accountId: person.accountId,
+        companyName: person.companyName,
+        role: person.role as StaffRole,
+        name: person.name,
+        staffId: person.id,
+        visiting: false,
+      };
+    }
+  }
+  if (session?.kind === 'BUSINESS') {
+    const account = await prisma.account.findUnique({ where: { id: session.accountId }, select: { id: true, name: true } });
+    if (account) {
+      return { kind: 'BUSINESS', accountId: account.id, companyName: account.name, role: 'OWNER', name: null, staffId: null, visiting: false };
+    }
+  }
   if (verifyAdminSessionCookieValue(cookieStore.get(ADMIN_SESSION_COOKIE)?.value)) {
-    return brandService.getHouseAccountId();
+    const houseId = await brandService.getHouseAccountId();
+    const openId = cookieStore.get(OPEN_COMPANY_COOKIE)?.value;
+    const open = openId && openId !== houseId ? await prisma.account.findUnique({ where: { id: openId }, select: { id: true, name: true } }) : null;
+    const account = open ?? (await prisma.account.findUniqueOrThrow({ where: { id: houseId }, select: { id: true, name: true } }));
+    return { kind: 'PLATFORM', accountId: account.id, companyName: account.name, role: 'OWNER', name: null, staffId: null, visiting: !!open };
   }
   return null;
+});
+
+export const viewerCan = (viewer: Viewer | null, permission: Permission): boolean => !!viewer && roleCan(viewer.role, permission);
+
+const NOT_ALLOWED = 'Your role does not allow that. Ask the owner of this business.';
+
+/** For pages and form actions: the signed-in viewer, if their role allows it. */
+export async function requirePermission(permission: Permission): Promise<Viewer> {
+  const viewer = await currentViewer();
+  if (!viewer) redirect('/login');
+  if (!viewerCan(viewer, permission)) redirect(`/?error=${encodeURIComponent(NOT_ALLOWED)}`);
+  return viewer;
 }
 
-/**
- * For pages and server actions: the signed-in Account, or a trip to the
- * sign-in page. Route handlers use tryResolveRequestAccountId and answer
- * "not found"/401 themselves.
- */
+/** For actions called from a page that stays open: the reason to refuse, or null when it is fine. */
+export async function refusal(permission: Permission): Promise<string | null> {
+  const viewer = await currentViewer();
+  if (!viewer) return 'Please sign in again.';
+  return viewerCan(viewer, permission) ? null : NOT_ALLOWED;
+}
+
+/** For route handlers: the signed-in business, or null when nobody is signed in or their role does not allow it. */
+export async function accountIdIfAllowed(permission: Permission): Promise<string | null> {
+  const viewer = await currentViewer();
+  return viewer && viewerCan(viewer, permission) ? viewer.accountId : null;
+}
+
+/** For pages and actions that only look: the signed-in business, or a trip to the sign-in page. */
 export async function resolveRequestAccountId(): Promise<string> {
-  const accountId = await tryResolveRequestAccountId();
-  if (!accountId) redirect('/login');
-  return accountId;
-}
-
-/** Null when the request is not a signed-in business (the owner's house context, or nobody). */
-export async function resolveTenantAccountId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  return existingAccountId(verifyTenantSessionCookieValue(cookieStore.get(TENANT_SESSION_COOKIE)?.value));
-}
-
-/**
- * A sign-in cookie stays valid for a week, but the business it names can be
- * deleted in that time (Delete account, or the owner removing it). A cookie
- * for a business that no longer exists counts as "not signed in", on every
- * device, from the moment the business is gone.
- */
-async function existingAccountId(accountId: string | null): Promise<string | null> {
-  if (!accountId) return null;
-  const account = await prisma.account.findUnique({ where: { id: accountId }, select: { id: true } });
-  return account?.id ?? null;
-}
-
-/**
- * The owner's own (house) business when the owner is signed in and is not
- * acting as a signed-in business; null for everyone else. Used for things
- * only the owner gets, such as the post alert bell.
- */
-export async function resolveOwnerAccountId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  if (!verifyAdminSessionCookieValue(cookieStore.get(ADMIN_SESSION_COOKIE)?.value)) return null;
-  if (await resolveTenantAccountId()) return null;
-  return brandService.getHouseAccountId();
+  const viewer = await currentViewer();
+  if (!viewer) redirect('/login');
+  return viewer.accountId;
 }

@@ -120,6 +120,7 @@ import { TIKTOK_HAND_STATUSES, tiktokFileName, tiktokHandPostedAt } from './tikt
 import { parseClipEdit } from './clip-edit-types';
 import { Icon, PlatformMarks, type IconName } from './icons';
 import { TalkPanel } from './talk-panel';
+import { Can, DecidedBy, GatedForm } from './gate';
 import type { EngagementTask } from '@prisma/client';
 import { SubmitButton, AutoRefresh, CopyLink } from './ui';
 import { ReshuffleButton, ReshuffleFill } from './reshuffle';
@@ -154,6 +155,7 @@ export function BrandEngine({
   parkedClips = 0,
   driveScan = null,
   initialTab = 'review',
+  signedInAs = null,
 }: {
   brand: Brand & { contentItems: ContentItemWithTrail[] };
   connections: SocialConnectionView[];
@@ -184,6 +186,8 @@ export function BrandEngine({
   parkedClips?: number;
   /** How far the search through the folders inside the main Drive folder has got (Human Studio). */
   driveScan?: DriveScanProgress | null;
+  /** The signed-in person's own name, when the sign-in is one person's. */
+  signedInAs?: string | null;
   /** The tab shown when the address names none. */
   initialTab?: string;
 }) {
@@ -364,22 +368,22 @@ export function BrandEngine({
               )}
             </p>
           </div>
-          <SwipeReview cards={swipeCards(visible, posting, isHumanStudio)} fromDrive={isHumanStudio} />
+          <Can do="approve"><SwipeReview cards={swipeCards(visible, posting, isHumanStudio)} fromDrive={isHumanStudio} signedInAs={signedInAs} /></Can>
           {isHumanStudio && brand.driveFolderId && (
             <div className="review-actions">
               <PriorityLinks folders={priorityFolders} />
-              <form action={syncDriveNow}>
+              <GatedForm need="edit" action={syncDriveNow}>
                 <input type="hidden" name="brandId" value={brand.id} />
                 <SubmitButton className="secondary" pendingLabel="Pulling from Drive… about a minute">
                   <Icon name="cloud-down" size={16} /> Pull from Drive
                 </SubmitButton>
-              </form>
-              <ReshuffleButton brandId={brand.id} waiting={visible.length} limit={DRIVE_PULL_LIMIT} parked={parkedClips} />
+              </GatedForm>
+              <Can do="edit"><ReshuffleButton brandId={brand.id} waiting={visible.length} limit={DRIVE_PULL_LIMIT} parked={parkedClips} /></Can>
             </div>
           )}
           {isAiStudio && (
             <div className="review-actions">
-              <ReshuffleButton
+              <Can do="edit"><ReshuffleButton
                 brandId={brand.id}
                 mode="ai"
                 waiting={visible.length}
@@ -387,7 +391,7 @@ export function BrandEngine({
                 parked={0}
                 ideasReady={ideasReady}
                 paidExtra={paidExtra}
-              />
+              /></Can>
             </div>
           )}
         </div>
@@ -407,10 +411,10 @@ export function BrandEngine({
         )}
 
         {isHumanStudio && (
-          <ReshuffleFill brandId={brand.id} active={reshuffling} waiting={pending.length} limit={DRIVE_PULL_LIMIT} parked={parkedClips} />
+          <Can do="edit"><ReshuffleFill brandId={brand.id} active={reshuffling} waiting={pending.length} limit={DRIVE_PULL_LIMIT} parked={parkedClips} /></Can>
         )}
         {isAiStudio && (
-          <ReshuffleFill brandId={brand.id} mode="ai" active={reshuffling} waiting={pending.length} limit={DRIVE_PULL_LIMIT} parked={0} />
+          <Can do="edit"><ReshuffleFill brandId={brand.id} mode="ai" active={reshuffling} waiting={pending.length} limit={DRIVE_PULL_LIMIT} parked={0} /></Can>
         )}
 
         {isHumanStudio && (
@@ -695,7 +699,7 @@ export function BrandEngine({
             </div>
             <details className="niche-banner-act">
               <summary className="button secondary">Remove {offNiche === 1 ? 'it' : `all ${offNiche}`} from this list…</summary>
-              <form action={removeOffNicheClips}>
+              <GatedForm need="approve" action={removeOffNicheClips}>
                 <input type="hidden" name="brandId" value={brand.id} />
                 <p>
                   This rejects {offNiche === 1 ? 'that clip' : `those ${offNiche} clips`} in the app only. The files stay in
@@ -703,7 +707,7 @@ export function BrandEngine({
                   Matching clips load in their place.
                 </p>
                 <SubmitButton pendingLabel="Removing…">Yes, remove {offNiche === 1 ? 'it' : `the ${offNiche}`}</SubmitButton>
-              </form>
+              </GatedForm>
             </details>
           </div>
         )}
@@ -802,14 +806,14 @@ export function BrandEngine({
         )}
       </div>
         {brand.contentMode !== 'DRIVE_LIBRARY' && (
-          <form action={createContent} className="form-row card manual-topic">
+          <GatedForm need="edit" action={createContent} className="form-row card manual-topic">
             <input type="hidden" name="brandSlug" value={brand.slug} />
             <div style={{ flex: 1, minWidth: 220 }}>
               <label htmlFor="topic">Add one topic by hand</label>
               <input type="text" name="topic" id="topic" placeholder="e.g. Five Little Ducks — counting song" required />
             </div>
             <SubmitButton pendingLabel="Creating…">Create</SubmitButton>
-          </form>
+          </GatedForm>
         )}
       </div>
 
@@ -834,9 +838,9 @@ export function BrandEngine({
               {conn.status === 'CHOOSE_PAGE' && ' · choose a Page'}
             </span>
             {conn.platform === 'FACEBOOK' && (conn.status === 'CONNECTED' || conn.status === 'CHOOSE_PAGE') ? (
-              <a className="conn-jump" href="#facebook-page">
+              <Can do="setup"><a className="conn-jump" href="#facebook-page">
                 {conn.status === 'CONNECTED' ? 'Change Page' : 'Choose Page'}
-              </a>
+              </a></Can>
             ) : conn.status === 'CONNECTED' ? (
               <>
                 {conn.platform === 'META_ADS' && (
@@ -844,31 +848,31 @@ export function BrandEngine({
                     Pick ad accounts
                   </a>
                 )}
-                <form action={disconnectSocialConnection}>
+                <GatedForm need="setup" action={disconnectSocialConnection}>
                   <input type="hidden" name="brandId" value={brand.id} />
                   <input type="hidden" name="platform" value={conn.platform} />
                   <SubmitButton className="secondary" pendingLabel="Disconnecting…">
                     Disconnect
                   </SubmitButton>
-                </form>
+                </GatedForm>
               </>
             ) : (
               <>
-                <form action="/api/connections/start" method="GET">
+                <GatedForm need="setup" action="/api/connections/start" method="GET">
                   <input type="hidden" name="brandSlug" value={brand.slug} />
                   <input type="hidden" name="platform" value={conn.platform} />
                   <button type="submit" className="secondary">
                     {conn.status === 'FAILED' ? 'Retry' : conn.status === 'PENDING' ? 'Reconnect' : 'Connect'}
                   </button>
-                </form>
-                <form action="/api/connections/start" method="GET">
+                </GatedForm>
+                <GatedForm need="setup" action="/api/connections/start" method="GET">
                   <input type="hidden" name="brandSlug" value={brand.slug} />
                   <input type="hidden" name="platform" value={conn.platform} />
                   <input type="hidden" name="mode" value="link" />
                   <button type="submit" className="ghost" title="Get a link to finish this sign-in on another device">
                     Sign-in link
                   </button>
-                </form>
+                </GatedForm>
               </>
             )}
           </div>
@@ -895,7 +899,7 @@ export function BrandEngine({
                   and, when Facebook asks which Pages to share, tick every Page you want to use.
                 </p>
               ) : (
-                <form action={setFacebookPage} className="facebook-page-form">
+                <GatedForm need="setup" action={setFacebookPage} className="facebook-page-form">
                   <input type="hidden" name="brandId" value={brand.id} />
                   <select name="pageId" defaultValue={chosen ?? ''} required aria-label="Facebook Page">
                     <option value="" disabled>
@@ -910,7 +914,7 @@ export function BrandEngine({
                     ))}
                   </select>
                   <SubmitButton pendingLabel="Saving…">{chosen ? 'Change Page' : 'Use this Page'}</SubmitButton>
-                </form>
+                </GatedForm>
               )}
               {facebookPages !== null && facebookPages.length > 0 && (
                 <details className="facebook-page-help" open={facebookPages.length === 1}>
@@ -944,28 +948,28 @@ export function BrandEngine({
                 </details>
               )}
               <div className="facebook-page-more">
-                <form action="/api/connections/start" method="GET">
+                <GatedForm need="setup" action="/api/connections/start" method="GET">
                   <input type="hidden" name="brandSlug" value={brand.slug} />
                   <input type="hidden" name="platform" value="FACEBOOK" />
                   <button type="submit" className="ghost">
                     Sign in to Facebook again
                   </button>
-                </form>
+                </GatedForm>
                 {chosen && (
-                  <form action={disconnectSocialConnection}>
+                  <GatedForm need="setup" action={disconnectSocialConnection}>
                     <input type="hidden" name="brandId" value={brand.id} />
                     <input type="hidden" name="platform" value="FACEBOOK" />
                     <SubmitButton className="ghost" pendingLabel="Removing…">
                       Remove Page from this brand
                     </SubmitButton>
-                  </form>
+                  </GatedForm>
                 )}
-                <form action={signOutOfFacebook}>
+                <GatedForm need="setup" action={signOutOfFacebook}>
                   <input type="hidden" name="brandId" value={brand.id} />
                   <SubmitButton className="ghost" pendingLabel="Signing out…">
                     Sign out of Facebook (all brands)
                   </SubmitButton>
-                </form>
+                </GatedForm>
               </div>
             </div>
           );
@@ -1027,12 +1031,12 @@ export function BrandEngine({
         )}
 
       </section>
-      <details className="card brand-manage" id="manage" open>
+      <Can do="setup"><details className="card brand-manage" id="manage" open>
         <summary>
           <Icon name="sliders" /> Brand settings — rename, edit or delete
         </summary>
 
-        <form action={updateBrand} className="settings-form">
+        <GatedForm need="setup" action={updateBrand} className="settings-form">
           <input type="hidden" name="brandId" value={brand.id} />
           <div style={{ flex: 1, minWidth: 180 }}>
             <label htmlFor="edit-name">Name</label>
@@ -1066,7 +1070,7 @@ export function BrandEngine({
                 {/* The folder is picked in a pop-out window (saved straight away); this keeps it as it is when the rest of the form is saved. */}
                 <input type="hidden" name="driveFolderId" value={brand.driveFolderId ?? ''} />
                 <div className="drive-picker-launch">
-                  <DriveFolderBrowser brandId={brand.id} currentFolders={folderList} />
+                  <Can do="setup"><DriveFolderBrowser brandId={brand.id} currentFolders={folderList} /></Can>
                   {!brand.driveFolderId && <span className="section-hint">No folder picked yet.</span>}
                 </div>
                 {folderList.length > 0 && (
@@ -1122,9 +1126,9 @@ export function BrandEngine({
           <div className="settings-save">
             <SubmitButton pendingLabel="Saving…">Save changes</SubmitButton>
           </div>
-        </form>
+        </GatedForm>
 
-        <form action={deleteBrand} className="form-row danger-zone">
+        <GatedForm need="own" action={deleteBrand} className="form-row danger-zone">
           <input type="hidden" name="brandId" value={brand.id} />
           <div style={{ flex: 1, minWidth: 220 }}>
             <label htmlFor="delete-confirm">Type &quot;{brand.slug}&quot; to permanently delete this brand and all its content</label>
@@ -1133,8 +1137,8 @@ export function BrandEngine({
           <SubmitButton className="danger" pendingLabel="Deleting…">
             <Icon name="trash" size={16} /> Delete brand
           </SubmitButton>
-        </form>
-      </details>
+        </GatedForm>
+      </details></Can>
       </div>
     </div>
   );
@@ -1305,7 +1309,7 @@ function DriveLibrarySection({
             </div>
           )}
           <div className="drive-picker-launch">
-            <DriveFolderBrowser brandId={brand.id} currentFolders={folderList} />
+            <Can do="setup"><DriveFolderBrowser brandId={brand.id} currentFolders={folderList} /></Can>
           </div>
           {brand.driveFolderId && brand.driveFolderId !== 'root' && (
             <div className="priority-box">
@@ -1319,7 +1323,7 @@ function DriveLibrarySection({
               </div>
               <div className="drive-picker-launch">
                 <PriorityLinks folders={priorityFolders} />
-                <DriveFolderBrowser brandId={brand.id} currentFolders={priorityFolders} list="priority" />
+                <Can do="setup"><DriveFolderBrowser brandId={brand.id} currentFolders={priorityFolders} list="priority" /></Can>
               </div>
             </div>
           )}
@@ -1331,7 +1335,7 @@ function DriveLibrarySection({
       )}
 
       {brand.driveFolderId && (
-        <form action={syncDriveNow} className="brainstorm-bar" style={{ marginTop: '0.8rem' }}>
+        <GatedForm need="edit" action={syncDriveNow} className="brainstorm-bar" style={{ marginTop: '0.8rem' }}>
           <input type="hidden" name="brandId" value={brand.id} />
           <SubmitButton className="brainstorm-cta" pendingLabel="Pulling from Drive… about a minute">
             <Icon name="cloud-down" size={18} /> Pull from Drive now
@@ -1340,7 +1344,7 @@ function DriveLibrarySection({
             Loads matching clips until {DRIVE_PULL_LIMIT} are waiting for you, a few per pull. The niche agent also
             does this by itself every 15 minutes.
           </span>
-        </form>
+        </GatedForm>
       )}
 
       <div className="niche-rule">
@@ -1376,13 +1380,13 @@ function DriveLibrarySection({
                   {clip.nicheSees && <span className="off-topic-reason">Shows: {clip.nicheSees}</span>}
                   {clip.skipReason && <span className="off-topic-reason">{clip.skipReason}</span>}
                 </div>
-                <form action={includeOffTopicClip}>
+                <GatedForm need="edit" action={includeOffTopicClip}>
                   <input type="hidden" name="brandId" value={brand.id} />
                   <input type="hidden" name="clipId" value={clip.id} />
                   <SubmitButton className="secondary" pendingLabel="Bringing it in…">
                     Bring it in anyway
                   </SubmitButton>
-                </form>
+                </GatedForm>
               </li>
             ))}
           </ul>
@@ -1455,13 +1459,13 @@ function AutoPostSection({
             anytime below.
           </>
         )}
-        <form action={toggleAutoPostPaused} style={{ marginTop: '0.5rem' }}>
+        <GatedForm need="approve" action={toggleAutoPostPaused} style={{ marginTop: '0.5rem' }}>
           <input type="hidden" name="brandId" value={brand.id} />
           <SubmitButton className={brand.autoPostPaused ? undefined : 'danger'} pendingLabel="Saving…">
             <Icon name={brand.autoPostPaused ? 'play' : 'pause'} size={16} />{' '}
             {brand.autoPostPaused ? 'Resume Auto Post' : 'Pause Auto Post'}
           </SubmitButton>
-        </form>
+        </GatedForm>
       </div>
 
       <div className="studio-stats">
@@ -1481,7 +1485,7 @@ function AutoPostSection({
             {folderList.length > 0 ? <FolderNames folders={folderList} /> : 'No folder picked yet.'}
           </div>
           <div className="drive-picker-launch">
-            <DriveFolderBrowser brandId={brand.id} currentFolders={folderList} />
+            <Can do="setup"><DriveFolderBrowser brandId={brand.id} currentFolders={folderList} /></Can>
           </div>
         </>
       ) : (
@@ -1491,7 +1495,7 @@ function AutoPostSection({
       )}
 
       {brand.driveFolderId && (
-        <form action={syncDriveNow} className="brainstorm-bar" style={{ marginTop: '0.8rem' }}>
+        <GatedForm need="approve" action={syncDriveNow} className="brainstorm-bar" style={{ marginTop: '0.8rem' }}>
           <input type="hidden" name="brandId" value={brand.id} />
           <SubmitButton className="brainstorm-cta" disabled={brand.autoPostPaused} pendingLabel="Checking Drive…">
             <Icon name="cloud-down" size={18} /> Check Drive for new videos now
@@ -1499,7 +1503,7 @@ function AutoPostSection({
           <span className="section-hint" style={{ margin: 0 }}>
             Also checked automatically every hour — this just does it right now instead of waiting.
           </span>
-        </form>
+        </GatedForm>
       )}
     </section>
   );
@@ -1575,7 +1579,7 @@ function StudioSection({
 
       <div className="skillpack-grid">
         {SKILL_PACKS.map((pack) => (
-          <form action={applySkillPack} key={pack.id}>
+          <GatedForm need="setup" action={applySkillPack} key={pack.id}>
             <input type="hidden" name="brandId" value={brand.id} />
             <input type="hidden" name="skillPackId" value={pack.id} />
             <button type="submit" className={`skillpack-card${pack.id === activePackId ? ' active' : ''}`}>
@@ -1586,13 +1590,13 @@ function StudioSection({
               <span className="skillpack-tagline">{pack.tagline}</span>
               {pack.id === activePackId && <span className="skillpack-active-badge">Active</span>}
             </button>
-          </form>
+          </GatedForm>
         ))}
       </div>
 
       <AiVideoSkill brandId={brand.id} enabled={brand.useAiVideo} kids={brand.audience === 'MADE_FOR_KIDS'} />
 
-      <form action={brainstormIdeas} className="brainstorm-bar">
+      <GatedForm need="edit" action={brainstormIdeas} className="brainstorm-bar">
         <input type="hidden" name="brandId" value={brand.id} />
         <div>
           <label htmlFor="mb-count">Ideas to generate</label>
@@ -1604,7 +1608,7 @@ function StudioSection({
         <span className="section-hint" style={{ margin: 0 }}>
           Each idea runs all the way to a rendered reel, waiting for you in the Review tab.
         </span>
-      </form>
+      </GatedForm>
 
       <details className="studio-finetune">
         <summary>Fine-tune manually</summary>
@@ -1613,7 +1617,7 @@ function StudioSection({
           Competitor links are used as <strong>style and topic inspiration only</strong>; the AI never copies or
           reposts a competitor&apos;s actual content.
         </p>
-        <form action={saveMoodboard} className="form-grid">
+        <GatedForm need="setup" action={saveMoodboard} className="form-grid">
           <input type="hidden" name="brandId" value={brand.id} />
           <div>
             <label htmlFor="mb-tone">Tone notes</label>
@@ -1646,7 +1650,7 @@ function StudioSection({
           <SubmitButton style={{ justifySelf: 'start' }} pendingLabel="Saving…">
             Save moodboard
           </SubmitButton>
-        </form>
+        </GatedForm>
       </details>
     </section>
   );
@@ -1802,7 +1806,7 @@ function ManagerSection({ brand, status, canAct }: { brand: Brand; status: Agent
         </div>
       </details>
       {canAct && (
-        <form action={setEarnedFreedom} className={`talk-auto${brand.earnedFreedom ? ' on' : ''}`} id="freedom">
+        <GatedForm need="own" action={setEarnedFreedom} className={`talk-auto${brand.earnedFreedom ? ' on' : ''}`} id="freedom">
           <input type="hidden" name="brandId" value={brand.id} />
           <input type="hidden" name="on" value={brand.earnedFreedom ? '0' : '1'} />
           <div>
@@ -1819,7 +1823,7 @@ function ManagerSection({ brand, status, canAct }: { brand: Brand; status: Agent
           <SubmitButton className={brand.earnedFreedom ? 'ghost' : ''} pendingLabel={brand.earnedFreedom ? 'Turning off…' : 'Turning on…'}>
             {brand.earnedFreedom ? 'Turn off' : 'Turn on'}
           </SubmitButton>
-        </form>
+        </GatedForm>
       )}
     </>
   );
@@ -1903,12 +1907,12 @@ function VideoRow({
             <strong>{nicheFlag === 'NO_MATCH' ? 'The niche agent says this clip does not match this brand’s niche.' : 'The niche agent is not sure this clip matches this brand’s niche.'}</strong>
             {item.nicheNote && <span>{item.nicheNote}</span>}
           </div>
-          <form action={keepFlaggedClip}>
+          <GatedForm need="edit" action={keepFlaggedClip}>
             <input type="hidden" name="id" value={item.id} />
             <SubmitButton className="secondary" pendingLabel="Keeping…">
               It belongs — keep it
             </SubmitButton>
-          </form>
+          </GatedForm>
         </div>
       )}
       <ContentItemCard item={item} posting={posting} fromDrive={fromDrive} />
@@ -2224,13 +2228,13 @@ function ContentItemCard({
           <ReelPreview src={item.assetPath!} preload={isPending || item.status === 'APPROVED' ? 'metadata' : 'none'} />
           {isPending && <div className="item-media-note">The exact file that gets posted</div>}
           {canEditInPage && (
-            <ClipEditor
+            <Can do="edit"><ClipEditor
               contentItemId={item.id}
               topic={item.topic}
               rawAssetPath={item.rawAssetPath!}
               hookOverlay={item.hookOverlay}
               editorState={item.editorState}
-            />
+            /></Can>
           )}
         </div>
       )}
@@ -2289,11 +2293,11 @@ function ContentItemCard({
               <p className="item-detail">No caption yet — write one below.</p>
             )}
             {isPending && (
-              <details className="item-fold caption-ai">
+              <Can do="edit"><details className="item-fold caption-ai">
                 <summary>
                   <Icon name="sparkles" size={14} /> Edit caption
                 </summary>
-                <form action={regenerateCaption} className="caption-ai-form">
+                <GatedForm need="edit" action={regenerateCaption} className="caption-ai-form">
                   <input type="hidden" name="id" value={item.id} />
                   <label htmlFor={`caption-notes-${item.id}`}>AI caption — your words</label>
                   <textarea
@@ -2313,8 +2317,8 @@ function ContentItemCard({
                       until you approve.
                     </span>
                   </div>
-                </form>
-                <form action={saveCaption} className="caption-ai-form">
+                </GatedForm>
+                <GatedForm need="edit" action={saveCaption} className="caption-ai-form">
                   <input type="hidden" name="id" value={item.id} />
                   <label htmlFor={`caption-final-${item.id}`}>Or write the final caption yourself</label>
                   <textarea
@@ -2327,8 +2331,8 @@ function ContentItemCard({
                   <SubmitButton className="secondary" style={{ justifySelf: 'start' }} pendingLabel="Saving…">
                     Save caption
                   </SubmitButton>
-                </form>
-              </details>
+                </GatedForm>
+              </details></Can>
             )}
           </div>
         )}
@@ -2365,13 +2369,13 @@ function ContentItemCard({
               <div className="reach-caption">
                 <strong>Caption written to reach new people</strong>
                 <p>{reach.caption}</p>
-                <form action={saveCaption}>
+                <GatedForm need="edit" action={saveCaption}>
                   <input type="hidden" name="id" value={item.id} />
                   <input type="hidden" name="caption" value={reach.caption} />
                   <SubmitButton className="secondary" pendingLabel="Saving…">
                     Use this caption
                   </SubmitButton>
-                </form>
+                </GatedForm>
               </div>
               {platform === 'INSTAGRAM' && reach.trialReel && (
                 <p className="reach-hint">
@@ -2435,7 +2439,7 @@ function ContentItemCard({
                   <strong>Post it in TikTok, then tick it off here</strong>
                   <p className="section-hint">In TikTok tap +, pick the video, paste the caption and post.</p>
                   {tiktokPostedAt ? (
-                    <form action={markTikTokByHand} className="tiktok-mark">
+                    <GatedForm need="approve" action={markTikTokByHand} className="tiktok-mark">
                       <input type="hidden" name="id" value={item.id} />
                       <input type="hidden" name="undo" value="1" />
                       <span className="tiktok-mark-done">
@@ -2445,14 +2449,14 @@ function ContentItemCard({
                       <SubmitButton className="link-button" pendingLabel="Taking it back…">
                         Undo
                       </SubmitButton>
-                    </form>
+                    </GatedForm>
                   ) : (
-                    <form action={markTikTokByHand} className="tiktok-mark">
+                    <GatedForm need="approve" action={markTikTokByHand} className="tiktok-mark">
                       <input type="hidden" name="id" value={item.id} />
                       <SubmitButton className="secondary" pendingLabel="Saving…">
                         <Icon name="check" size={16} /> I posted it on TikTok
                       </SubmitButton>
-                    </form>
+                    </GatedForm>
                   )}
                 </li>
               </ol>
@@ -2488,12 +2492,12 @@ function ContentItemCard({
 
         {item.status === 'SCRIPT_READY' && (
           <div className="actions">
-            <form action={renderContent}>
+            <GatedForm need="edit" action={renderContent}>
               <input type="hidden" name="id" value={item.id} />
               <SubmitButton pendingLabel="Rendering… about a minute">
                 <Icon name="film" size={16} /> Render video
               </SubmitButton>
-            </form>
+            </GatedForm>
           </div>
         )}
 
@@ -2502,11 +2506,11 @@ function ContentItemCard({
         )}
 
         {isPending && (
-          <details className="item-fold">
+          <Can do="edit"><details className="item-fold">
             <summary>
               <Icon name="sliders" size={14} /> Make changes before you decide
             </summary>
-            <form action={editContent} className="form-grid" style={{ marginTop: '0.6rem' }}>
+            <GatedForm need="edit" action={editContent} className="form-grid" style={{ marginTop: '0.6rem' }}>
               <input type="hidden" name="id" value={item.id} />
               <div>
                 <label htmlFor={`edit-topic-${item.id}`}>Topic</label>
@@ -2521,10 +2525,10 @@ function ContentItemCard({
               <SubmitButton style={{ justifySelf: 'start' }} pendingLabel="Saving…">
                 Save changes
               </SubmitButton>
-            </form>
+            </GatedForm>
 
             {item.rawAssetPath && (
-              <form action={regenerateDriveClip} className="form-grid" style={{ marginTop: '0.8rem' }}>
+              <GatedForm need="edit" action={regenerateDriveClip} className="form-grid" style={{ marginTop: '0.8rem' }}>
                 <input type="hidden" name="id" value={item.id} />
                 <div>
                   <label htmlFor={`edit-hook-${item.id}`}>On-screen text (burned onto the video)</label>
@@ -2575,15 +2579,15 @@ function ContentItemCard({
                 <SubmitButton style={{ justifySelf: 'start' }} pendingLabel="Regenerating… about a minute">
                   <Icon name="refresh" size={16} /> Regenerate from original
                 </SubmitButton>
-              </form>
+              </GatedForm>
             )}
 
             {item.rawAssetPath && <EditInStudio contentItemId={item.id} assetPath={item.assetPath ?? ''} />}
-          </details>
+          </details></Can>
         )}
 
         {isPending && item.aiVideoRequestId && (
-          <form action={useAiClip} className="ai-clip-waiting">
+          <GatedForm need="edit" action={useAiClip} className="ai-clip-waiting">
             <input type="hidden" name="id" value={item.id} />
             <span className="section-hint">
               This version uses a stock background — its AI clip was still being made. The clip is already paid for.
@@ -2591,25 +2595,25 @@ function ContentItemCard({
             <SubmitButton className="secondary" pendingLabel="Fetching the clip…">
               <Icon name="film" size={16} /> Use the AI clip
             </SubmitButton>
-          </form>
+          </GatedForm>
         )}
 
         {isPending && item.scriptText && !item.rawAssetPath && item.assetPath && (
-          <MotionVideoButton
+          <Can do="edit"><MotionVideoButton
             contentItemId={item.id}
             defaultTheme={posting.motionTheme}
             isMotion={/-motion-\d+\.mp4$/.test(item.assetPath)}
-          />
+          /></Can>
         )}
 
         {isPending && (
-          <div className="decide">
-            <form action={decideApproval} className="decide-approve">
+          <Can do="approve" otherwise={<p className="section-hint">Waiting for a manager or the owner to approve it.</p>}><div className="decide">
+            <GatedForm need="approve" action={decideApproval} className="decide-approve">
               <input type="hidden" name="id" value={item.id} />
               <div className="decide-fields">
                 <div>
                   <label htmlFor={`by-${item.id}`}>Decided by</label>
-                  <input type="text" id={`by-${item.id}`} name="decidedBy" placeholder="your name" required />
+                  <DecidedBy id={`by-${item.id}`} />
                 </div>
                 <div>
                   <label htmlFor={`schedule-${item.id}`}>Post at (UTC)</label>
@@ -2739,8 +2743,8 @@ function ContentItemCard({
               <SubmitButton className="approve-btn" pendingLabel="Approving…">
                 <Icon name="check" size={18} /> Approve
               </SubmitButton>
-            </form>
-            <form action={decideApproval} className="decide-reject">
+            </GatedForm>
+            <GatedForm need="approve" action={decideApproval} className="decide-reject">
               <input type="hidden" name="id" value={item.id} />
               <input type="hidden" name="reject" value="true" />
               <input type="hidden" name="decidedBy" value="operator" />
@@ -2752,8 +2756,8 @@ function ContentItemCard({
                   Removed from this list only. The file stays in your Drive, and the next clip loads in its place.
                 </span>
               )}
-            </form>
-          </div>
+            </GatedForm>
+          </div></Can>
         )}
 
         {item.status === 'APPROVED' && (
@@ -2779,12 +2783,12 @@ function ContentItemCard({
                   <Icon name="sparkles" size={14} /> The timing agent moved this from your{' '}
                   {formatLocal(item.requestedFor, posting.timeZone)} to a stronger, free time.
                 </span>
-                <form action={useMyScheduledTime}>
+                <GatedForm need="approve" action={useMyScheduledTime}>
                   <input type="hidden" name="id" value={item.id} />
                   <SubmitButton className="secondary" pendingLabel="Putting it back…">
                     Use my time instead
                   </SubmitButton>
-                </form>
+                </GatedForm>
               </div>
             )}
             {item.scheduledFor && item.scheduleLocked && (
@@ -2799,18 +2803,18 @@ function ContentItemCard({
               </div>
             )}
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <form action={publishContent}>
+              <GatedForm need="approve" action={publishContent}>
                 <input type="hidden" name="id" value={item.id} />
                 <SubmitButton pendingLabel="Publishing…">
                   <Icon name="send" size={16} /> {item.scheduledFor ? 'Publish now instead' : 'Publish'}
                 </SubmitButton>
-              </form>
-              <form action={withdrawApproval}>
+              </GatedForm>
+              <GatedForm need="approve" action={withdrawApproval}>
                 <input type="hidden" name="id" value={item.id} />
                 <SubmitButton className="danger" pendingLabel="Sending back…">
                   <Icon name="undo" size={16} /> {item.scheduledFor ? 'Cancel schedule — back to review' : 'Cancel — back to review'}
                 </SubmitButton>
-              </form>
+              </GatedForm>
             </div>
           </div>
         )}
@@ -2837,12 +2841,12 @@ function ContentItemCard({
                   )}
                   . Still to go: <strong>{placementNames(owedPlacements)}</strong>.
                 </div>
-                <form action={retryPublishContent}>
+                <GatedForm need="approve" action={retryPublishContent}>
                   <input type="hidden" name="id" value={item.id} />
                   <SubmitButton pendingLabel="Publishing…">
                     <Icon name="refresh" size={16} /> Send the {placementNames(owedPlacements)} again
                   </SubmitButton>
-                </form>
+                </GatedForm>
               </>
             ) : item.publishedUrl ? (
               // The video did upload — sending it again would only duplicate it.
@@ -2854,12 +2858,12 @@ function ContentItemCard({
                 and finish the step above there.
               </div>
             ) : (
-              <form action={retryPublishContent}>
+              <GatedForm need="approve" action={retryPublishContent}>
                 <input type="hidden" name="id" value={item.id} />
                 <SubmitButton pendingLabel="Publishing…">
                   <Icon name="refresh" size={16} /> Try publishing again
                 </SubmitButton>
-              </form>
+              </GatedForm>
             )}
           </div>
         )}
@@ -2927,7 +2931,7 @@ function PostingPlan({
         idle="Starts its first round within the hour."
       />
 
-      <form action={savePostingPlan} className="plan-form">
+      <GatedForm need="setup" action={savePostingPlan} className="plan-form">
         <input type="hidden" name="brandId" value={brand.id} />
         <label className="keep-time plan-switch">
           <input type="checkbox" name="timingAgent" defaultChecked={brand.timingAgent} />
@@ -3001,17 +3005,17 @@ function PostingPlan({
         <SubmitButton style={{ justifySelf: 'start' }} pendingLabel="Saving…">
           Save posting plan
         </SubmitButton>
-      </form>
+      </GatedForm>
 
       <div className="best-times">
         <div className="best-times-head">
           <h3>Best times, {zoneLabel} time</h3>
-          <form action={researchBestTimes}>
+          <GatedForm need="setup" action={researchBestTimes}>
             <input type="hidden" name="brandId" value={brand.id} />
             <SubmitButton className="secondary" pendingLabel="Researching… up to a minute">
               <Icon name="refresh" size={15} /> Research now
             </SubmitButton>
-          </form>
+          </GatedForm>
         </div>
         {bestTimes.map((view, index) => (
           <details className="best-time" key={view.platform} open={index === 0} {...{ name: 'best-time-open' }}>
@@ -3155,13 +3159,13 @@ function AiVideoSkill({ brandId, enabled, kids }: { brandId: string; enabled: bo
         </p>
       </div>
       {ready && (
-        <form action={setAiVideo}>
+        <GatedForm need="setup" action={setAiVideo}>
           <input type="hidden" name="brandId" value={brandId} />
           <input type="hidden" name="enable" value={on ? 'false' : 'true'} />
           <SubmitButton className={on ? 'secondary' : undefined} pendingLabel="Saving…">
             {on ? 'Turn off' : 'Turn on'}
           </SubmitButton>
-        </form>
+        </GatedForm>
       )}
     </div>
   );

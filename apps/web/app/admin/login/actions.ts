@@ -1,9 +1,8 @@
 'use server';
 
 import bcrypt from 'bcryptjs';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { ADMIN_SESSION_COOKIE, ADMIN_SESSION_MAX_AGE_SECONDS, createAdminSessionCookieValue } from '../../../lib/admin-session';
+import { endAllSessions, startOwnerSession } from '../../../lib/sign-in';
 import { ownerPasswordHash } from '../../../lib/owner-login';
 
 export async function adminLogin(formData: FormData) {
@@ -26,27 +25,18 @@ export async function adminLogin(formData: FormData) {
     redirect(`/admin/login?error=${encodeURIComponent('Incorrect email or password.')}${formData.get('next') === 'home' ? '&next=home' : ''}`);
   }
 
-  const cookieStore = await cookies();
-  cookieStore.set(ADMIN_SESSION_COOKIE, createAdminSessionCookieValue(adminEmail), {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'lax',
-    maxAge: ADMIN_SESSION_MAX_AGE_SECONDS,
-    path: '/',
-  });
+  await startOwnerSession(adminEmail);
   // The owner signing in to reach their own brands goes back to them; the admin panel is one link away.
   redirect(formData.get('next') === 'home' ? '/' : '/admin');
 }
 
 export async function adminLogout() {
-  const cookieStore = await cookies();
-  cookieStore.delete(ADMIN_SESSION_COOKIE);
+  await endAllSessions();
   redirect('/admin/login');
 }
 
 /** Log out from the owner's own pages (the home page bar): back to the main Log in page, not the admin one. */
 export async function ownerLogout() {
-  const cookieStore = await cookies();
-  cookieStore.delete(ADMIN_SESSION_COOKIE);
+  await endAllSessions();
   redirect('/login');
 }

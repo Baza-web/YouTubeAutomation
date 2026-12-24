@@ -64,6 +64,7 @@ export const ERASE_PLAN: ReadonlyArray<readonly [Prisma.ModelName, WhereBuilder]
   ['WatchdogIssue', byBrandOrAccount],
   ['ManagerBrief', byAccountOnly],
   ['TelegramChat', byAccountOnly],
+  ['StaffMember', byAccountOnly],
   ['DuplicatePost', byBrand],
   ['ActivityLogEntry', byContentItem],
   ['ApprovalDecision', byContentItem],

@@ -1,8 +1,7 @@
 import { notFound } from 'next/navigation';
-import { prisma } from '@baza/api';
-import { listApprovals, visibleBrands } from '@baza/api/advertisements';
+import { can, listApprovals, visibleBrands } from '@baza/api/advertisements';
 import { requireAdActor } from '../../../lib/ad-actor';
-import { AD_KEYS, AdsShell, PickBrand, type AdSectionKey } from '../ads-ui';
+import { AD_KEYS, AdsShell, PickBrand, SECTION_NEEDS, type AdSectionKey } from '../ads-ui';
 import { AccountsSection, BrandsSection, LaterSection, OverviewSection, SettingsSection, type SectionProps } from '../sections-core';
 import { ContentSection, CreativesSection } from '../sections-content';
 import { ApprovalsSection, CampaignsSection } from '../sections-campaigns';
@@ -44,16 +43,22 @@ export default async function AdvertisementsPage({
   // The home with a brand is that brand's Ad Studio; the Ad Studio without one is the home.
   const key: AdSectionKey = asked === 'home' && brandId ? 'studio' : asked === 'studio' && !brandId ? 'home' : asked;
   const pending = (await listApprovals(actor, { status: 'PENDING' })).length;
-  const tenant = actor.id.startsWith('account:');
-  const account = tenant ? await prisma.account.findUnique({ where: { id: actor.accountId }, select: { name: true } }) : null;
 
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) if (v && k !== 'ok' && k !== 'err') query.set(k, v);
   const back = `/advertisements${key === 'home' ? '' : `/${key}`}${query.size ? `?${query}` : ''}`;
   const props: SectionProps = { actor, brands, brandId, back, sp };
 
+  const allowed = (section: AdSectionKey) => {
+    const need = SECTION_NEEDS[section];
+    return !need || can(actor, need);
+  };
+
   let body: React.ReactNode;
-  switch (key) {
+  if (!allowed(key)) {
+    body = <p className="section-hint">Your sign-in does not include this page. The owner of your business can change that under Staff.</p>;
+  } else
+    switch (key) {
     case 'home':
       body = <StudioHome {...props} />;
       break;
@@ -111,11 +116,10 @@ export default async function AdvertisementsPage({
       section={key}
       brands={brands}
       brandId={brandId}
-      isTenant={tenant}
-      accountName={account?.name ?? null}
       ok={sp.ok}
       err={sp.err}
       pendingApprovals={pending}
+      allowed={allowed}
     >
       {body}
     </AdsShell>

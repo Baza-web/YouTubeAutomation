@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import { tryResolveRequestAccountId } from '../../../../lib/account-context';
+import { accountIdIfAllowed } from '../../../../lib/account-context';
 
 /**
  * Client-side upload target for the clip editor's "Upload a song" (see
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
       body,
       request,
       onBeforeGenerateToken: async (pathname) => {
-        const accountId = await tryResolveRequestAccountId();
+        const accountId = await accountIdIfAllowed('edit');
         if (!accountId || !pathname.startsWith(`music/${accountId}/`)) throw new Error('Invalid upload path');
         return {
           allowedContentTypes: ALLOWED_CONTENT_TYPES,

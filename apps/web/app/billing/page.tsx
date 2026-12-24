@@ -1,7 +1,6 @@
-import { redirect } from 'next/navigation';
 import { prisma } from '@baza/api';
 import { PLANS, PLAN_LIMITS } from '@baza/shared';
-import { resolveTenantAccountId } from '../../lib/account-context';
+import { requirePermission } from '../../lib/account-context';
 import { startCheckout } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -12,8 +11,7 @@ export default async function BillingPage({
   searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
   const { error, notice } = await searchParams;
-  const accountId = await resolveTenantAccountId();
-  if (!accountId) redirect('/login');
+  const { accountId } = await requirePermission('own');
 
   const account = await prisma.account.findUniqueOrThrow({ where: { id: accountId } });
   const currentPlan = account.plan as keyof typeof PLAN_LIMITS;

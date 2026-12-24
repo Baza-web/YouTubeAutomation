@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { logActivity, prisma } from '@baza/api';
 import { renderMotionSample, renderMotionVideo } from '@baza/api/motion';
-import { tryResolveRequestAccountId } from '../../../lib/account-context';
+import { accountIdIfAllowed } from '../../../lib/account-context';
 import { ADMIN_SESSION_COOKIE, verifyAdminSessionCookieValue } from '../../../lib/admin-session';
 
 /**
@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const accountId = await tryResolveRequestAccountId();
+  const accountId = await accountIdIfAllowed('edit');
   if (!accountId) return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 });
 
   let body: { id?: unknown; theme?: unknown; action?: unknown };

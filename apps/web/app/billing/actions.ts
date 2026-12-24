@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { prisma } from '@baza/api';
 import { PLANS, type Plan } from '@baza/shared';
-import { resolveTenantAccountId } from '../../lib/account-context';
+import { requirePermission } from '../../lib/account-context';
 import { stripeClient, stripePriceIdForPlan } from '../../lib/stripe';
 
 function isPlan(value: string): value is Plan {
@@ -18,13 +18,12 @@ function isPlan(value: string): value is Plan {
  * only ever redirects to Stripe's hosted page, it never sets the plan itself.
  */
 export async function startCheckout(formData: FormData) {
-  const accountId = await resolveTenantAccountId();
-  if (!accountId) redirect('/login');
+  const { accountId } = await requirePermission('own');
 
   const planRaw = String(formData.get('plan') ?? '');
   if (!isPlan(planRaw)) redirect(`/billing?error=${encodeURIComponent('Invalid plan')}`);
 
-  const account = await prisma.account.findUniqueOrThrow({ where: { id: accountId! } });
+  const account = await prisma.account.findUniqueOrThrow({ where: { id: accountId } });
   const headerList = await headers();
   const host = headerList.get('x-forwarded-host') ?? headerList.get('host');
   const proto = headerList.get('x-forwarded-proto') ?? 'https';
@@ -36,7 +35,7 @@ export async function startCheckout(formData: FormData) {
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       customer: account.stripeCustomerId ?? undefined,
-      customer_email: account.stripeCustomerId ? undefined : account.email,
+      customer_email: account.stripeCustomerId ? undefined : (account.email ?? undefined),
       line_items: [{ price: stripePriceIdForPlan(planRaw), quantity: 1 }],
       success_url: `${origin}/billing?notice=${encodeURIComponent('Subscription updated — this page will reflect it in a moment.')}`,
       cancel_url: `${origin}/billing?notice=${encodeURIComponent('Checkout canceled — no changes made.')}`,

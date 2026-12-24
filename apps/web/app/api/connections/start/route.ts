@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { brandService, socialConnectionService, CONNECTABLE_PLATFORMS, plainConnectionError } from '@baza/api';
 import type { ConnectablePlatform } from '@baza/api';
-import { tryResolveRequestAccountId } from '../../../../lib/account-context';
+import { accountIdIfAllowed } from '../../../../lib/account-context';
 
 /**
  * Starts a sign-in for one brand + platform.
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
   const brandPage = `${origin}/brands/${encodeURIComponent(brandSlug)}`;
   try {
     const brand = await brandService.getBySlug(brandSlug);
-    if (brand.accountId !== (await tryResolveRequestAccountId())) {
+    if (brand.accountId !== (await accountIdIfAllowed('setup'))) {
       return NextResponse.redirect(`${origin}/?error=${encodeURIComponent('Brand not found')}`);
     }
     const callbackUrl = `${origin}/api/connections/callback?brandSlug=${encodeURIComponent(brandSlug)}&platform=${platform}${toAds ? '&return=ads' : ''}`;

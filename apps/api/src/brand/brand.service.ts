@@ -76,6 +76,9 @@ export class BrandService {
   }
 
   async register(input: RegisterBrandInput) {
+    // An address belongs to one business: registering it again must never change another business's brand.
+    const holder = await prisma.brand.findUnique({ where: { slug: input.slug }, select: { accountId: true } });
+    if (holder && holder.accountId !== input.accountId) throw new Error('That brand name is taken. Try a slightly different one.');
     await this.enforcePlanLimitsForNewBrand(input.accountId, input.contentMode ?? 'AUTOMATED', input.enabledPlatforms.length);
     return prisma.brand.upsert({
       where: { slug: input.slug },

@@ -1,9 +1,8 @@
 'use server';
 
 import bcrypt from 'bcryptjs';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { ADMIN_SESSION_COOKIE, ADMIN_SESSION_MAX_AGE_SECONDS, createAdminSessionCookieValue } from '../../../lib/admin-session';
+import { startOwnerSession } from '../../../lib/sign-in';
 import { spendResetToken } from '../../../lib/owner-login';
 
 const MIN_LENGTH = 10;
@@ -26,13 +25,6 @@ export async function resetOwnerPassword(formData: FormData) {
   if (!used) redirect('/admin/reset?expired=1');
 
   // Signed straight in with the new password — the link is already spent.
-  const cookieStore = await cookies();
-  cookieStore.set(ADMIN_SESSION_COOKIE, createAdminSessionCookieValue(adminEmail as string), {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'lax',
-    maxAge: ADMIN_SESSION_MAX_AGE_SECONDS,
-    path: '/',
-  });
+  await startOwnerSession(adminEmail as string);
   redirect('/');
 }

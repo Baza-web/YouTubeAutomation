@@ -1,11 +1,9 @@
 'use server';
 
 import bcrypt from 'bcryptjs';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { prisma } from '@baza/api';
-import { TENANT_SESSION_COOKIE, TENANT_SESSION_MAX_AGE_SECONDS, createTenantSessionCookieValue } from '../../lib/tenant-session';
-import { ADMIN_SESSION_COOKIE, ADMIN_SESSION_MAX_AGE_SECONDS, createAdminSessionCookieValue } from '../../lib/admin-session';
+import { endAllSessions, startOwnerSession, startTenantSession } from '../../lib/sign-in';
 import { ownerPasswordHash } from '../../lib/owner-login';
 
 // A fixed, valid bcrypt hash of a value no account will ever have. When the
@@ -18,8 +16,13 @@ export async function tenantLogin(formData: FormData) {
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   const password = String(formData.get('password') ?? '');
 
-  const account = await prisma.account.findUnique({ where: { email } });
-  const passwordMatches = await bcrypt.compare(password, account?.passwordHash ?? DUMMY_HASH);
+  // An email is either a business's own sign-in or one person's, never both (staff.service.ts).
+  const [account, person] = await Promise.all([
+    prisma.account.findUnique({ where: { email }, select: { id: true, passwordHash: true } }),
+    prisma.staffMember.findUnique({ where: { email }, select: { id: true, passwordHash: true, active: true, sessionVersion: true } }),
+  ]);
+  const storedHash = person?.passwordHash ?? account?.passwordHash ?? null;
+  const passwordMatches = (await bcrypt.compare(password, storedHash ?? DUMMY_HASH)) && !!storedHash;
 
   // The site owner signs in on this same form with the owner email and
   // password (ADMIN_EMAIL, and the password from /admin/reset or ADMIN_PASSWORD_HASH) — owners kept landing here
@@ -30,35 +33,23 @@ export async function tenantLogin(formData: FormData) {
   const ownerPasswordMatches = await bcrypt.compare(password, adminPasswordHash || DUMMY_HASH);
   const isOwner = !!adminEmail && !!adminPasswordHash && email === adminEmail.toLowerCase() && ownerPasswordMatches;
 
-  const cookieStore = await cookies();
-
-  if ((!account || !passwordMatches) && isOwner) {
-    cookieStore.set(ADMIN_SESSION_COOKIE, createAdminSessionCookieValue(adminEmail), {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'lax',
-      maxAge: ADMIN_SESSION_MAX_AGE_SECONDS,
-      path: '/',
-    });
+  if (isOwner) {
+    await startOwnerSession(adminEmail);
     redirect('/');
   }
-
-  if (!account || !passwordMatches) {
-    redirect(`/login?error=${encodeURIComponent('Incorrect email or password.')}`);
+  if (passwordMatches && person?.active) {
+    await prisma.staffMember.update({ where: { id: person.id }, data: { lastSignInAt: new Date() } });
+    await startTenantSession({ kind: 'STAFF', staffId: person.id, version: person.sessionVersion });
+    redirect('/');
   }
-
-  cookieStore.set(TENANT_SESSION_COOKIE, createTenantSessionCookieValue(account.id), {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'lax',
-    maxAge: TENANT_SESSION_MAX_AGE_SECONDS,
-    path: '/',
-  });
-  redirect('/');
+  if (passwordMatches && account && !person) {
+    await startTenantSession({ kind: 'BUSINESS', accountId: account.id });
+    redirect('/');
+  }
+  redirect(`/login?error=${encodeURIComponent('Incorrect email or password.')}`);
 }
 
 export async function tenantLogout() {
-  const cookieStore = await cookies();
-  cookieStore.delete(TENANT_SESSION_COOKIE);
+  await endAllSessions();
   redirect('/login');
 }

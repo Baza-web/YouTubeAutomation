@@ -1,13 +1,14 @@
 'use server';
 
-import bcrypt from 'bcryptjs';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { accountErasureService, ErasureRefusedError, prisma } from '@baza/api';
+import { accountErasureService, createBusiness, ErasureRefusedError, prisma, StaffError } from '@baza/api';
 import { PLANS, type Plan } from '@baza/shared';
 import { ADMIN_SESSION_COOKIE, verifyAdminSessionCookieValue } from '../../../lib/admin-session';
 import { webErasureHandlers } from '../../../lib/erasure-handlers';
+import { joinLink } from '../../../lib/join-link';
+import type { InviteState } from '../../staff/invite-form';
 
 /**
  * The layout only guards the page. A server action is its own web address
@@ -25,29 +26,30 @@ function isPlan(value: string): value is Plan {
   return (PLANS as readonly string[]).includes(value);
 }
 
-/** Creates a new business (Account). No Stripe wiring yet — plan is assigned here by hand until that's connected. */
-export async function createAccount(formData: FormData) {
+/**
+ * Adds a business (tenant). Only the platform owner can: nothing else in the
+ * app creates an Account. With an owner's name and email it answers with that
+ * person's one-time link; without, their owner is added later from its Staff page.
+ */
+export async function createAccount(_before: InviteState, formData: FormData): Promise<InviteState> {
   await requireAdmin();
   const name = String(formData.get('name') ?? '').trim();
-  const email = String(formData.get('email') ?? '').trim().toLowerCase();
-  const password = String(formData.get('password') ?? '');
   const planRaw = String(formData.get('plan') ?? 'LIMITED');
-  const plan = isPlan(planRaw) ? planRaw : 'LIMITED';
-
-  if (!name || !email || !password) {
-    redirect(`/admin?error=${encodeURIComponent('Name, email, and password are all required')}`);
+  const ownerName = String(formData.get('ownerName') ?? '').trim();
+  const ownerEmail = String(formData.get('ownerEmail') ?? '').trim();
+  try {
+    const { token } = await createBusiness({
+      name,
+      plan: isPlan(planRaw) ? planRaw : 'LIMITED',
+      owner: ownerName || ownerEmail ? { name: ownerName, email: ownerEmail } : null,
+    });
+    revalidatePath('/admin');
+    return token ? { link: await joinLink(token), name: ownerName } : { done: `${name} is added. Open it below, then use Staff to add its owner.` };
+  } catch (err) {
+    if (err instanceof StaffError) return { error: err.message };
+    console.error('[admin createAccount]', err);
+    return { error: 'The business could not be added just now. Please try again.' };
   }
-  if (password.length < 8) {
-    redirect(`/admin?error=${encodeURIComponent('Password must be at least 8 characters')}`);
-  }
-
-  const existing = await prisma.account.findUnique({ where: { email } });
-  if (existing) redirect(`/admin?error=${encodeURIComponent(`An account with email "${email}" already exists`)}`);
-
-  const passwordHash = await bcrypt.hash(password, 12);
-  await prisma.account.create({ data: { name, email, passwordHash, plan } });
-
-  revalidatePath('/admin');
 }
 
 /** Changes an existing account's plan — e.g. after they upgrade/downgrade outside Stripe (manual for now). */

@@ -8,7 +8,7 @@ import { StoriesRow } from '../../stories-row';
 import { buildStoryGroups } from '../../story-groups';
 import { SiteNav } from '../../site-nav';
 import { BrandAvatar, Icon, PlatformMarks } from '../../icons';
-import { resolveRequestAccountId } from '../../../lib/account-context';
+import { requirePermission } from '../../../lib/account-context';
 import { tryAdActor } from '../../../lib/ad-actor';
 import { advertisementsEnabled, brandAgentBadge } from '@baza/api/advertisements';
 
@@ -34,7 +34,7 @@ export default async function BrandEnginePage({
   const { slug } = await params;
   const { error, notice, manage, connectLink, connectPlatform } = await searchParams;
   // Signed-out visitors go to /login before anything is read.
-  const requestAccountId = await resolveRequestAccountId();
+  const { accountId: requestAccountId, name: signedInAs } = await requirePermission('view');
 
   const brand = await prisma.brand.findUnique({
     where: { slug },
@@ -206,6 +206,7 @@ export default async function BrandEnginePage({
       <BrandEngine
         brand={brand}
         initialTab={initialTab}
+        signedInAs={signedInAs}
         connections={connections}
         connectLink={safeConnectLink(connectLink, connectPlatform)}
         facebookPages={facebookPages}

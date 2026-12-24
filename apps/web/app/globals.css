@@ -7415,3 +7415,126 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
   .dog-item { grid-template-columns: auto minmax(0, 1fr); }
   .dog-actions { grid-column: 2; margin-top: 6px; }
 }
+
+/* --- staff, one-time links and the "inside another business" strip --------- */
+.visiting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.7rem;
+  padding: 0.5rem 0.6rem 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  font-size: 0.9rem;
+}
+.staff-add {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 0.9rem;
+  margin-top: 0.8rem;
+}
+.staff-add > button {
+  justify-self: start;
+}
+.staff-roles {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.staff-roles legend {
+  margin-bottom: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.staff-roles strong {
+  display: block;
+}
+.invite {
+  min-width: 0;
+}
+.admin-add {
+  margin-top: 0.9rem;
+}
+.invite-link {
+  margin-top: 0.9rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+}
+.invite-link p {
+  margin: 0.5rem 0 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.staff-list {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+}
+.staff-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+}
+.staff-who {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.staff-who strong,
+.staff-who span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.staff-who span,
+.staff-standing {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.staff-standing.is-waiting {
+  color: #ffd27a;
+}
+.staff-standing.is-on {
+  color: var(--accent);
+}
+.staff-list > li > details[open] {
+  flex-basis: 100%;
+}
+.staff-list summary {
+  cursor: pointer;
+  padding: 0.4rem 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.staff-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.8rem;
+  padding: 0.4rem 0 0.2rem;
+}
+.staff-change > form:first-child {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.staff-change > form:first-child label {
+  flex-basis: 100%;
+  margin: 0;
+}
+.staff-change select {
+  width: auto;
+}
+.staff-change .invite:has(.invite-link) {
+  flex-basis: 100%;
+}

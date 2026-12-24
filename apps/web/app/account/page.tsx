@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
-import { HOUSE_ACCOUNT_EMAIL, prisma } from '@baza/api';
-import { resolveOwnerAccountId, resolveRequestAccountId, resolveTenantAccountId } from '../../lib/account-context';
+import { HOUSE_ACCOUNT_EMAIL, ROLE_LABEL, prisma } from '@baza/api';
+import { requirePermission, viewerCan } from '../../lib/account-context';
 import { Icon } from '../icons';
 import { SubmitButton } from '../ui';
 import { deleteOwnAccount } from './actions';
@@ -14,10 +14,9 @@ export const metadata = { title: 'Account — Baza Content Engine' };
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ error?: string; telegram?: string }> }) {
   const { error, telegram } = await searchParams;
-  const accountId = await resolveRequestAccountId();
-  const tenantAccountId = await resolveTenantAccountId();
-
-  const ownerAccountId = await resolveOwnerAccountId();
+  const viewer = await requirePermission('view');
+  const { accountId } = viewer;
+  const owns = viewerCan(viewer, 'own');
 
   const account = await prisma.account.findUnique({
     where: { id: accountId },
@@ -27,7 +26,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
   // The owner's own account holds the site's own brands and can never be
   // deleted — neither from the owner sign-in nor by signing in as it.
-  const canDelete = tenantAccountId !== null && account.email !== HOUSE_ACCOUNT_EMAIL;
+  const canDelete = owns && viewer.kind !== 'PLATFORM' && account.email !== HOUSE_ACCOUNT_EMAIL;
 
   return (
     <div className="wrap account-page">
@@ -56,13 +55,21 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <dd>{account.name}</dd>
           </div>
           <div>
-            <dt>Sign-in email</dt>
-            <dd>{account.email}</dd>
+            <dt>Signed in as</dt>
+            <dd>
+              {viewer.name ?? (viewer.kind === 'PLATFORM' ? 'Platform owner' : account.email)} · {ROLE_LABEL[viewer.role].name}
+            </dd>
           </div>
           <div>
             <dt>Plan</dt>
             <dd>
-              {account.plan} · <a href="/billing">Billing</a>
+              {account.plan}
+              {owns && viewer.kind !== 'PLATFORM' && (
+                <>
+                  {' '}
+                  · <a href="/billing">Billing</a>
+                </>
+              )}
             </dd>
           </div>
           <div>
@@ -72,8 +79,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         </dl>
       </section>
 
-      {ownerAccountId && <TelegramSection accountId={ownerAccountId} result={telegram} />}
+      {owns && <TelegramSection accountId={accountId} result={telegram} />}
 
+      {owns && (
       <section className="card account-delete" id="delete" style={{ marginTop: '1rem' }}>
         <h2>Delete account</h2>
 
@@ -123,11 +131,17 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </>
         ) : (
           <p className="section-hint">
-            This is the site owner&apos;s own account. It holds the site&apos;s own brands, so it cannot be deleted. To remove a
-            customer&apos;s business, use <a href="/admin">Admin</a>.
+            {viewer.kind === 'PLATFORM' ? (
+              <>
+                Your own business cannot be deleted. To remove a customer&apos;s business, use <a href="/admin">Admin</a>.
+              </>
+            ) : (
+              'This business cannot be deleted from here.'
+            )}
           </p>
         )}
       </section>
+      )}
     </div>
   );
 }

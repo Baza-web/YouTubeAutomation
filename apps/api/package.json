@@ -23,6 +23,7 @@
     "test:ad-studio": "node --import tsx/esm --test src/advertisements/studio.test.ts",
     "test:ad-launch": "node --import tsx/esm --test src/advertisements/launch.test.ts",
     "test:multi-post": "node --import tsx/esm --test src/approval/multi-post.test.ts",
+    "test:staff": "node --import tsx/esm --test src/account/staff.test.ts",
     "test:erasure": "node --import tsx/esm --test src/account/account-erasure.test.ts",
     "test:reshuffle": "node --import tsx/esm --test src/pipeline/reshuffle.test.ts",
     "test:reshuffle-ai": "node --import tsx/esm --test src/pipeline/ai-studio-reshuffle.test.ts",

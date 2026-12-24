@@ -1,6 +1,7 @@
 import type { EngagementTask } from '@prisma/client';
 import { draftOutreachFromLink, postEngagement, setAutoEngage, settleEngagement } from './actions';
 import { CopyText } from './copy-text';
+import { GatedForm } from './gate';
 import { Icon } from './icons';
 import { SubmitButton } from './ui';
 
@@ -43,7 +44,7 @@ function TaskCard({ task, brandId }: { task: EngagementTask; brandId: string }) 
           <Icon name="check" size={13} /> Review agent: approved{task.reviewNote ? ` — ${task.reviewNote}` : ''}. {task.kind === 'REPLY' ? 'Goes out within the hour.' : 'Goes out in one of your best hours.'}
         </p>
       )}
-      <form action={postEngagement} className="talk-form">
+      <GatedForm need="approve" action={postEngagement} className="talk-form">
         <input type="hidden" name="brandId" value={brandId} />
         <input type="hidden" name="taskId" value={task.id} />
         <label className="sr-only" htmlFor={fieldId}>
@@ -64,22 +65,22 @@ function TaskCard({ task, brandId }: { task: EngagementTask; brandId: string }) 
             </a>
           )}
         </div>
-      </form>
+      </GatedForm>
       <div className="talk-actions talk-settle">
         {!byApp && (
-          <form action={settleEngagement}>
+          <GatedForm need="approve" action={settleEngagement}>
             <input type="hidden" name="brandId" value={brandId} />
             <input type="hidden" name="taskId" value={task.id} />
             <input type="hidden" name="outcome" value="DONE_BY_HAND" />
             <SubmitButton className="ghost">I posted it</SubmitButton>
-          </form>
+          </GatedForm>
         )}
-        <form action={settleEngagement}>
+        <GatedForm need="approve" action={settleEngagement}>
           <input type="hidden" name="brandId" value={brandId} />
           <input type="hidden" name="taskId" value={task.id} />
           <input type="hidden" name="outcome" value="SKIPPED" />
           <SubmitButton className="ghost">Skip</SubmitButton>
-        </form>
+        </GatedForm>
       </div>
     </li>
   );
@@ -126,7 +127,7 @@ export function TalkPanel({
           (copy, open, paste), because automated comments there get accounts blocked.
         </p>
 
-        <form action={setAutoEngage} className={`talk-auto${autoEngage ? ' on' : ''}`}>
+        <GatedForm need="own" action={setAutoEngage} className={`talk-auto${autoEngage ? ' on' : ''}`}>
           <input type="hidden" name="brandId" value={brandId} />
           <input type="hidden" name="on" value={autoEngage ? '0' : '1'} />
           <div>
@@ -140,7 +141,7 @@ export function TalkPanel({
           <SubmitButton className={autoEngage ? 'ghost' : ''} pendingLabel={autoEngage ? 'Turning off…' : 'Turning on…'}>
             {autoEngage ? 'Turn off' : 'Turn on'}
           </SubmitButton>
-        </form>
+        </GatedForm>
 
         <h4 className="talk-section">Replies to comments on your posts</h4>
         {replies.length ? (
@@ -161,7 +162,7 @@ export function TalkPanel({
           <p className="talk-empty">Nothing waiting. Once a day the agent finds new YouTube videos about your niche by other channels.</p>
         )}
 
-        <form action={draftOutreachFromLink} className="talk-link-form">
+        <GatedForm need="edit" action={draftOutreachFromLink} className="talk-link-form">
           <input type="hidden" name="brandId" value={brandId} />
           <strong>Found a post worth commenting on?</strong>
           <label>
@@ -175,7 +176,7 @@ export function TalkPanel({
           <SubmitButton className="secondary" pendingLabel="Drafting…">
             Draft a comment
           </SubmitButton>
-        </form>
+        </GatedForm>
 
         {recent.length > 0 && (
           <>
