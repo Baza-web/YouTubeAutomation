@@ -131,6 +131,9 @@ export {
 export type { EngagePass, EngagementKind, EngagementStatus } from './agents/engagement-agent.js';
 export { reviewAndPostForBrand, runReviewPass, AUTO_OUTREACH_PER_DAY } from './agents/comment-review-agent.js';
 export type { ReviewPass } from './agents/comment-review-agent.js';
+export { runPayoffPass, payoffPassForBrand } from './agents/comment-payoff.js';
+export { commentPayoff } from './agents/comment-lessons.js';
+export type { PayoffSummary } from './agents/comment-lessons.js';
 export type { AgentStatus, AgentName } from './agents/agent-run.js';
 export { planSchedule, topHoursByWeekday } from './schedule/schedule-planner.js';
 export { TIME_ZONE_CHOICES, WEEKDAY_NAMES, formatLocal, isValidTimeZone, timeZoneLabel, localParts } from './schedule/time-zone.js';

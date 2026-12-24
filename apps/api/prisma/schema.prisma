@@ -371,6 +371,18 @@ model EngagementTask {
   reviewVerdict String?
   reviewNote   String?
   postedBy     String?
+  // What came back (comment-payoff.ts), re-read daily for two weeks: likes,
+  // answers from other people, whether the video's own creator answered,
+  // whether the person later commented on one of the brand's posts, the
+  // latest answer, and how many looks in a row did not find the comment.
+  payoffLikes       Int?
+  payoffReplies     Int?
+  payoffCreator     Boolean   @default(false)
+  payoffReturned    Boolean   @default(false)
+  payoffReplyAuthor String?
+  payoffReplyText   String?
+  payoffMisses      Int       @default(0)
+  payoffCheckedAt   DateTime?
 
   @@unique([brandId, platform, kind, targetId])
   @@index([brandId, status, createdAt])

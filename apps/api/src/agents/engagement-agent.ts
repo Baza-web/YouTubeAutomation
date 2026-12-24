@@ -5,6 +5,7 @@ import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js'
 import { SocialConnectionService } from '../integration/social-connection.service.js';
 import { asRecord, listAt, openAccountSession, type AccountAccess, type Session } from '../schedule/account-stats.js';
 import { noteAgentRun } from './agent-run.js';
+import { commentLessons } from './comment-lessons.js';
 
 /**
  * The engagement agent, for Human Studio brands: keeps the brand talking
@@ -62,7 +63,7 @@ const MAX_REPLY_CHARS: Record<FoundComment['platform'], number> = { INSTAGRAM: 3
 
 const socialConnectionService = new SocialConnectionService(process.env.COMPOSIO_API_KEY);
 
-async function accessFor(brand: { id: string; slug: string }, platform: Platform): Promise<AccountAccess | null> {
+export async function accessFor(brand: { id: string; slug: string }, platform: Platform): Promise<AccountAccess | null> {
   const apiKey = process.env.COMPOSIO_API_KEY;
   if (!apiKey || !socialConnectionService.isConfigured) return null;
   const connected = await socialConnectionService.getConnectedAccount(brand.id, platform).catch(() => null);
@@ -250,7 +251,7 @@ function brandLines(brand: BrandInfo): string {
     .join('\n');
 }
 
-async function draftReplies(brand: BrandInfo, comments: FoundComment[]): Promise<Draft[]> {
+async function draftReplies(brand: BrandInfo, comments: FoundComment[], lessons: string[] = []): Promise<Draft[]> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey || comments.length === 0) return [];
   const known = new Map(comments.map((comment) => [comment.targetId, MAX_REPLY_CHARS[comment.platform]]));
@@ -260,6 +261,7 @@ async function draftReplies(brand: BrandInfo, comments: FoundComment[]): Promise
     system: REPLY_PROMPT,
     content: [
       brandLines(brand),
+      ...lessons,
       'Comments:',
       JSON.stringify(
         comments.map((comment) => ({ id: comment.targetId, platform: comment.platform, on: comment.postTitle?.slice(0, 120) ?? null, from: comment.author, comment: comment.text.slice(0, 600) })),
@@ -275,7 +277,7 @@ async function draftReplies(brand: BrandInfo, comments: FoundComment[]): Promise
   return answer ? parseDrafts(firstJsonObject(answer.text), 'replies', known) : [];
 }
 
-async function draftOutreach(brand: BrandInfo, videos: Array<{ id: string; title: string; description: string; by: string | null; platform: string }>): Promise<Draft[]> {
+async function draftOutreach(brand: BrandInfo, videos: Array<{ id: string; title: string; description: string; by: string | null; platform: string }>, lessons: string[] = []): Promise<Draft[]> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey || videos.length === 0) return [];
   const known = new Map(videos.map((video) => [video.id, video.platform === 'INSTAGRAM' ? 300 : 400]));
@@ -285,6 +287,7 @@ async function draftOutreach(brand: BrandInfo, videos: Array<{ id: string; title
     system: OUTREACH_PROMPT,
     content: [
       brandLines(brand),
+      ...lessons,
       'Videos:',
       JSON.stringify(
         videos.map((video) => ({ id: video.id, platform: video.platform, by: video.by, title: video.title.slice(0, 200), description: video.description.slice(0, 500) })),
@@ -414,7 +417,7 @@ export async function engagePassForBrand(brandId: string, now = new Date()): Pro
     );
     const fresh = found.filter((comment) => !already.has(`${comment.platform}:${comment.targetId}`)).slice(0, REPLY_DRAFTS_PER_PASS);
     if (fresh.length) {
-      const drafts = new Map((await draftReplies(brand, fresh)).map((draft) => [draft.id, draft]));
+      const drafts = new Map((await draftReplies(brand, fresh, await commentLessons(brand.id, now))).map((draft) => [draft.id, draft]));
       for (const comment of fresh) {
         const draft = drafts.get(comment.targetId);
         if (!draft) continue;
@@ -464,7 +467,7 @@ export async function engagePassForBrand(brandId: string, now = new Date()): Pro
       );
       const pick = videos.filter((video) => !seen.has(video.videoId)).slice(0, OUTREACH_DRAFTS_PER_DAY);
       const drafts = new Map(
-        (await draftOutreach(brand, pick.map((video) => ({ id: video.videoId, title: video.title, description: video.description, by: video.channelTitle, platform: 'YOUTUBE' })))).map((draft) => [draft.id, draft]),
+        (await draftOutreach(brand, pick.map((video) => ({ id: video.videoId, title: video.title, description: video.description, by: video.channelTitle, platform: 'YOUTUBE' })), await commentLessons(brand.id, now))).map((draft) => [draft.id, draft]),
       );
       for (const video of pick) {
         const draft = drafts.get(video.videoId);
@@ -647,7 +650,7 @@ export async function draftOutreachForLink(brandId: string, link: string, about:
   if (what.length < 3) return { ok: false, message: 'Say in a few words what the post shows, so the comment fits it.' };
   const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { name: true, niche: true, memory: true, moodboard: { select: { toneNotes: true } } } });
   if (!brand) return { ok: false, message: 'Brand not found.' };
-  const drafts = await draftOutreach(brand, [{ id: parsed.id, title: what, description: '', by: null, platform: parsed.platform }]);
+  const drafts = await draftOutreach(brand, [{ id: parsed.id, title: what, description: '', by: null, platform: parsed.platform }], await commentLessons(brandId, now));
   const draft = drafts[0];
   if (!draft || draft.skip) return { ok: false, message: 'The agent did not think a comment fits that post. Try describing it differently.' };
   await prisma.engagementTask.upsert({

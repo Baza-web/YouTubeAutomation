@@ -4,6 +4,7 @@ import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js'
 import { parseClipTaste } from './clip-taste.js';
 import { parsePerformanceNotes } from './performance-learning.js';
 import { noteAgentRun } from './agent-run.js';
+import { payoffRows, payoffScore, summarisePayoff } from './comment-lessons.js';
 
 /**
  * The brand memory: one short page per brand that every agent reads before
@@ -83,7 +84,7 @@ export interface MemoryEvidence {
   published30d: Record<string, number>;
   bestPosts: Array<{ platform: string; views: number; likes: number; reach: number | null; title: string | null }>;
   weakPosts: Array<{ platform: string; views: number; likes: number; reach: number | null; title: string | null }>;
-  comments: { posted: number; postedByAgent: number; putAside: string[]; postedExamples: string[] };
+  comments: { posted: number; postedByAgent: number; putAside: string[]; postedExamples: string[]; measured: number; answered: number; removed: number; bestReceived: string[] };
 }
 
 export async function gatherEvidence(brandId: string, now = new Date()): Promise<MemoryEvidence | null> {
@@ -104,7 +105,8 @@ export async function gatherEvidence(brandId: string, now = new Date()): Promise
     },
   });
   if (!brand) return null;
-  const [decisions, profiles, published, measurements, posted, putAside] = await Promise.all([
+  const [payoff, decisions, profiles, published, measurements, posted, putAside] = await Promise.all([
+    payoffRows(brandId, now),
     prisma.approvalDecision.findMany({
       where: { contentItem: { brandId }, decidedAt: { gte: since } },
       orderBy: { decidedAt: 'desc' },
@@ -133,6 +135,7 @@ export async function gatherEvidence(brandId: string, now = new Date()): Promise
   const usable = measurements.filter((row) => row.ageHours >= 24);
   const sorted = [...usable].sort((a, b) => (b.reach ?? b.views) - (a.reach ?? a.views));
 
+  const payoffSummary = summarisePayoff(payoff, now);
   const published30d: Record<string, number> = {};
   for (const row of published) published30d[row.platform] = (published30d[row.platform] ?? 0) + 1;
   const describe = (item: { topic: string; caption: string | null }) => tidy(item.topic, 120) || tidy(item.caption, 120);
@@ -171,6 +174,10 @@ export async function gatherEvidence(brandId: string, now = new Date()): Promise
       postedByAgent: posted.filter((row) => row.postedBy === 'AGENT').length,
       putAside: putAside.map((row) => tidy(row.reviewNote, 120)).filter(Boolean),
       postedExamples: posted.slice(0, 4).map((row) => tidy(row.draft, 200)),
+      measured: payoffSummary.checked,
+      answered: payoffSummary.answered,
+      removed: payoffSummary.gone,
+      bestReceived: payoff.filter((row) => payoffScore(row) > 0).sort((a, b) => payoffScore(b) - payoffScore(a)).slice(0, 3).map((row) => tidy(row.draft, 200)),
     },
   };
 }

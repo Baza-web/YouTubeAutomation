@@ -5,6 +5,7 @@ import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js'
 import { localParts } from '../schedule/time-zone.js';
 import { cleanDraft, postEngagementTask, EngagementRefusedError } from './engagement-agent.js';
 import { noteAgentRun } from './agent-run.js';
+import { commentLessons, payoffRows, summarisePayoff } from './comment-lessons.js';
 
 /**
  * The comment review agent, for Human Studio brands whose owner switched it
@@ -106,6 +107,7 @@ async function review(
   brand: { name: string; niche: string; memory?: string | null },
   items: Array<{ id: string; kind: string; platform: string; targetText: string; targetAuthor: string | null; postTitle: string | null; draft: string }>,
   recentlyPosted: string[],
+  lessons: string[],
 ): Promise<Review[]> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey || items.length === 0) return [];
@@ -118,6 +120,7 @@ async function review(
       `Business: ${brand.name}`,
       `Niche: ${brand.niche}`,
       ...memoryBrief(parseBrandMemory(brand.memory)),
+      ...lessons,
       recentlyPosted.length ? `Recently posted by this business (do not repeat):\n${recentlyPosted.map((text) => `- ${text.slice(0, 200)}`).join('\n')}` : null,
       'Items:',
       JSON.stringify(
@@ -186,7 +189,7 @@ export async function reviewAndPostForBrand(brandId: string, now = new Date()): 
       take: 10,
       select: { draft: true },
     });
-    const reviews = await review(brand, fresh, recent.map((row) => row.draft)).catch((err) => {
+    const reviews = await review(brand, fresh, recent.map((row) => row.draft), await commentLessons(brandId, now)).catch((err) => {
       console.error('[comment-review] review failed', brand.slug, err);
       return [] as Review[];
     });
@@ -224,6 +227,7 @@ export async function reviewAndPostForBrand(brandId: string, now = new Date()): 
 
   const profile = await prisma.bestTimeProfile.findFirst({ where: { brandId, platform: 'YOUTUBE' as Platform } });
   const grid = profile && profile.timeZone === timeZone ? parseGrid(profile.grid) : null;
+  let paused = false;
   if (isGoodHour(grid, weekday, hour)) {
     const since = new Date(now.getTime() - 86_400_000);
     const byAgentToday = await prisma.engagementTask.count({
@@ -235,7 +239,9 @@ export async function reviewAndPostForBrand(brandId: string, now = new Date()): 
       select: { decidedAt: true },
     });
     const spaced = !last?.decidedAt || now.getTime() - last.decidedAt.getTime() >= AUTO_OUTREACH_GAP_MS;
-    if (byAgentToday < AUTO_OUTREACH_PER_DAY && spaced) {
+    // Half of them being removed means channels or YouTube see them as spam: stop, and say so.
+    paused = summarisePayoff(await payoffRows(brandId, now), now).outreachPaused;
+    if (byAgentToday < AUTO_OUTREACH_PER_DAY && spaced && !paused) {
       const next = await nextOutreach(brandId, now);
       if (next && (await postOne(brandId, next.id, next.draft, now))) pass.posted += 1;
     }
@@ -244,6 +250,7 @@ export async function reviewAndPostForBrand(brandId: string, now = new Date()): 
   const parts: string[] = [];
   if (pass.reviewed) parts.push(`Reviewed ${pass.reviewed} draft${pass.reviewed === 1 ? '' : 's'} (${pass.skipped} put aside).`);
   if (pass.posted) parts.push(`Posted ${pass.posted} in a good hour.`);
+  if (paused) parts.push('Comments on other channels are paused: half or more of the recent ones were removed.');
   pass.note = parts.join(' ');
   if (pass.note) await noteAgentRun(brandId, 'ENGAGE', `Review agent: ${pass.note}`, now).catch(() => undefined);
   return pass;

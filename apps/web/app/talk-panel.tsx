@@ -1,4 +1,5 @@
 import type { EngagementTask } from '@prisma/client';
+import type { commentPayoff } from '@baza/api';
 import { draftOutreachFromLink, postEngagement, setAutoEngage, settleEngagement } from './actions';
 import { CopyText } from './copy-text';
 import { GatedForm } from './gate';
@@ -10,6 +11,92 @@ const PLATFORM_LABEL: Record<string, string> = { YOUTUBE: 'YouTube', INSTAGRAM: 
 /** Whether the app itself posts this draft (the owner's press), or the owner posts it by hand. */
 function postedByApp(task: Pick<EngagementTask, 'kind' | 'platform' | 'channelId'>): boolean {
   return task.kind === 'REPLY' || (task.platform === 'YOUTUBE' && !!task.channelId);
+}
+
+type Payoff = Awaited<ReturnType<typeof commentPayoff>>;
+
+/** What came back from one posted comment, in a few words. Null while it is too early to say. */
+function payoffNote(task: EngagementTask): string | null {
+  if (!task.payoffCheckedAt) return task.postedId ? 'Too early to say' : null;
+  if (task.payoffMisses >= 2) return 'No longer there';
+  const parts: string[] = [];
+  if (task.payoffCreator) parts.push('the creator answered');
+  else if (task.payoffReplies) parts.push(`${task.payoffReplies} answer${task.payoffReplies === 1 ? '' : 's'}`);
+  if (task.payoffLikes) parts.push(`${task.payoffLikes} like${task.payoffLikes === 1 ? '' : 's'}`);
+  if (task.payoffReturned) parts.push('came back to your posts');
+  return parts.length ? parts.join(' · ') : 'No reaction yet';
+}
+
+function PayoffBlock({ payoff }: { payoff: Payoff }) {
+  const { summary, best } = payoff;
+  const tiles: Array<[number, string]> = [
+    [summary.answered, 'got an answer'],
+    [summary.byCreator, 'answered by the creator'],
+    [summary.likes, summary.likes === 1 ? 'like' : 'likes'],
+    [summary.returned, 'came back to your posts'],
+    [summary.gone, 'no longer there'],
+  ];
+  return (
+    <section className="payoff" aria-labelledby="payoff-title">
+      <h4 className="talk-section" id="payoff-title">
+        What your comments brought back
+        <span className="talk-cap">last 30 days</span>
+      </h4>
+      {summary.checked === 0 ? (
+        <p className="talk-empty">Nothing measured yet. Each comment is looked at 12 hours after it is posted, then once a day for two weeks.</p>
+      ) : (
+        <>
+          <p className="taste-note">
+            Of {summary.checked} comment{summary.checked === 1 ? '' : 's'} checked:
+          </p>
+          <ul className="payoff-tiles">
+            {tiles.map(([value, label]) => (
+              <li key={label}>
+                <strong>{value}</strong> <span>{label}</span>
+              </li>
+            ))}
+          </ul>
+          {summary.outreachPaused && (
+            <p className="talk-error">
+              Automatic comments on other channels are paused: half or more of the recent ones were removed. Replies on your own posts carry on.
+            </p>
+          )}
+          {summary.questions && (
+            <p className="taste-note">
+              Comments that ask a question were answered {summary.questions.askedAnswered} of {summary.questions.asked} times; the others,{' '}
+              {summary.questions.statedAnswered} of {summary.questions.stated}.
+            </p>
+          )}
+          {best.length > 0 && (
+            <ul className="payoff-best">
+              {best.map((task) => {
+                const open = safeUrl(task.targetUrl);
+                return (
+                  <li key={task.id}>
+                    <p>{task.draft}</p>
+                    {task.payoffReplyText && (
+                      <blockquote className="talk-quote">
+                        {task.payoffReplyAuthor ? `${task.payoffReplyAuthor}: ` : ''}
+                        {task.payoffReplyText}
+                      </blockquote>
+                    )}
+                    <p className="payoff-line">
+                      <span className="talk-platform">{PLATFORM_LABEL[task.platform] ?? task.platform}</span> {payoffNote(task)}
+                      {open && (
+                        <a href={open} target="_blank" rel="noopener noreferrer">
+                          Open post
+                        </a>
+                      )}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
 }
 
 function safeUrl(url: string | null): string | null {
@@ -99,6 +186,7 @@ export function TalkPanel({
   outreachCap,
   autoEngage,
   autoPerDay,
+  payoff,
 }: {
   brandId: string;
   open: EngagementTask[];
@@ -107,6 +195,7 @@ export function TalkPanel({
   outreachCap: number;
   autoEngage: boolean;
   autoPerDay: number;
+  payoff: Payoff | null;
 }) {
   const replies = openTasks.filter((task) => task.kind === 'REPLY');
   const outreach = openTasks.filter((task) => task.kind === 'OUTREACH');
@@ -142,6 +231,8 @@ export function TalkPanel({
             {autoEngage ? 'Turn off' : 'Turn on'}
           </SubmitButton>
         </GatedForm>
+
+        {payoff && <PayoffBlock payoff={payoff} />}
 
         <h4 className="talk-section">Replies to comments on your posts</h4>
         {replies.length ? (
@@ -186,6 +277,7 @@ export function TalkPanel({
                 <li key={task.id}>
                   <span className="talk-platform">{PLATFORM_LABEL[task.platform] ?? task.platform}</span>
                   <span>{task.status !== 'POSTED' ? 'Posted by hand' : task.postedBy === 'AGENT' ? 'Posted by the review agent' : 'Posted'}:</span> <span className="talk-recent-text">{task.draft}</span>
+                  {payoffNote(task) && <span className="payoff-note">{payoffNote(task)}</span>}
                 </li>
               ))}
             </ul>

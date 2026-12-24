@@ -7272,6 +7272,15 @@ label.ads-check {
 .talk-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; font-size: 0.82rem; }
 .talk-recent li { display: flex; flex-wrap: wrap; gap: 0.2rem 0.4rem; align-items: baseline; min-width: 0; }
 .talk-recent-text { color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+.payoff { display: grid; gap: 0.5rem; min-width: 0; }
+.payoff-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.5rem; }
+.payoff-tiles li { border: 1px solid var(--line); border-radius: 12px; padding: 0.55rem 0.7rem; display: grid; gap: 0.1rem; align-content: start; font-size: 0.78rem; color: var(--muted); }
+.payoff-tiles strong { font-size: 1.25rem; color: var(--ink, inherit); font-variant-numeric: tabular-nums; }
+.payoff-best { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.payoff-best li { border-left: 2px solid var(--accent); padding-left: 0.7rem; display: grid; gap: 0.35rem; min-width: 0; font-size: 0.85rem; }
+.payoff-best p { margin: 0; overflow-wrap: anywhere; }
+.payoff-line { display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; align-items: center; color: var(--muted); }
+.payoff-note { font-size: 0.75rem; color: var(--accent); }
 .talk-auto { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 14px; margin: 12px 0 4px; border: 1px solid var(--border, rgba(255,255,255,0.12)); border-radius: 12px; }
 .talk-auto.on { border-color: rgba(94, 234, 212, 0.55); background: rgba(94, 234, 212, 0.06); }
 .talk-auto > div { flex: 1 1 220px; min-width: 0; }

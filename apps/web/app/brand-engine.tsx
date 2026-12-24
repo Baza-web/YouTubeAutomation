@@ -181,7 +181,7 @@ export function BrandEngine({
   engageAgent?: AgentStatus | null;
   /** The manager agent's notes: memory rewrites and earned-freedom changes. */
   managerAgent?: AgentStatus | null;
-  talk?: { open: EngagementTask[]; recent: EngagementTask[]; outreachToday: number; outreachCap: number; autoEngage: boolean; autoPerDay: number } | null;
+  talk?: { open: EngagementTask[]; recent: EngagementTask[]; outreachToday: number; outreachCap: number; autoEngage: boolean; autoPerDay: number; payoff: Awaited<ReturnType<typeof import('@baza/api').commentPayoff>> | null } | null;
   /** Human Studio: Drive clips set aside by "Reshuffle", waiting for their turn to come back (page.tsx counts them). */
   parkedClips?: number;
   /** How far the search through the folders inside the main Drive folder has got (Human Studio). */
@@ -526,7 +526,7 @@ export function BrandEngine({
         )}
 
         {isHumanStudio && talk && (
-          <TalkPanel brandId={brand.id} open={talk.open} recent={talk.recent} outreachToday={talk.outreachToday} outreachCap={talk.outreachCap} autoEngage={talk.autoEngage} autoPerDay={talk.autoPerDay} />
+          <TalkPanel brandId={brand.id} open={talk.open} recent={talk.recent} outreachToday={talk.outreachToday} outreachCap={talk.outreachCap} autoEngage={talk.autoEngage} autoPerDay={talk.autoPerDay} payoff={talk.payoff} />
         )}
 
         {(isHumanStudio || isAiStudio) && (

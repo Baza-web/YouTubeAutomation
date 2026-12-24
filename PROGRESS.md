@@ -2130,3 +2130,18 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
   Counted before the password is checked; only hashes are stored.
 - Covers `/login`, `/admin/login` and the "Delete my account" password.
 - Evidence: `test:sign-in` (7), and both sign-in pages in a browser.
+
+## Comment tracking (2026-12-24): **done**
+
+- `apps/api/src/agents/comment-payoff.ts` (hourly, `/api/cron/comment-payoff`,
+  read-only): each comment the app posted is looked at after 12 hours, then
+  daily for two weeks. Stores likes, answers, whether the video's creator
+  answered, whether the person came back to the brand's posts, and whether
+  the comment is gone (two misses in a row; a failed look never counts).
+- `comment-lessons.ts` gives the writer, the reviewer and the brand memory
+  what worked. Nothing is claimed below 6 results in a group.
+- Automatic outreach pauses when half or more of at least 6 settled comments
+  were removed. Replies on the brand's own posts carry on.
+- Not tracked: comments pasted by hand (they have no id), and subscribers per
+  comment (no platform reports it).
+- Evidence: `test:payoff` (6), and the panel in a browser at two widths.

@@ -53,6 +53,10 @@
       "schedule": "52 * * * *"
     },
     {
+      "path": "/api/cron/comment-payoff",
+      "schedule": "8 * * * *"
+    },
+    {
       "path": "/api/cron/manager",
       "schedule": "34 * * * *"
     },
