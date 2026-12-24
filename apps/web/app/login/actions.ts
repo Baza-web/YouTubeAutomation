@@ -2,7 +2,7 @@
 
 import bcrypt from 'bcryptjs';
 import { redirect } from 'next/navigation';
-import { prisma } from '@baza/api';
+import { SWITCHED_OFF, mayUseContentEngine, prisma } from '@baza/api';
 import { endAllSessions, startOwnerSession, startTenantSession } from '../../lib/sign-in';
 import { ownerPasswordHash } from '../../lib/owner-login';
 import { guardSignIn, tooMany } from '../../lib/sign-in-guard';
@@ -13,6 +13,9 @@ import { guardSignIn, tooMany } from '../../lib/sign-in-guard';
 // same time to reject — no timing signal reveals which one was wrong.
 const DUMMY_HASH = '$2a$12$CwTycUXWue0Thq9StjUM0uQxTmrjGeUxQNQVgqqhc7JgKJtBqkrNm';
 
+/** Said only after a right password, so a stranger learns nothing about a business. */
+const switchedOff = `/login?error=${encodeURIComponent(SWITCHED_OFF)}`;
+
 export async function tenantLogin(formData: FormData) {
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   const password = String(formData.get('password') ?? '');
@@ -22,8 +25,8 @@ export async function tenantLogin(formData: FormData) {
 
   // An email is either a business's own sign-in or one person's, never both (staff.service.ts).
   const [account, person] = await Promise.all([
-    prisma.account.findUnique({ where: { email }, select: { id: true, passwordHash: true } }),
-    prisma.staffMember.findUnique({ where: { email }, select: { id: true, passwordHash: true, active: true, sessionVersion: true } }),
+    prisma.account.findUnique({ where: { email }, select: { id: true, name: true, email: true, passwordHash: true } }),
+    prisma.staffMember.findUnique({ where: { email }, select: { id: true, passwordHash: true, active: true, sessionVersion: true, account: { select: { id: true, name: true, email: true } } } }),
   ]);
   const storedHash = person?.passwordHash ?? account?.passwordHash ?? null;
   const passwordMatches = (await bcrypt.compare(password, storedHash ?? DUMMY_HASH)) && !!storedHash;
@@ -44,12 +47,14 @@ export async function tenantLogin(formData: FormData) {
   }
   if (passwordMatches && person?.active) {
     await attempt.succeeded();
+    if (!(await mayUseContentEngine(person.account))) redirect(switchedOff);
     await prisma.staffMember.update({ where: { id: person.id }, data: { lastSignInAt: new Date() } });
     await startTenantSession({ kind: 'STAFF', staffId: person.id, version: person.sessionVersion });
     redirect('/');
   }
   if (passwordMatches && account && !person) {
     await attempt.succeeded();
+    if (!(await mayUseContentEngine(account))) redirect(switchedOff);
     await startTenantSession({ kind: 'BUSINESS', accountId: account.id });
     redirect('/');
   }

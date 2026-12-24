@@ -133,10 +133,10 @@ export async function acceptInvite(token: string, passwordHash: string, now = ne
 export async function staffForSession(staffId: string, sessionVersion: number) {
   const row = await prisma.staffMember.findUnique({
     where: { id: staffId },
-    select: { id: true, accountId: true, name: true, role: true, active: true, passwordHash: true, sessionVersion: true, account: { select: { name: true } } },
+    select: { id: true, accountId: true, name: true, role: true, active: true, passwordHash: true, sessionVersion: true, account: { select: { name: true, email: true } } },
   });
   if (!row || !row.active || !row.passwordHash || row.sessionVersion !== sessionVersion) return null;
-  return { id: row.id, accountId: row.accountId, name: row.name, role: row.role, companyName: row.account.name };
+  return { id: row.id, accountId: row.accountId, name: row.name, role: row.role, companyName: row.account.name, companyEmail: row.account.email };
 }
 
 /** A new business, with its first owner when their details are known. */
