@@ -35,6 +35,7 @@ export { removePostedDriveVideos, KEEP_POSTED_VIDEO_DAYS } from './pipeline/post
 export { AccountErasureService, ErasureRefusedError, MAX_TASK_ATTEMPTS } from './account/account-erasure.service.js';
 export type { ErasureHandlers, ErasureResult, PendingSummary } from './account/account-erasure.service.js';
 export { HOUSE_ACCOUNT_EMAIL } from './account/house-account.js';
+export { SWITCHED_OFF, mayUseContentEngine } from './account/client-list.js';
 export { STAFF_ROLES, ROLE_LABEL, isStaffRole, roleCan, type Permission, type StaffRole } from './account/roles.js';
 export {
   INVITE_DAYS,

@@ -25,6 +25,7 @@
     "test:multi-post": "node --import tsx/esm --test src/approval/multi-post.test.ts",
     "test:staff": "node --import tsx/esm --test src/account/staff.test.ts",
     "test:sign-in": "node --import tsx/esm --test src/account/sign-in-guard.test.ts",
+    "test:client-list": "node --import tsx/esm --test src/account/client-list.test.ts",
     "test:erasure": "node --import tsx/esm --test src/account/account-erasure.test.ts",
     "test:reshuffle": "node --import tsx/esm --test src/pipeline/reshuffle.test.ts",
     "test:reshuffle-ai": "node --import tsx/esm --test src/pipeline/ai-studio-reshuffle.test.ts",

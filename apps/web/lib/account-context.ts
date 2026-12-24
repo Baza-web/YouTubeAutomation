@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { brandService, prisma, roleCan, staffForSession, type Permission, type StaffRole } from '@baza/api';
+import { brandService, mayUseContentEngine, prisma, roleCan, staffForSession, type Permission, type StaffRole } from '@baza/api';
 import { ADMIN_SESSION_COOKIE, verifyAdminSessionCookieValue } from './admin-session';
 import { TENANT_SESSION_COOKIE, verifyTenantSessionCookieValue } from './tenant-session';
 
@@ -31,14 +31,15 @@ export interface Viewer {
 /**
  * Read from the signed cookies and then checked against the database every
  * time, so a removed business, a paused person or a changed role counts from
- * the next click. No cookie means no access: the site's address is public.
+ * the next click. A business the owner switched off in the list of clients is
+ * signed out within minutes (docs/client-list.md). No cookie means no access: the site's address is public.
  */
 export const currentViewer = cache(async (): Promise<Viewer | null> => {
   const cookieStore = await cookies();
   const session = verifyTenantSessionCookieValue(cookieStore.get(TENANT_SESSION_COOKIE)?.value);
   if (session?.kind === 'STAFF') {
     const person = await staffForSession(session.staffId, session.version);
-    if (person) {
+    if (person && (await mayUseContentEngine({ id: person.accountId, name: person.companyName, email: person.companyEmail }))) {
       return {
         kind: 'STAFF',
         accountId: person.accountId,
@@ -51,8 +52,8 @@ export const currentViewer = cache(async (): Promise<Viewer | null> => {
     }
   }
   if (session?.kind === 'BUSINESS') {
-    const account = await prisma.account.findUnique({ where: { id: session.accountId }, select: { id: true, name: true } });
-    if (account) {
+    const account = await prisma.account.findUnique({ where: { id: session.accountId }, select: { id: true, name: true, email: true } });
+    if (account && (await mayUseContentEngine(account))) {
       return { kind: 'BUSINESS', accountId: account.id, companyName: account.name, role: 'OWNER', name: null, staffId: null, visiting: false };
     }
   }
