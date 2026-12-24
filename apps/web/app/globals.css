@@ -7538,3 +7538,30 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
 .staff-change .invite:has(.invite-link) {
   flex-basis: 100%;
 }
+
+/* The main menu carries up to eight links: keep them clear of the bell. */
+@media (min-width: 761px) {
+  .site-nav:has(.site-account) .site-links a {
+    padding-inline: 0.55rem;
+  }
+  .site-account-name {
+    max-width: 11rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (min-width: 761px) and (max-width: 1179px) {
+  .site-nav:has(.site-account) {
+    flex-wrap: wrap;
+  }
+  .site-nav:has(.site-account) .site-links {
+    order: 3;
+    flex: 1 0 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+  .site-nav:has(.site-account) .site-links + * {
+    margin-left: auto;
+  }
+}
