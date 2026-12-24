@@ -61,8 +61,8 @@ export const TESTS: Test[] = [
     kind: 'LENGTH',
     question: 'How long should a caption be?',
     arms: {
-      A: { name: 'very short', tell: 'Keep the whole caption, without hashtags, under 140 characters.' },
-      B: { name: 'more detail', tell: 'Write four to six short lines about what can be seen, at least 280 characters without hashtags. Add no fact you were not given.' },
+      A: { name: 'a very short caption', tell: 'Keep the whole caption, without hashtags, under 140 characters.' },
+      B: { name: 'a more detailed one', tell: 'Write four to six short lines about what can be seen, at least 280 characters without hashtags. Add no fact you were not given.' },
     },
     fits: (caption, arm) => {
       const length = body(caption).join(' ').length;
