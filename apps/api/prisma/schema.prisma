@@ -1400,3 +1400,10 @@ model Notification {
   @@unique([contentItemId, kind])
   @@index([accountId, createdAt])
 }
+
+/// Sign-in tries in the current 15 minutes (account/sign-in-guard.ts). The key is a hash, never an email or address.
+model SignInAttempt {
+  key         String   @id
+  count       Int      @default(1)
+  windowStart DateTime @default(now())
+}

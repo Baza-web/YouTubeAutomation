@@ -51,6 +51,7 @@ export {
   staffForSession,
   type StaffRow,
 } from './account/staff.service.js';
+export * from './account/sign-in-guard.js';
 export {
   SocialConnectionService,
   CONNECTABLE_PLATFORMS,

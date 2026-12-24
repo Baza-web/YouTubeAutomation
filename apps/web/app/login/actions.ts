@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { prisma } from '@baza/api';
 import { endAllSessions, startOwnerSession, startTenantSession } from '../../lib/sign-in';
 import { ownerPasswordHash } from '../../lib/owner-login';
+import { guardSignIn, tooMany } from '../../lib/sign-in-guard';
 
 // A fixed, valid bcrypt hash of a value no account will ever have. When the
 // email doesn't match any account, we still run bcrypt.compare against this
@@ -15,6 +16,9 @@ const DUMMY_HASH = '$2a$12$CwTycUXWue0Thq9StjUM0uQxTmrjGeUxQNQVgqqhc7JgKJtBqkrNm
 export async function tenantLogin(formData: FormData) {
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   const password = String(formData.get('password') ?? '');
+
+  const attempt = await guardSignIn(email);
+  if (attempt.waitMinutes) redirect(`/login?error=${encodeURIComponent(tooMany(attempt.waitMinutes))}`);
 
   // An email is either a business's own sign-in or one person's, never both (staff.service.ts).
   const [account, person] = await Promise.all([
@@ -34,15 +38,18 @@ export async function tenantLogin(formData: FormData) {
   const isOwner = !!adminEmail && !!adminPasswordHash && email === adminEmail.toLowerCase() && ownerPasswordMatches;
 
   if (isOwner) {
+    await attempt.succeeded();
     await startOwnerSession(adminEmail);
     redirect('/');
   }
   if (passwordMatches && person?.active) {
+    await attempt.succeeded();
     await prisma.staffMember.update({ where: { id: person.id }, data: { lastSignInAt: new Date() } });
     await startTenantSession({ kind: 'STAFF', staffId: person.id, version: person.sessionVersion });
     redirect('/');
   }
   if (passwordMatches && account && !person) {
+    await attempt.succeeded();
     await startTenantSession({ kind: 'BUSINESS', accountId: account.id });
     redirect('/');
   }

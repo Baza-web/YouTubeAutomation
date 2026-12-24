@@ -6,6 +6,7 @@ import { accountErasureService, ErasureRefusedError, prisma } from '@baza/api';
 import { requirePermission } from '../../lib/account-context';
 import { webErasureHandlers } from '../../lib/erasure-handlers';
 import { endAllSessions } from '../../lib/sign-in';
+import { guardSignIn, tooMany } from '../../lib/sign-in-guard';
 
 const back = (message: string) => `/account?error=${encodeURIComponent(message)}#delete`;
 
@@ -32,12 +33,16 @@ export async function deleteOwnAccount(formData: FormData) {
   });
   if (!account) redirect('/login');
 
+  const attempt = await guardSignIn(`delete:${viewer.staffId ?? accountId}`);
+  if (attempt.waitMinutes) redirect(back(`${tooMany(attempt.waitMinutes)} Nothing was deleted.`));
+
   const passwordHash = viewer.staffId
     ? (await prisma.staffMember.findUnique({ where: { id: viewer.staffId }, select: { passwordHash: true } }))?.passwordHash
     : account.passwordHash;
   if (!passwordHash || !(await bcrypt.compare(password, passwordHash))) {
     redirect(back('That password is not right. Nothing was deleted.'));
   }
+  await attempt.succeeded();
   if (!sameName(confirmName, account.name)) {
     redirect(back(`Type "${account.name}" exactly to confirm. Nothing was deleted.`));
   }

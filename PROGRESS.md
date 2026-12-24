@@ -2120,5 +2120,13 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - Evidence: a browser run with owner, second-business owner, manager, editor
   and viewer (0 failures: isolation, role limits, stale pages, pausing, every
   ads page, phone width) and all `test:*` suites.
-- Not in phase 0: sign-in attempt limits, sending the link by email,
+- Not in phase 0: sending the link by email,
   self-service sign-up, live payments.
+
+## Password guessing is stopped (2026-12-24): **done**
+
+- `apps/api/src/account/sign-in-guard.ts`: per 15 minutes, 8 tries for one
+  email from one place, 40 from one place, 100 for one email from anywhere.
+  Counted before the password is checked; only hashes are stored.
+- Covers `/login`, `/admin/login` and the "Delete my account" password.
+- Evidence: `test:sign-in` (7), and both sign-in pages in a browser.

@@ -31,7 +31,8 @@ export default async function TenantLoginPage({ searchParams }: { searchParams: 
         <button type="submit">Log in</button>
       </form>
 
-      <p style={{ marginTop: '1rem' }}>
+      <p style={{ marginTop: '1rem' }}>Forgot your password? Ask the owner of your business for a new link.</p>
+      <p>
         Owner of this site? <a href="/admin/login?next=home">Sign in here</a>.
       </p>
     </div>
