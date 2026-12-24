@@ -95,3 +95,23 @@ test('a failed or unconnected round keeps the old ideas and is not repeated ever
   assert.ok(!round.some((entry) => entry.brand === `${tag}-three` || entry.brand === `${tag}-one`));
   assert.equal((await prisma.brand.findUnique({ where: { id: kids } }))?.trendsTriedAt, null);
 });
+
+test('more than 50 found videos are asked about in parts of 50, as YouTube requires', async () => {
+  const b = await brand('many');
+  await clip(b, 'blue');
+  const ids = Array.from({ length: 120 }, (_, index) => `m${index}`);
+  const sizes: number[] = [];
+  const open = async () => ({
+    execute: async (slug: string, args: Record<string, unknown>) => {
+      if (slug === 'YOUTUBE_SEARCH_YOU_TUBE') return { data: { items: ids.map((id) => ({ id: { videoId: id }, snippet: { channelId: `c-${id}`, title: id } })) } };
+      const asked = Array.isArray(args.id) ? (args.id as string[]) : String(args.id ?? '').split(',');
+      if (slug !== 'YOUTUBE_GET_VIDEO_DETAILS_BATCH' && slug !== 'YOUTUBE_GET_CHANNEL_STATISTICS') return { data: {} };
+      sizes.push(asked.length);
+      if (asked.length > 50) return { data: {} };
+      return { data: { items: asked.map((id) => (slug === 'YOUTUBE_GET_VIDEO_DETAILS_BATCH' ? video(id, `c-${id}`, '50000') : channel(id, '100000', '100'))) } };
+    },
+  });
+  const round = await scoutBrand(b, now, { open, brain: { ...brain, trends: async () => ({ trends: [] }) } });
+  assert.notEqual(round.result, 'failed');
+  assert.deepEqual(sizes.sort((x, y) => x - y), [20, 20, 50, 50, 50, 50]);
+});

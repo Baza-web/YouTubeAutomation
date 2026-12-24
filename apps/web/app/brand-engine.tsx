@@ -105,6 +105,7 @@ import {
   regenerateDriveClip,
   toggleAutoPostPaused,
   useMyScheduledTime,
+  changePostTime,
   savePostingPlan,
   researchBestTimes,
   markTikTokByHand,
@@ -126,6 +127,8 @@ import { TrendsPanel } from './trends-panel';
 import { Can, DecidedBy, GatedForm } from './gate';
 import type { EngagementTask } from '@prisma/client';
 import { SubmitButton, AutoRefresh, CopyLink } from './ui';
+import { currentViewer, viewerCan } from '../lib/account-context';
+import { ScheduleBoard, SlotTime } from './schedule-board';
 import { ReshuffleButton, ReshuffleFill } from './reshuffle';
 import { BrandTabController } from './brand-tabs';
 import { ReelPreview } from './reel-preview';
@@ -781,7 +784,7 @@ export function BrandEngine({
       </div>
 
       <div className="tab-panel" data-panel="schedule" id="schedule">
-        <ScheduleView items={approved} posting={posting} />
+        <ScheduleView brandId={brand.id} items={approved} posting={posting} />
         <PostingPlan brand={brand} enabledPlatforms={enabledPlatforms} bestTimes={bestTimes} agent={timingAgent} />
       </div>
 
@@ -1876,7 +1879,7 @@ function VideoRow({
   group: string;
   open?: boolean;
   /** Shown before the title — the time of day on the schedule. */
-  lead?: string;
+  lead?: ReactNode;
 }) {
   const platform = item.platform as Platform;
   const platformName = PLATFORM_NAME[item.platform] ?? item.platform;
@@ -1937,11 +1940,19 @@ function VideoRow({
   );
 }
 
+/** An instant as the value of a date-and-time box, on the audience's clock. */
+function localBoxValue(date: Date, zone: string): string {
+  const { year, month, day, hour, minute } = localParts(date, zone);
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `${year}-${two(month)}-${two(day)}T${two(hour)}:${two(minute)}`;
+}
+
 /**
  * The Schedule tab: everything approved, in the order it goes out, day by
  * day on the audience's clock — with the week at a glance on top.
  */
-function ScheduleView({ items, posting }: { items: ContentItemWithTrail[]; posting: PostingContext }) {
+async function ScheduleView({ brandId, items, posting }: { brandId: string; items: ContentItemWithTrail[]; posting: PostingContext }) {
+  const canMove = viewerCan(await currentViewer(), 'approve');
   const zone = posting.timeZone;
   const zoneLabel = timeZoneLabel(zone);
   const now = new Date();
@@ -1951,7 +1962,7 @@ function ScheduleView({ items, posting }: { items: ContentItemWithTrail[]; posti
   };
   const timed = items
     .filter((item) => item.scheduledFor)
-    .sort((a, b) => a.scheduledFor!.getTime() - b.scheduledFor!.getTime());
+    .sort((a, b) => a.scheduledFor!.getTime() - b.scheduledFor!.getTime() || a.id.localeCompare(b.id));
   const untimed = items.filter((item) => !item.scheduledFor);
 
   const days: { key: string; label: string; items: ContentItemWithTrail[] }[] = [];
@@ -2029,21 +2040,30 @@ function ScheduleView({ items, posting }: { items: ContentItemWithTrail[]; posti
         </div>
       )}
 
-      {days.map((day) => (
-        <div className="day-group" id={`day-${day.key}`} key={day.key}>
-          <h3 className="day-title">
-            {day.label}
-            <span>
-              {day.items.length} {day.items.length === 1 ? 'post' : 'posts'}
-            </span>
-          </h3>
-          <div className="vlist">
-            {day.items.map((item) => (
-              <VideoRow key={item.id} item={item} posting={posting} group="schedule-open" lead={timeOf(item.scheduledFor!)} />
-            ))}
-          </div>
-        </div>
-      ))}
+      {canMove && timed.length > 0 && (
+        <p className="section-hint move-hint">
+          <span aria-hidden="true" /> Hold this mark on a post and drag it up or down, or drop it on another day. For an exact time, open the post.
+        </p>
+      )}
+      <ScheduleBoard
+        brandId={brandId}
+        week={week}
+        canMove={canMove}
+        days={days.map((day) => ({
+          key: day.key,
+          label: day.label,
+          posts: day.items.map((item) => ({
+            id: item.id,
+            title: item.topic,
+            at: item.scheduledFor!.toISOString(),
+            time: timeOf(item.scheduledFor!),
+            movable: !item.publishClaimedAt && item.scheduledFor!.getTime() > now.getTime() + 5 * 60_000,
+            row: (
+              <VideoRow item={item} posting={posting} group="schedule-open" lead={<SlotTime id={item.id} time={timeOf(item.scheduledFor!)} />} />
+            ),
+          })),
+        }))}
+      />
 
       {untimed.length > 0 && (
         <div className="day-group">
@@ -2812,6 +2832,19 @@ function ContentItemCard({
               <div className="item-detail">
                 <Icon name="check" size={14} /> Pinned to this time — the timing agent leaves it alone.
               </div>
+            )}
+            {item.scheduledFor && (
+              <GatedForm need="approve" action={changePostTime} className="change-time">
+                <input type="hidden" name="id" value={item.id} />
+                <input type="hidden" name="from" value={item.scheduledFor.toISOString()} />
+                <label>
+                  Move to ({zoneLabel} time)
+                  <input type="datetime-local" name="when" required defaultValue={localBoxValue(item.scheduledFor, posting.timeZone)} />
+                </label>
+                <SubmitButton className="secondary" pendingLabel="Moving…">
+                  <Icon name="calendar" size={16} /> Move
+                </SubmitButton>
+              </GatedForm>
             )}
             {item.platform === 'YOUTUBE' && (
               <div className="section-hint">

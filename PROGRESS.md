@@ -2196,3 +2196,12 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
   Every video still waits for approval.
 - A failed round is tried again a day later and keeps the old ideas.
 - Evidence: `test:trends` (4) with fakes, and the panel in a browser.
+
+## Schedule: posts can be moved by hand (24 Dec 2026)
+
+- Hold the dotted mark on a post and drag it up or down: the day's times stay and the posts change places. Drop it on a day in the bar at the top to move it to that day (same hour if that account is free then, else its nearest free hour). Arrow keys work on the mark too.
+- An opened post has "Move to" for any exact day and minute. "Publish now instead" is unchanged.
+- Every post moved this way is pinned, so the timing agent leaves it. Undo puts the times back (the posts stay pinned).
+- All or nothing: if a post was published, cancelled or re-timed meanwhile, nothing moves and the screen says so. Only already approved posts can move.
+- Code: `apps/api/src/schedule/move-posts.ts` (`test:move-posts`), `apps/web/app/schedule-board.tsx`.
+- Trend scout: asks YouTube about 50 videos at a time (its first live round failed because it asked for more).

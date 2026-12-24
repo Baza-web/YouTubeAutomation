@@ -58,6 +58,9 @@ import {
   bestTimeService,
   suggestPublishTime,
   formatLocal,
+  localTextToUtc,
+  movePostToDay,
+  movePosts,
   isValidTimeZone,
   timeZoneLabel,
   accountErasureService,
@@ -68,7 +71,7 @@ import {
   resolveFfmpegPath,
   uploadCoverPhoto,
 } from '@baza/api';
-import type { ApprovalDestination, ConnectablePlatform, MoodboardContext, OverlayPlacementInput, Permission } from '@baza/api';
+import type { MoveResult, ApprovalDestination, ConnectablePlatform, MoodboardContext, OverlayPlacementInput, Permission } from '@baza/api';
 import { currentViewer, refusal, requirePermission, resolveRequestAccountId } from '../lib/account-context';
 import { sanitizeClipEdit, parseClipEdit, finishedTime, MAX_CLIP_SECONDS, type ClipEdit, type MusicTrackView } from './clip-edit-types';
 import { TIKTOK_HAND_POSTED, TIKTOK_HAND_STATUSES, TIKTOK_HAND_UNDONE } from './tiktok-hand-mark';
@@ -1856,6 +1859,54 @@ export async function useMyScheduledTime(formData: FormData) {
   await logActivity(id, 'CEO', 'Kept own time', `${formatLocal(mine, brand.audienceTimeZone)} (${timeZoneLabel(brand.audienceTimeZone)} time) — the timing agent will not move it`);
   revalidatePath(back);
   redirect(`${back}?notice=${encodeURIComponent('Back at your own time. The timing agent will leave this video alone.')}#schedule`);
+}
+
+export type MoveAnswer = { ok: true; text: string; moves: { id: string; from: string; to: string }[] } | { ok: false; error: string };
+
+/** Dragging on the Schedule tab answers in place: a redirect would lose the page's position. */
+async function moveOnSchedule(brandId: unknown, move: (brand: { id: string; audienceTimeZone: string }, who: string) => Promise<MoveResult>): Promise<MoveAnswer> {
+  const refused = await refusal('approve');
+  if (refused) return { ok: false, error: refused };
+  const viewer = await currentViewer();
+  const brand = await prisma.brand.findFirst({ where: { id: String(brandId), accountId: viewer!.accountId }, select: { id: true, slug: true, audienceTimeZone: true } });
+  if (!brand) return { ok: false, error: 'Brand not found' };
+  const result = await move(brand, viewer!.name ?? 'operator');
+  revalidatePath(`/brands/${brand.slug}`);
+  if (!result.ok) return result;
+  const text =
+    result.moves.length === 0
+      ? 'Nothing needed to move.'
+      : result.moves.length === 1
+        ? `Moved to ${formatLocal(result.moves[0]!.to, brand.audienceTimeZone)}.`
+        : `Moved. ${result.moves.length} posts have new times.`;
+  return {
+    ok: true,
+    text: result.note ? `${text} ${result.note}` : text,
+    moves: result.moves.map((entry) => ({ id: entry.id, from: entry.from.toISOString(), to: entry.to.toISOString() })),
+  };
+}
+
+export async function movePostsAction(brandId: string, moves: { id: string; from: string; to: string }[]): Promise<MoveAnswer> {
+  const list = Array.isArray(moves) ? moves : [];
+  return moveOnSchedule(brandId, (brand, who) => movePosts(brand.id, list.map((move) => ({ id: String(move.id), from: new Date(move.from), to: new Date(move.to) })), who));
+}
+
+export async function movePostToDayAction(brandId: string, id: string, from: string, day: string): Promise<MoveAnswer> {
+  return moveOnSchedule(brandId, (brand, who) => movePostToDay(brand.id, String(id), new Date(from), String(day), who));
+}
+
+/** "Move to another time" on an opened card: any day and minute, on the audience's clock. */
+export async function changePostTime(formData: FormData) {
+  const contentItem = await prisma.contentItem.findUnique({ where: { id: String(formData.get('id') ?? '') } });
+  if (!contentItem) redirect(`/?error=${encodeURIComponent('That post is not there any more.')}`);
+  const brand = await brandService.getById(contentItem.brandId);
+  await assertOwnsBrand(brand, 'approve');
+  const back = `/brands/${brand.slug}`;
+  const to = localTextToUtc(String(formData.get('when') ?? ''), brand.audienceTimeZone);
+  const answer: MoveAnswer = to
+    ? await moveOnSchedule(brand.id, (own, who) => movePosts(own.id, [{ id: contentItem.id, from: new Date(String(formData.get('from') ?? '')), to }], who))
+    : { ok: false, error: 'Pick a day and a time.' };
+  redirect(answer.ok ? `${back}?notice=${encodeURIComponent(answer.text)}#schedule` : `${back}?error=${encodeURIComponent(answer.error)}#schedule`);
 }
 
 /** The brand's posting plan: timing agent on/off, the audience's time zone, the gap between posts, and where Instagram / Facebook videos go by default. */

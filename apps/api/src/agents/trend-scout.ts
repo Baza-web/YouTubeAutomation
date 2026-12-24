@@ -239,6 +239,13 @@ const openYoutube = async (brand: { id: string; slug: string }) => {
 
 export type TrendRound = { brand: string; result: 'found' | 'nothing' | 'not-connected' | 'failed'; trends: number };
 
+/** YouTube answers about at most 50 videos or channels at a time, and refuses a longer list outright. A part that fails is left out. */
+async function byFifty(ids: string[], ask: (part: string[]) => Promise<{ data?: unknown }>): Promise<{ items: unknown[] }> {
+  const parts = Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) => ids.slice(index * 50, index * 50 + 50));
+  const answers = await Promise.all(parts.map((part) => ask(part).catch(() => null)));
+  return { items: answers.flatMap((answer) => listAt(answer?.data, 'items')) };
+}
+
 export async function scoutBrand(brandId: string, now = new Date(), tools: TrendTools = {}): Promise<TrendRound> {
   const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId }, select: { id: true, slug: true, name: true, niche: true, memory: true } });
   // First, so a round that breaks is not tried again every hour: searching uses up YouTube's daily limit.
@@ -278,12 +285,12 @@ export async function scoutBrand(brandId: string, now = new Date(), tools: Trend
     const found = new Map(answers.flatMap((answer) => youtubeSearchVideos(answer?.data, ownChannel)).map((video) => [video.videoId, video.channelId]));
     if (found.size === 0) return await finish('failed', `YouTube gave no answer to the search. ${again}`);
     const [details, channels] = await Promise.all([
-      session.execute('YOUTUBE_GET_VIDEO_DETAILS_BATCH', { id: [...found.keys()], parts: ['snippet', 'statistics', 'contentDetails'] }),
-      session.execute('YOUTUBE_GET_CHANNEL_STATISTICS', { id: [...new Set(found.values())].join(','), part: 'statistics' }),
+      byFifty([...found.keys()], (ids) => session.execute('YOUTUBE_GET_VIDEO_DETAILS_BATCH', { id: ids, parts: ['snippet', 'statistics', 'contentDetails'] })),
+      byFifty([...new Set(found.values())], (ids) => session.execute('YOUTUBE_GET_CHANNEL_STATISTICS', { id: ids.join(','), part: 'statistics' })),
     ]);
-    if (listAt(details.data, 'items').length === 0 || listAt(channels.data, 'items').length === 0) return await finish('failed', `YouTube did not give the numbers it needs. ${again}`);
+    if (details.items.length === 0 || channels.items.length === 0) return await finish('failed', `YouTube did not give the numbers it needs. ${again}`);
 
-    const videos = rankOutliers(details.data, channels.data);
+    const videos = rankOutliers(details, channels);
     let trends: Trend[] = [];
     if (videos.length >= 2) {
       const raw = await brain.trends(about, videos, candidates);
