@@ -7582,3 +7582,12 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
 .test-way { display: grid; grid-template-columns: minmax(0, 1fr) minmax(80px, 160px) auto; gap: 4px 12px; align-items: center; margin-top: 8px; font-size: 0.9rem; }
 .test-way progress { width: 100%; height: 8px; accent-color: var(--accent); }
 @media (max-width: 560px) { .test-way { grid-template-columns: minmax(0, 1fr) auto; } .test-way span:first-child { grid-column: 1 / -1; } }
+.trend { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.trend h4 { margin: 0 0 4px; font-size: 1rem; }
+.trend small { display: block; color: var(--muted); font-size: 0.82rem; }
+.trend-videos { margin: 6px 0 12px; padding-left: 1.1em; }
+.trend-videos li { margin: 4px 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.trend-clip { display: flex; gap: 8px 16px; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 0.9rem; }
+.trend-clip > div { min-width: 0; overflow-wrap: anywhere; }
+.trend-clip form, .trend-clip .trend-next { flex: none; }
+@media (max-width: 560px) { .trend-clip { flex-direction: column; align-items: flex-start; } }

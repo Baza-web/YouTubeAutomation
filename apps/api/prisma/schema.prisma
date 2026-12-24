@@ -225,6 +225,10 @@ model Brand {
   ownerVoiceAt          DateTime?
   // The owner switched automatic caption tests off (experiments.ts).
   experimentsOff        Boolean   @default(false)
+  // What the trend scout found (JSON, see trend-scout.ts), when, and when it last tried.
+  trendNotes            String?
+  trendsAt              DateTime?
+  trendsTriedAt         DateTime?
   memoryKey             String?
   /// Earned freedom (agents/earned-freedom.ts): the owner's opt-in, and the
   /// level the track record has earned: "ASKS" (everything waits for the
@@ -578,6 +582,8 @@ model DriveSourceClip {
   // It sits in one of the brand's priority folders (drive-priority.ts):
   // loaded before every general clip, without the niche check.
   isPriority     Boolean   @default(false)
+  // The owner picked it for a trend (trend-scout.ts): the idea its caption is written along.
+  trendAngle     String?
   createdAt      DateTime  @default(now())
   usedAt         DateTime?
 

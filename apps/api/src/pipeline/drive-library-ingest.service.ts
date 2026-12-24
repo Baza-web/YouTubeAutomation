@@ -78,7 +78,7 @@ export class DriveLibraryIngestService {
 
     // A video put in a priority folder was chosen by hand (drive-priority.ts).
     const chosen = claimed.forceInclude || claimed.isPriority;
-    let nicheNote = claimed.isPriority ? 'It comes from your priority folder, so it goes first.' : claimed.forceInclude ? 'It was set aside as not on topic and you brought it in anyway.' : `Fits ${this.brandNiche}.`;
+    let nicheNote = claimed.isPriority ? 'It comes from your priority folder, so it goes first.' : claimed.trendAngle ? `You picked it for a trend: ${claimed.trendAngle}` : claimed.forceInclude ? 'It was set aside as not on topic and you brought it in anyway.' : `Fits ${this.brandNiche}.`;
     if (!chosen && claimed.nicheVerdict !== 'MATCH') {
       const context = await loadNicheContext(this.brandId);
       if (context) {
@@ -106,13 +106,15 @@ export class DriveLibraryIngestService {
     // What has reached non-followers on this brand so far (reach-agent.ts). Best effort.
     const lessons = (await Promise.all([loadReachBrief(this.brandId), loadExperimentBrief(this.brandId)].map((brief) => brief.catch(() => [] as string[])))).flat();
     // Which of two ways this caption is written, when a test is running (experiments.ts).
-    const trial = await nextTrial(this.brandId);
+    // A clip picked for a trend has its own idea to follow, so it stays out of the test.
+    const trial = claimed.trendAngle ? null : await nextTrial(this.brandId);
     // How the owner words things, from the captions and titles they changed (owner-voice.ts). Best effort.
     const voice = await loadVoiceBrief(this.brandId).catch(() => [] as string[]);
     const draft = await this.captionWriter.write({
       lessons,
       voice,
       trial: trial?.tell,
+      angle: claimed.trendAngle ?? undefined,
       fileName: claimed.fileName,
       folderName: claimed.folderName,
       niche: this.brandNiche,
@@ -190,6 +192,7 @@ export class DriveLibraryIngestService {
         lessons,
         voice,
         trial: trial?.tell,
+      angle: claimed.trendAngle ?? undefined,
       });
       topic = revised.topic;
       caption = revised.caption;

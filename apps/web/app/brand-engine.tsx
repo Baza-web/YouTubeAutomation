@@ -122,6 +122,7 @@ import { Icon, PlatformMarks, type IconName } from './icons';
 import { TalkPanel } from './talk-panel';
 import { VoicePanel } from './voice-panel';
 import { TestsPanel } from './tests-panel';
+import { TrendsPanel } from './trends-panel';
 import { Can, DecidedBy, GatedForm } from './gate';
 import type { EngagementTask } from '@prisma/client';
 import { SubmitButton, AutoRefresh, CopyLink } from './ui';
@@ -155,6 +156,8 @@ export function BrandEngine({
   managerAgent = null,
   voice = null,
   tests = null,
+  trends = null,
+  trendNote = null,
   talk = null,
   parkedClips = 0,
   driveScan = null,
@@ -189,6 +192,9 @@ export function BrandEngine({
   voice?: Awaited<ReturnType<typeof import('@baza/api').ownerVoiceView>> | null;
   /** Human Studio: the caption test that is running, and what earlier ones showed. */
   tests?: Awaited<ReturnType<typeof import('@baza/api').experimentsView>> | null;
+  /** Human Studio: what works in the niche now, and which own clips suit it. */
+  trends?: Awaited<ReturnType<typeof import('@baza/api').trendsView>> | null;
+  trendNote?: string | null;
   talk?: { open: EngagementTask[]; recent: EngagementTask[]; outreachToday: number; outreachCap: number; autoEngage: boolean; autoPerDay: number; payoff: Awaited<ReturnType<typeof import('@baza/api').commentPayoff>> | null } | null;
   /** Human Studio: Drive clips set aside by "Reshuffle", waiting for their turn to come back (page.tsx counts them). */
   parkedClips?: number;
@@ -614,6 +620,7 @@ export function BrandEngine({
         )}
 
         <ManagerSection brand={brand} status={managerAgent} canAct={isHumanStudio} />
+        {trends && <TrendsPanel brandId={brand.id} view={trends} note={trendNote} updated={trends.at ? ago(trends.at) : null} />}
         {voice && <VoicePanel view={voice} updated={voice.at ? ago(voice.at) : null} />}
         {tests && <TestsPanel brandId={brand.id} view={tests} />}
 

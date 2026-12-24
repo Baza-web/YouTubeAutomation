@@ -2180,3 +2180,19 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - Facebook and Stories are not measured, so they do not count.
 - Checked hourly in `/api/cron/manager`. Evidence: `test:experiments` (5) and
   the panel, with its switch, in a browser at two widths.
+
+## Trend scout (2026-12-24): **done**
+
+- `apps/api/src/agents/trend-scout.ts`, Human Studio, once a week per brand
+  (`/api/cron/trends`, hourly, two brands at a time): searches YouTube through
+  the brand's own connection for short videos of the last 45 days that did at
+  least twice their channel's usual views, names up to 4 shared ideas, and
+  matches them to the brand's own waiting and ready clips.
+- An idea is dropped unless two real videos from different channels back it.
+  It reads titles and numbers only, never the videos.
+- "Load this one next" puts a ready clip first in line and gives the caption
+  writer the idea (`DriveSourceClip.trendAngle`); that clip stays out of the
+  caption tests. "Rewrite caption this way" uses the normal caption rewriter.
+  Every video still waits for approval.
+- A failed round is tried again a day later and keeps the old ideas.
+- Evidence: `test:trends` (4) with fakes, and the panel in a browser.

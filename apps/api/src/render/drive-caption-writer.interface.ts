@@ -29,6 +29,8 @@ export interface DriveCaptionInput {
   voice?: string[];
   /** One thing to do in this caption, for a running test (agents/experiments.ts). */
   trial?: string;
+  /** The idea to write along, when the owner picked this clip for a trend (agents/trend-scout.ts). */
+  angle?: string;
 }
 
 export interface DriveCaptionResult {

@@ -375,7 +375,7 @@ export async function listDriveFolders(
  */
 export async function claimNextDriveClip(
   brandId: string,
-): Promise<{ driveFileId: string; fileName: string; folderName: string | null; forceInclude: boolean; nicheVerdict: string | null; isPhoto: boolean; isPriority: boolean } | null> {
+): Promise<{ driveFileId: string; fileName: string; folderName: string | null; forceInclude: boolean; nicheVerdict: string | null; isPhoto: boolean; isPriority: boolean; trendAngle: string | null } | null> {
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
       const next = await prisma.driveSourceClip.findFirst({
@@ -398,7 +398,7 @@ export async function claimNextDriveClip(
         data: { status: 'USED', usedAt: new Date(), screeningSince: null },
       });
       if (claimed.count === 1) {
-        return { driveFileId: next.driveFileId, fileName: next.fileName, folderName: next.folderName, forceInclude: next.forceInclude, nicheVerdict: next.nicheVerdict, isPhoto: next.isPhoto, isPriority: next.isPriority };
+        return { driveFileId: next.driveFileId, fileName: next.fileName, folderName: next.folderName, forceInclude: next.forceInclude, nicheVerdict: next.nicheVerdict, isPhoto: next.isPhoto, isPriority: next.isPriority, trendAngle: next.trendAngle };
       }
     }
     return null;

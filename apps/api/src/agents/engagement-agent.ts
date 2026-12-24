@@ -355,7 +355,7 @@ async function readComments(post: OwnPost, session: Session, extra: { igUsername
   return facebookComments(answer.data, extra.pageId, post.externalId, post.title, post.url);
 }
 
-async function youtubeOwnChannelId(session: Session): Promise<string | null> {
+export async function youtubeOwnChannelId(session: Session): Promise<string | null> {
   const answer = await session.execute('YOUTUBE_LIST_CHANNEL_VIDEOS', { mine: true, maxResults: 1, part: 'snippet' }).catch(() => null);
   const first = answer ? listAt(answer.data, 'items')[0] : undefined;
   return str(asRecord(first?.snippet)?.channelId) ?? str(asRecord(first?.snippet)?.videoOwnerChannelId);

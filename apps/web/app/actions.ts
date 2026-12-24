@@ -17,6 +17,7 @@ import {
   uploadDriveLibraryClip,
   logActivity,
   topUpDriveLibrary,
+  pickTrendClip,
   noteRejectedDriveClip,
   reshuffleDriveLibrary,
   reshuffleAiStudio,
@@ -1295,6 +1296,27 @@ export async function includeOffTopicClip(formData: FormData) {
         ? `"${requeued!.fileName}" is next in line — it will load as soon as one of your ${DRIVE_PULL_LIMIT} waiting videos is approved or rejected.`
         : `"${requeued!.fileName}" is being brought in — it will be in your review queue in about a minute.`,
     )}#review`,
+  );
+}
+
+/** "Load this one next" on a clip the trend scout matched to an idea (agents/trend-scout.ts). It still waits for approval. */
+export async function loadTrendClip(formData: FormData) {
+  const brand = await brandService.getById(String(formData.get('brandId') ?? ''));
+  await assertOwnsBrand(brand, 'edit');
+  const back = `/brands/${brand.slug}`;
+  const picked = await pickTrendClip(brand.id, String(formData.get('clipId') ?? ''));
+  if (!picked) redirect(`${back}?error=${encodeURIComponent('That clip is no longer in line.')}#trends`);
+  const waiting = await prisma.contentItem.count({ where: { brandId: brand.id, status: 'PENDING_APPROVAL' } });
+  after(async () => {
+    await topUpDriveLibrary(brand, { maxClips: 1 }).catch((err) => console.error('[loadTrendClip]', brand.slug, err));
+  });
+  revalidatePath(back);
+  redirect(
+    `${back}?notice=${encodeURIComponent(
+      waiting >= DRIVE_PULL_LIMIT
+        ? `That clip is next. It loads as soon as you approve or reject one of your ${DRIVE_PULL_LIMIT} waiting videos.`
+        : 'That clip is being loaded. It will be in your review list in about a minute.',
+    )}#trends`,
   );
 }
 
