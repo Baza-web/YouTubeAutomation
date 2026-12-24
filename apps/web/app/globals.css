@@ -7574,3 +7574,7 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
     margin-left: auto;
   }
 }
+.voice-changes dl { margin: 8px 0 0; font-size: 0.9rem; }
+.voice-changes dt { font-size: 0.78rem; color: var(--muted); }
+.voice-changes dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.voice-changes .was { color: var(--muted); text-decoration: line-through; }

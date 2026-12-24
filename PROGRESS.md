@@ -2145,3 +2145,20 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - Not tracked: comments pasted by hand (they have no id), and subscribers per
   comment (no platform reports it).
 - Evidence: `test:payoff` (6), and the panel in a browser at two widths.
+
+## Learning from the owner's edits (2026-12-24): **done**
+
+- `apps/api/src/agents/owner-voice.ts` + table `OwnerEdit`: when a person
+  changes a title, caption or on-screen text on a waiting video, the first
+  version and theirs are kept (one row per video and field). Folder codes,
+  spacing, and taking an agent's suggestion do not count.
+- After 3 different edits the brand gets a style note, its standing lines
+  (counted, not guessed) and two recent examples. Read by the Human Studio
+  caption writer, "Regenerate caption", the reach agent, the idea generator
+  and the brand memory. Per brand only. Script edits are not learned from.
+- Examples have weights, treatments, origins and prices masked; an answer
+  that copies a gap is written again without the examples.
+- Captions written by hand before this existed were added without a first
+  version, since it was not kept.
+- Evidence: `test:voice` (6), and three saves through the review card in a
+  browser, panel checked at two widths.

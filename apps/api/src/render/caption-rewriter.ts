@@ -1,4 +1,5 @@
 import type { Audience, Platform } from '@baza/shared';
+import { hasMaskedGap } from '../agents/owner-voice.js';
 
 /**
  * The "AI caption" box on every video waiting for approval: the owner types
@@ -72,6 +73,8 @@ export interface CaptionRewriteInput {
   platform: Platform;
   /** A few JPEG stills from the clip, when it could be read. May be empty. */
   previewFrames: Buffer[];
+  /** How the owner writes, learned from their own edits (agents/owner-voice.ts). */
+  voice?: string[];
 }
 
 export function isCaptionRewriterReal(): boolean {
@@ -89,6 +92,7 @@ export async function rewriteCaption(input: CaptionRewriteInput): Promise<string
     `Working title: ${input.topic}`,
     input.toneNotes ? `Tone notes: ${input.toneNotes}` : null,
     input.contentPillars.length > 0 ? `Content pillars: ${input.contentPillars.join('; ')}` : null,
+    input.voice?.length ? input.voice.join('\n') : null,
     input.currentCaption ? `Current caption (background only):\n${input.currentCaption}` : null,
     input.previewFrames.length > 0
       ? `Below the notes are ${input.previewFrames.length} still frames from the video (background only).`
@@ -126,6 +130,7 @@ export async function rewriteCaption(input: CaptionRewriteInput): Promise<string
   }
   const text = data.content.find((block) => block.type === 'text')?.text?.trim();
   if (!text) throw new Error('The caption came back empty. Please try again.');
+  if (input.voice?.length && hasMaskedGap(text)) return rewriteCaption({ ...input, voice: [] });
   return clean(text);
 }
 

@@ -132,6 +132,7 @@ export type { EngagePass, EngagementKind, EngagementStatus } from './agents/enga
 export { reviewAndPostForBrand, runReviewPass, AUTO_OUTREACH_PER_DAY } from './agents/comment-review-agent.js';
 export type { ReviewPass } from './agents/comment-review-agent.js';
 export { runPayoffPass, payoffPassForBrand } from './agents/comment-payoff.js';
+export { recordOwnerEdit, refreshOwnerVoice, ownerVoiceView, loadVoiceBrief } from './agents/owner-voice.js';
 export { commentPayoff } from './agents/comment-lessons.js';
 export type { PayoffSummary } from './agents/comment-lessons.js';
 export type { AgentStatus, AgentName } from './agents/agent-run.js';

@@ -1,4 +1,5 @@
 import type { Platform } from '@baza/shared';
+import { hasMaskedGap, loadVoiceBrief } from './owner-voice.js';
 import { prisma } from '../prisma/client.js';
 import { memoryBrief, parseBrandMemory } from './brand-memory.js';
 import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js';
@@ -434,9 +435,12 @@ export async function checkWaitingVideos(brandId: string, limit = CHECKS_PER_PAS
     select: { id: true, topic: true, caption: true, assetPath: true, platform: true },
   });
   const brief = [...memoryBrief(parseBrandMemory(brand.memory)), ...reachBrief(parseReachNotes(brand.reachNotes), brand.nonFollowerShare)];
+  const voice = waiting.length ? await loadVoiceBrief(brandId).catch(() => [] as string[]) : [];
   let checked = 0;
   for (const item of waiting) {
-    const check = await checkOneVideo(item, brand, brief);
+    let check = await checkOneVideo(item, brand, [...brief, ...voice]);
+    // It copied a gap out of one of the owner's examples: check again without them.
+    if (check && voice.length && hasMaskedGap(`${check.caption}\n${check.hookLine}`)) check = await checkOneVideo(item, brand, brief);
     if (!check) continue;
     // Only while it is still waiting — a video approved in the meantime keeps its caption as decided.
     const stored = await prisma.contentItem.updateMany({

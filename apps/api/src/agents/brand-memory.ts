@@ -4,6 +4,7 @@ import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js'
 import { parseClipTaste } from './clip-taste.js';
 import { parsePerformanceNotes } from './performance-learning.js';
 import { noteAgentRun } from './agent-run.js';
+import { parseOwnerVoice, refreshOwnerVoice, type OwnerVoice } from './owner-voice.js';
 import { payoffRows, payoffScore, summarisePayoff } from './comment-lessons.js';
 
 /**
@@ -77,6 +78,8 @@ export interface MemoryEvidence {
   brand: { name: string; niche: string; audience: string; studio: string; timeZone: string; tone: string | null };
   ownerApproved: string[];
   ownerRejected: string[];
+  /** How the owner writes, from their own edits. Left out until it is known. */
+  ownerWriting?: OwnerVoice;
   clipTaste: { uses: string; avoids: string } | null;
   performance: { summary: string; working: string[]; notWorking: string[] } | null;
   reach: { nonFollowerShare: number | null; notes: unknown };
@@ -98,6 +101,7 @@ export async function gatherEvidence(brandId: string, now = new Date()): Promise
       contentMode: true,
       audienceTimeZone: true,
       clipTaste: true,
+      ownerVoice: true,
       performanceNotes: true,
       reachNotes: true,
       nonFollowerShare: true,
@@ -162,6 +166,7 @@ export async function gatherEvidence(brandId: string, now = new Date()): Promise
       .map((row) => `${describe(row.contentItem)}${row.note ? ` (owner: ${tidy(row.note, 120)})` : ''}`)
       .filter(Boolean)
       .slice(0, 12),
+    ownerWriting: parseOwnerVoice(brand.ownerVoice) ?? undefined,
     clipTaste: parseClipTaste(brand.clipTaste),
     performance: performance ? { summary: performance.summary, working: performance.working, notWorking: performance.notWorking } : null,
     reach: { nonFollowerShare: brand.nonFollowerShare, notes: reachNotes },
@@ -249,12 +254,14 @@ export async function runMemoryPass(budgetMs: number, now = new Date()): Promise
     if (Date.now() - started > budgetMs) break;
     out.push(
       ...(await Promise.all(
-        brands.slice(index, index + 3).map((brand) =>
-          refreshBrandMemory(brand.id, now).catch((err) => {
+        brands.slice(index, index + 3).map(async (brand) => {
+          // First, so a new note on the owner's wording is part of the evidence.
+          await refreshOwnerVoice(brand.id, undefined, now);
+          return refreshBrandMemory(brand.id, now).catch((err) => {
             console.error('[brand-memory]', brand.id, err);
             return { brand: brand.id, rewritten: false, note: 'error' };
-          }),
-        ),
+          });
+        }),
       )),
     );
   }

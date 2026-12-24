@@ -1,6 +1,7 @@
 import { PLATFORMS } from '@baza/shared';
 import type { Idea, IdeaGenerator, MoodboardContext } from './idea-generator.interface.js';
 import { publicTitle } from './public-title.js';
+import { hasMaskedGap } from '../agents/owner-voice.js';
 import { ideaMemoryBrief, topicsToAvoid } from '../agents/idea-memory.js';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
@@ -126,6 +127,8 @@ export class AIIdeaGenerator implements IdeaGenerator {
     return parseIdeas(text, context.enabledPlatforms).filter((idea) => {
       const key = idea.topic.trim().toLowerCase().replace(/\s+/g, ' ');
       if (avoid.has(key) || seen.has(key)) return false;
+      // A gap copied out of one of the owner's example captions.
+      if (hasMaskedGap(`${idea.topic}\n${idea.caption}`)) return false;
       seen.add(key);
       return true;
     });

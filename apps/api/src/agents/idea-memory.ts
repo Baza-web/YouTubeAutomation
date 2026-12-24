@@ -1,5 +1,6 @@
 import { prisma } from '../prisma/client.js';
 import { loadOwnerDecisions, parseClipTaste, type ClipTaste } from './clip-taste.js';
+import { loadVoiceBrief } from './owner-voice.js';
 import { memoryBrief, parseBrandMemory } from './brand-memory.js';
 import { parsePerformanceNotes, performanceBrief, type PerformanceNotes } from './performance-learning.js';
 
@@ -31,6 +32,8 @@ export interface IdeaMemory {
   performance?: PerformanceNotes | null;
   /** The brand's shared memory (brand-memory.ts), as brief lines. */
   brand?: string[];
+  /** How the owner words titles and captions (owner-voice.ts), as brief lines. */
+  voice?: string[];
 }
 
 const MADE_TO_SHOW = 60;
@@ -60,7 +63,7 @@ export function addSkippedTopics(stored: string | null | undefined, topics: stri
 }
 
 export async function loadIdeaMemory(brandId: string): Promise<IdeaMemory> {
-  const [brand, made, decisions] = await Promise.all([
+  const [brand, made, decisions, voice] = await Promise.all([
     prisma.brand.findUnique({ where: { id: brandId }, select: { clipTaste: true, skippedTopics: true, performanceNotes: true, memory: true } }),
     prisma.contentItem.findMany({
       where: { brandId, copyOfId: null, status: { not: 'REJECTED' } },
@@ -69,6 +72,7 @@ export async function loadIdeaMemory(brandId: string): Promise<IdeaMemory> {
       select: { topic: true },
     }),
     loadOwnerDecisions(brandId, DECISIONS_TO_SHOW),
+    loadVoiceBrief(brandId).catch(() => [] as string[]),
   ]);
   return {
     made: made.map((item) => tidy(item.topic)).filter(Boolean),
@@ -78,6 +82,7 @@ export async function loadIdeaMemory(brandId: string): Promise<IdeaMemory> {
     taste: parseClipTaste(brand?.clipTaste),
     performance: parsePerformanceNotes(brand?.performanceNotes),
     brand: memoryBrief(parseBrandMemory(brand?.memory)),
+    voice,
   };
 }
 
@@ -87,6 +92,7 @@ export function ideaMemoryBrief(memory: IdeaMemory | null | undefined): string[]
   const list = (entries: string[]) => entries.map((entry) => `- ${entry}`).join('\n');
   return [
     ...(memory.brand ?? []),
+    ...(memory.voice ?? []),
     ...performanceBrief(memory.performance),
     memory.taste?.uses ? `What you have learned about this brand from the owner's decisions so far — it uses: ${memory.taste.uses}` : null,
     memory.taste?.avoids ? `…and it turns down: ${memory.taste.avoids}` : null,

@@ -220,6 +220,9 @@ model Brand {
   /// Brand memory: one page every agent reads (agents/brand-memory.ts), JSON.
   memory                String?
   memoryAt              DateTime?
+  // How the owner writes, learned from wording they changed (owner-voice.ts).
+  ownerVoice            String?
+  ownerVoiceAt          DateTime?
   memoryKey             String?
   /// Earned freedom (agents/earned-freedom.ts): the owner's opt-in, and the
   /// level the track record has earned: "ASKS" (everything waits for the
@@ -233,6 +236,7 @@ model Brand {
   nonFollowerShareAt    DateTime?
   postMeasurements  PostMeasurement[]
   agentRuns         AgentRun[]
+  ownerEdits        OwnerEdit[]
   watchdogIssues WatchdogIssue[]
   engagementTasks   EngagementTask[]
 }
@@ -321,6 +325,24 @@ model PostMeasurement {
 
 // One line per working pass of a background agent on one brand — what the
 // "on duty" strips on the brand page are read from. Old rows are pruned.
+// Wording a person changed before approving: the first version and theirs.
+// One row per video and field (CAPTION | TITLE | HOOK). See owner-voice.ts.
+model OwnerEdit {
+  id            String   @id @default(cuid())
+  brandId       String
+  brand         Brand    @relation(fields: [brandId], references: [id])
+  contentItemId String
+  field         String
+  // Null when the first version was not kept.
+  before        String?
+  after         String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([contentItemId, field])
+  @@index([brandId, updatedAt])
+}
+
 model AgentRun {
   id      String   @id @default(cuid())
   brandId String

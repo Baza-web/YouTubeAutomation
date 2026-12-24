@@ -1,5 +1,6 @@
 import type { DriveCaptionInput, DriveCaptionResult, DriveCaptionWriter } from './drive-caption-writer.interface.js';
 import { publicTitle } from './public-title.js';
+import { hasMaskedGap } from '../agents/owner-voice.js';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
@@ -87,6 +88,13 @@ export class AIDriveCaptionWriter implements DriveCaptionWriter {
   constructor(private readonly opts: AIDriveCaptionWriterOptions) {}
 
   async write(input: DriveCaptionInput): Promise<DriveCaptionResult> {
+    const result = await this.ask(input);
+    // It copied a gap out of one of the owner's examples: write it again without them.
+    if (input.voice?.length && hasMaskedGap(`${result.topic}\n${result.caption}`)) return this.ask({ ...input, voice: [] });
+    return result;
+  }
+
+  private async ask(input: DriveCaptionInput): Promise<DriveCaptionResult> {
     const system = input.audience === 'MADE_FOR_KIDS' ? `${SYSTEM_PROMPT}\n\n${KIDS_SAFETY_ADDENDUM}` : SYSTEM_PROMPT;
 
     const textPrompt = [
@@ -104,6 +112,7 @@ export class AIDriveCaptionWriter implements DriveCaptionWriter {
       input.lessons?.length
         ? `What has reached people who do not follow this brand yet — write the caption to reach them too (open with the words a buyer would search, give a reason to share or save):\n${input.lessons.join('\n')}`
         : null,
+      input.voice?.length ? input.voice.join('\n') : null,
       input.revisionNote
         ? `You already wrote a draft of this, and the studio's manager flagged it: "${input.revisionNote}" — write a corrected version that actually addresses that.`
         : null,
@@ -128,7 +137,7 @@ export class AIDriveCaptionWriter implements DriveCaptionWriter {
       },
       body: JSON.stringify({
         model: this.opts.model ?? 'claude-sonnet-5-5',
-        max_tokens: 800,
+        max_tokens: 1200,
         thinking: { type: 'between_tools' },
         system,
         messages: [{ role: 'user', content }],

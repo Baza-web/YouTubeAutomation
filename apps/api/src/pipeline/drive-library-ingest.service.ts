@@ -1,4 +1,5 @@
 import { loadReachBrief } from '../agents/reach-agent.js';
+import { loadVoiceBrief } from '../agents/owner-voice.js';
 import type { Audience, Platform } from '@baza/shared';
 import { prisma } from '../prisma/client.js';
 import { BrandScopedContentRepository } from '../common/tenancy/brand-scoped.repository.js';
@@ -103,8 +104,11 @@ export class DriveLibraryIngestService {
 
     // What has reached non-followers on this brand so far (reach-agent.ts). Best effort.
     const lessons = await loadReachBrief(this.brandId).catch(() => [] as string[]);
+    // How the owner words things, from the captions and titles they changed (owner-voice.ts). Best effort.
+    const voice = await loadVoiceBrief(this.brandId).catch(() => [] as string[]);
     const draft = await this.captionWriter.write({
       lessons,
+      voice,
       fileName: claimed.fileName,
       folderName: claimed.folderName,
       niche: this.brandNiche,
@@ -180,6 +184,7 @@ export class DriveLibraryIngestService {
         previewFrames,
         revisionNote: review.feedback,
         lessons,
+        voice,
       });
       topic = revised.topic;
       caption = revised.caption;

@@ -120,6 +120,7 @@ import { TIKTOK_HAND_STATUSES, tiktokFileName, tiktokHandPostedAt } from './tikt
 import { parseClipEdit } from './clip-edit-types';
 import { Icon, PlatformMarks, type IconName } from './icons';
 import { TalkPanel } from './talk-panel';
+import { VoicePanel } from './voice-panel';
 import { Can, DecidedBy, GatedForm } from './gate';
 import type { EngagementTask } from '@prisma/client';
 import { SubmitButton, AutoRefresh, CopyLink } from './ui';
@@ -151,6 +152,7 @@ export function BrandEngine({
   reachAgent = null,
   engageAgent = null,
   managerAgent = null,
+  voice = null,
   talk = null,
   parkedClips = 0,
   driveScan = null,
@@ -181,6 +183,8 @@ export function BrandEngine({
   engageAgent?: AgentStatus | null;
   /** The manager agent's notes: memory rewrites and earned-freedom changes. */
   managerAgent?: AgentStatus | null;
+  /** What the writers learned from the owner's own wording. */
+  voice?: Awaited<ReturnType<typeof import('@baza/api').ownerVoiceView>> | null;
   talk?: { open: EngagementTask[]; recent: EngagementTask[]; outreachToday: number; outreachCap: number; autoEngage: boolean; autoPerDay: number; payoff: Awaited<ReturnType<typeof import('@baza/api').commentPayoff>> | null } | null;
   /** Human Studio: Drive clips set aside by "Reshuffle", waiting for their turn to come back (page.tsx counts them). */
   parkedClips?: number;
@@ -606,6 +610,7 @@ export function BrandEngine({
         )}
 
         <ManagerSection brand={brand} status={managerAgent} canAct={isHumanStudio} />
+        {voice && <VoicePanel view={voice} updated={voice.at ? ago(voice.at) : null} />}
 
         {isAiStudio && (
           <AgentStrip

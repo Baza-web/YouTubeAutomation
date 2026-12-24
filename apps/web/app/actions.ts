@@ -24,6 +24,10 @@ import {
   AI_STUDIO_LIMIT,
   endReshuffleFill,
   refreshClipTaste,
+  recordOwnerEdit,
+  refreshOwnerVoice,
+  loadVoiceBrief,
+  parseReachCheck,
   requeueOffTopicDriveClip,
   postEngagementTask,
   reviewAndPostForBrand,
@@ -519,6 +523,7 @@ export async function regenerateDriveClip(formData: FormData) {
       trimStartSeconds || trimEndSeconds
         ? ` · trimmed to ${trimStartSeconds ?? 0}s–${trimEndSeconds ?? 'end'}`
         : '';
+    await learnWording(contentItem!, { hook: hookOverlay });
     await logActivity(
       id,
       'Video Editor',
@@ -878,6 +883,7 @@ export async function saveClipEdit(id: string, input: ClipEdit): Promise<{ error
     ]
       .filter(Boolean)
       .join(' \u00b7 ');
+    await learnWording(contentItem, { hook: edit.text });
     await logActivity(id, 'Video Editor', 'Edited by hand in the clip editor', detail);
   } catch (err) {
     console.error('[saveClipEdit] render failed', err);
@@ -1127,6 +1133,7 @@ export async function editContent(formData: FormData) {
       ...(captionField === null ? {} : { caption: String(captionField).trim().slice(0, MAX_CAPTION_CHARS) }),
       ...(scriptChanged ? { scriptText } : {}),
     });
+    await learnWording(contentItem!, { title: topic, ...(captionField === null ? {} : { caption: String(captionField) }) });
     await logActivity(id, 'CEO', scriptChanged ? 'Edited the script by hand' : 'Edited the topic by hand', topic);
     if (scriptChanged) {
       await pipeline.render(id);
@@ -1156,6 +1163,25 @@ async function captionFrames(item: { rawAssetPath: string | null }): Promise<Buf
   return Promise.race([work, new Promise<Buffer[]>((resolve) => setTimeout(() => resolve([]), 15_000))]);
 }
 
+/**
+ * Keeps wording a person changed on a waiting video, so the writers can learn
+ * from it (agents/owner-voice.ts). `item` is the video as it was before the
+ * save. Never fails a save; the style note is rewritten after the reply.
+ */
+async function learnWording(
+  item: { id: string; brandId: string; topic: string; caption: string | null; hookOverlay: string | null; reachCheck: string | null },
+  now: { title?: string; caption?: string; hook?: string },
+): Promise<void> {
+  const reach = parseReachCheck(item.reachCheck);
+  const base = { brandId: item.brandId, contentItemId: item.id };
+  const kept = await Promise.all([
+    now.title === undefined ? false : recordOwnerEdit({ ...base, field: 'TITLE', before: item.topic, after: now.title }),
+    now.caption === undefined ? false : recordOwnerEdit({ ...base, field: 'CAPTION', before: item.caption, after: now.caption, suggested: reach?.caption }),
+    now.hook === undefined ? false : recordOwnerEdit({ ...base, field: 'HOOK', before: item.hookOverlay, after: now.hook, suggested: reach?.hookLine }),
+  ]);
+  if (kept.some(Boolean)) after(() => refreshOwnerVoice(item.brandId).then(() => undefined));
+}
+
 /** Loads a waiting item for one of the caption actions, enforcing brand ownership and that it is still awaiting approval. */
 async function loadItemForCaption(id: string) {
   const contentItem = id ? await prisma.contentItem.findUnique({ where: { id } }) : null;
@@ -1183,7 +1209,11 @@ export async function regenerateCaption(formData: FormData) {
 
   let failure: string | null = null;
   try {
-    const [moodboard, previewFrames] = await Promise.all([moodboardService.get(brand.id), captionFrames(contentItem)]);
+    const [moodboard, previewFrames, voice] = await Promise.all([
+      moodboardService.get(brand.id),
+      captionFrames(contentItem),
+      loadVoiceBrief(brand.id).catch(() => [] as string[]),
+    ]);
     const caption = await rewriteCaption({
       ownerNotes: notes,
       currentCaption: contentItem.caption,
@@ -1194,6 +1224,7 @@ export async function regenerateCaption(formData: FormData) {
       contentPillars: moodboard ? (JSON.parse(moodboard.contentPillars) as string[]) : [],
       platform: contentItem.platform as Platform,
       previewFrames,
+      voice,
     });
     const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
     // Keep the Drive folder's product code as the last line (owner's rule — folder-tag.ts).
@@ -1214,13 +1245,14 @@ export async function saveCaption(formData: FormData) {
   const id = String(formData.get('id') ?? '');
   // Browsers send a textarea's line breaks as CRLF; store plain newlines so the post reads the same everywhere.
   const caption = String(formData.get('caption') ?? '').replace(/\r\n?/g, '\n').trim().slice(0, MAX_CAPTION_CHARS);
-  const { brand } = await loadItemForCaption(id);
+  const { contentItem, brand } = await loadItemForCaption(id);
   const back = `/brands/${brand.slug}`;
 
   let failure: string | null = null;
   try {
     const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
     await contentRepo.update(id, { caption });
+    await learnWording(contentItem, { caption });
     await logActivity(id, 'CEO', 'Wrote the caption by hand', caption.slice(0, 200));
   } catch (err) {
     failure = err instanceof Error ? err.message : String(err);
