@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   openGraph: {
     title,
     description,
-    images: [{ url: '/share.jpg', width: 1200, height: 630, alt: 'A row of dark upright screens, each with a play sign. The middle one glows turquoise.' }],
+    images: [{ url: '/share-screens.jpg', width: 1200, height: 630, alt: 'Five phones showing the Content Engine: dashboard, clip editor, two videos waiting for a yes or no, and the schedule.' }],
   },
   twitter: { card: 'summary_large_image' },
 };
