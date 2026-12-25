@@ -1,9 +1,20 @@
 import type { Metadata } from 'next';
 import './globals.css';
 
+const title = 'Baza Content Engine';
+const description = 'Multi-brand AI content pipeline — intake to publish.';
+
 export const metadata: Metadata = {
-  title: 'Baza Content Engine',
-  description: 'Multi-brand AI content pipeline — intake to publish.',
+  metadataBase: new URL('https://youtube.baza-boutique.com'),
+  title,
+  description,
+  // The picture that shows when someone shares the link.
+  openGraph: {
+    title,
+    description,
+    images: [{ url: '/share.jpg', width: 1200, height: 630, alt: 'A row of dark upright screens, each with a play sign. The middle one glows turquoise.' }],
+  },
+  twitter: { card: 'summary_large_image' },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
