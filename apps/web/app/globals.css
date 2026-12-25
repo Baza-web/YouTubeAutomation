@@ -2248,17 +2248,6 @@ body::before {
   flex: none;
 }
 
-.site-logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: #04121a;
-  background: linear-gradient(135deg, #5ef2c8, #a78bfa 60%, #e879f9);
-  box-shadow: 0 0 22px -4px rgba(94, 242, 200, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.55);
-}
-
 .site-wordmark {
   font-family: 'Space Grotesk', system-ui, sans-serif;
   font-weight: 700;
@@ -7692,3 +7681,28 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
 .twin-note a { display: inline-block; padding: 0.35rem 0.3rem; margin: -0.35rem 0; font-weight: 600; }
 .swipe-twin { display: flex; align-items: flex-start; gap: 0.4rem; margin: 0.2rem 0 0.4rem; color: var(--warn); font-size: 0.88rem; line-height: 1.4; }
 .swipe-twin .icon { flex: none; margin-top: 0.15rem; }
+
+/* ---------- Signing in (sign-in-page.tsx) ---------- */
+.signin { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); min-height: 100dvh; margin: -16px; }
+.signin p { margin: 0; }
+.signin-side { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; overflow: hidden; padding: clamp(28px, 4vw, 60px); background: #03040f; }
+.signin-say { max-width: 12em; font: 600 clamp(38px, 4.6vw, 68px)/1.03 'Space Grotesk', system-ui, sans-serif; letter-spacing: -.03em; text-wrap: balance; }
+.signin-say + p { max-width: 34em; margin-top: 18px; color: #c3c8ea; font-size: 17px; line-height: 1.6; }
+.signin-side img { display: block; width: calc(100% + 2 * clamp(28px, 4vw, 60px)); max-width: none; height: auto; margin: 0 calc(-1 * clamp(28px, 4vw, 60px)) calc(-1 * clamp(28px, 4vw, 60px)); -webkit-mask-image: linear-gradient(transparent, #000 14%); mask-image: linear-gradient(transparent, #000 14%); }
+.signin-form { align-self: center; justify-self: center; width: min(400px, 100%); padding: 32px 24px; }
+.signin-form h1 { margin: 0 0 8px; font-size: 36px; line-height: 1.1; }
+.signin-form > p { color: #c3c8ea; line-height: 1.6; }
+.signin-form form { display: grid; margin: 26px 0 22px; }
+.signin-form label { margin-bottom: 7px; color: var(--fg); font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.signin-form input:not([type='hidden']):not(:focus) { border-color: #6670ad; }
+.signin-form input:not([type='hidden']) { width: 100%; min-height: 48px; margin-bottom: 18px; font-size: 16px; }
+.signin-form button { min-height: 50px; font-size: 16px; }
+.signin-form :is(.error-banner, .notice-banner) { margin: 18px 0 0; }
+@media (max-width: 860px) {
+  .signin { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .signin-side { gap: 18px; padding-block: 24px 0; }
+  .signin-say { font-size: 35px; }
+  .signin-say + p { font-size: 16px; }
+  .signin-side img { margin-bottom: 0; aspect-ratio: 2.4; object-fit: cover; object-position: 50% 30%; }
+  .signin-form { padding: 28px 28px 48px; }
+}
