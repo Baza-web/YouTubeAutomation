@@ -7685,10 +7685,18 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
 /* ---------- Signing in (sign-in-page.tsx) ---------- */
 .signin { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); min-height: 100dvh; margin: -16px; }
 .signin p { margin: 0; }
-.signin-side { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; overflow: hidden; padding: clamp(28px, 4vw, 60px); background: #03040f; }
+.signin-side { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; overflow: hidden; padding: clamp(28px, 4vw, 60px); background: radial-gradient(70% 55% at 50% 72%, #15405a 0, #0b1d38 46%, transparent 78%), #03040f; }
 .signin-say { max-width: 12em; font: 600 clamp(38px, 4.6vw, 68px)/1.03 'Space Grotesk', system-ui, sans-serif; letter-spacing: -.03em; text-wrap: balance; }
 .signin-say + p { max-width: 34em; margin-top: 18px; color: #c3c8ea; font-size: 17px; line-height: 1.6; }
-.signin-side img { display: block; width: calc(100% + 2 * clamp(28px, 4vw, 60px)); max-width: none; height: auto; margin: 0 calc(-1 * clamp(28px, 4vw, 60px)) calc(-1 * clamp(28px, 4vw, 60px)); -webkit-mask-image: linear-gradient(transparent, #000 14%); mask-image: linear-gradient(transparent, #000 14%); }
+.signin-say b { display: block; font-weight: inherit; }
+.signin-say span { color: var(--accent); }
+.signin-side > a { align-self: flex-start; max-width: 100%; color: inherit; text-decoration: none; }
+.signin-deck { position: relative; align-self: center; width: min(300px, 36vh); aspect-ratio: 5 / 6; margin: 20px 0 24px; }
+.signin-deck img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 24px; object-fit: cover; box-shadow: 0 30px 70px #0009; }
+.signin-deck img:nth-child(1) { transform: translate(-54px, 20px) rotate(-11deg) scale(.87); filter: brightness(.45); }
+.signin-deck img:nth-child(2) { transform: translate(44px, 14px) rotate(7deg) scale(.93); filter: brightness(.6); }
+.signin-deck img:nth-child(3) { transform: rotate(-4deg); outline: 3px solid var(--accent); box-shadow: 0 0 70px #35d6ee59, 0 30px 70px #000a; }
+.signin-deck b { position: absolute; top: -22px; right: -20px; padding: 2px 18px; border: 4px solid; border-radius: 12px; background: #04121a; color: var(--accent); font: 700 32px/1.3 'Space Grotesk', system-ui, sans-serif; transform: rotate(9deg); }
 .signin-form { align-self: center; justify-self: center; width: min(400px, 100%); padding: 32px 24px; }
 .signin-form h1 { margin: 0 0 8px; font-size: 36px; line-height: 1.1; }
 .signin-form > p { color: #c3c8ea; line-height: 1.6; }
@@ -7703,6 +7711,7 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
   .signin-side { gap: 18px; padding-block: 24px 0; }
   .signin-say { font-size: 35px; }
   .signin-say + p { font-size: 16px; }
-  .signin-side img { margin-bottom: 0; aspect-ratio: 2.4; object-fit: cover; object-position: 50% 30%; }
+  .signin-side { max-height: 460px; }
+  .signin-deck { width: 190px; margin: 26px 0 0; flex: none; }
   .signin-form { padding: 28px 28px 48px; }
 }

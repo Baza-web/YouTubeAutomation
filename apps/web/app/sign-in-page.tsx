@@ -1,4 +1,5 @@
 import { EngineLogo } from './logo';
+import { YES_CARDS, cardImage } from './yes-deck';
 
 /** The sign-in page of a business and of the owner: what this is on one side, the form on the other. */
 export function SignInPage({ action, title, lead, error, notice, children, after }: {
@@ -13,12 +14,25 @@ export function SignInPage({ action, title, lead, error, notice, children, after
   return (
     <main className="signin">
       <div className="signin-side">
-        <EngineLogo size={58} />
+        <a href="/" aria-label="Baza Content Engine, front page">
+          <EngineLogo size={58} />
+        </a>
         <div>
-          <p className="signin-say">Your videos, posted for every brand</p>
-          <p>It writes the captions, picks the times and books the posts. Nothing goes out until you approve it.</p>
+          <p className="signin-say">
+            <b>
+              Say <span>yes</span>.
+            </b>{' '}
+            <b>It gets posted.</b>
+          </p>
+          <p>It writes the captions, picks the times and books the posts. You approve each video first, unless you choose Auto Post for a brand.</p>
         </div>
-        <img src="/sign-in.webp" alt="" width={1200} height={630} />
+        {/* The same three sample videos as on the front page. Decoration here, so not read out. */}
+        <div className="signin-deck" aria-hidden="true">
+          {[...YES_CARDS].reverse().map((card) => (
+            <img key={card.id} src={cardImage(card)} alt="" width={600} height={720} />
+          ))}
+          <b>Yes</b>
+        </div>
       </div>
       <div className="signin-form">
         <h1>{title}</h1>
