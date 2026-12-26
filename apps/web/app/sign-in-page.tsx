@@ -24,12 +24,12 @@ export function SignInPage({ action, title, lead, error, notice, children, after
             </b>{' '}
             <b>It gets posted.</b>
           </p>
-          <p>It writes the captions, picks the times and books the posts. You approve each video first, unless you choose Auto Post for a brand.</p>
+          <p>It writes the captions, picks the times and books the posts. You approve each video first, unless you let a brand post on its own.</p>
         </div>
-        {/* The same three sample videos as on the front page. Decoration here, so not read out. */}
+        {/* The same four sample posts as on the front page. Decoration here, so not read out. */}
         <div className="signin-deck" aria-hidden="true">
           {[...YES_CARDS].reverse().map((card) => (
-            <img key={card.id} src={cardImage(card)} alt="" width={600} height={720} />
+            <img key={card.id} src={cardImage(card)} alt="" width={640} height={800} />
           ))}
           <b>Yes</b>
         </div>

@@ -8,7 +8,7 @@ const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 /** How far a card has to be pulled before it counts as an answer. */
 const FAR = 90;
 
-/** The front page's opening: answer the sample videos, and each yes lands on its day. Nothing is saved or sent. */
+/** The front page's opening: answer the sample posts, and each yes lands on its day. Nothing is saved or sent. */
 export function TryYes({ top, ask }: { top: ReactNode; ask: ReactNode }) {
   const [at, setAt] = useState(0);
   const [booked, setBooked] = useState<string[]>([]);
@@ -22,6 +22,7 @@ export function TryYes({ top, ask }: { top: ReactNode; ask: ReactNode }) {
   const start = useRef<number | null>(null);
   const alive = useRef(true);
   const byKeys = useRef(false);
+  const buttons = useRef<HTMLDivElement>(null);
 
   const current = YES_CARDS[at];
   const done = !current;
@@ -33,15 +34,17 @@ export function TryYes({ top, ask }: { top: ReactNode; ask: ReactNode }) {
     };
   }, []);
 
-  // The tick is gone after the last card: whoever used it by keyboard is taken to the next button, not to the top.
+  // The tick is gone after the last card: whoever had it in focus is taken to the next button, not to the top of the page.
   useEffect(() => {
-    if (done && byKeys.current) againButton.current?.focus();
+    if (done && byKeys.current) againButton.current?.focus({ preventScroll: true });
   }, [done]);
 
   async function answer(yes: boolean) {
     const el = card.current;
     if (!current || !el || busy) return;
     setBusy(true);
+    // Screen readers and voice control press without a key: what counts is that the button is in focus.
+    if (buttons.current?.contains(document.activeElement)) byKeys.current = true;
     const from = el.getBoundingClientRect();
     const slot = slots.current[current.day]?.getBoundingClientRect();
     const now = `translate(${pull}px, 0) rotate(${-4 + pull / 18}deg)`;
@@ -76,15 +79,15 @@ export function TryYes({ top, ask }: { top: ReactNode; ask: ReactNode }) {
   }
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (busy || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (busy || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
     start.current = e.clientX;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent) => {
-    if (start.current !== null && !busy) setPull(e.clientX - start.current);
+    if (e.isPrimary && start.current !== null && !busy) setPull(e.clientX - start.current);
   };
-  const up = () => {
-    if (start.current === null) return;
+  const up = (e: PointerEvent) => {
+    if (!e.isPrimary || start.current === null) return;
     start.current = null;
     if (Math.abs(pull) > FAR) void answer(pull > 0);
     else setPull(0);
@@ -106,16 +109,16 @@ export function TryYes({ top, ask }: { top: ReactNode; ask: ReactNode }) {
             <b>It gets posted.</b>
           </h1>
           <p className={s.lead}>
-            The Content Engine writes the captions, picks the times and books the posts for every brand you run. You approve each video first, unless you choose Auto Post for a brand.
+            The Content Engine writes the captions, picks the times and books the posts for every brand you run. You approve each video first, unless you let a brand post on its own.
           </p>
           <div className={s.acts}>{ask}</div>
         </div>
 
-        <div className={s.try} role="group" aria-label="Try it with three sample videos">
+        <div className={s.try} role="group" aria-label="Try it with four sample posts">
           <div className={s.deck}>
             {done ? (
               <div className={s.done}>
-                <p>{booked.length === 0 ? 'Three times no. So nothing goes out.' : booked.length === 3 ? 'Three times yes. Your week is booked.' : 'Only your yes goes out. The rest stays here.'}</p>
+                <p>{booked.length === 0 ? 'Four times no. So nothing goes out.' : booked.length === YES_CARDS.length ? 'Four times yes. Your week is booked.' : 'Only your yes goes out. The rest stays here.'}</p>
                 <button ref={againButton} type="button" className={`${s.btn} ${s.line}`} onClick={again}>
                   Try again
                 </button>
@@ -129,12 +132,12 @@ export function TryYes({ top, ask }: { top: ReactNode; ask: ReactNode }) {
                   <div
                     key={c.id}
                     ref={front ? card : undefined}
-                    className={`${s.card} ${front ? s.front : depth === 1 ? s.second : s.third}`}
+                    className={`${s.card} ${front ? s.front : depth === 1 ? s.second : depth === 2 ? s.third : s.waiting}`}
                     style={{ zIndex: 10 - depth, ...(front && pull ? { transform: `translate(${pull}px, 0) rotate(${-4 + pull / 18}deg)`, transition: 'none' } : {}) }}
                     aria-hidden={front ? undefined : true}
                     {...(front ? { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: cancel } : {})}
                   >
-                    <img src={cardImage(c)} alt={front ? `${c.title}. ${c.alt}` : ''} width={600} height={720} draggable={false} />
+                    <img src={cardImage(c)} alt={front ? `${c.title}. ${c.alt}` : ''} width={640} height={800} draggable={false} />
                     {front && (pull > 30 || pull < -30) && <span className={`${s.stamp} ${pull < 0 ? s.nope : ''}`}>{pull > 0 ? 'Yes' : 'No'}</span>}
                   </div>
                 );
@@ -142,7 +145,7 @@ export function TryYes({ top, ask }: { top: ReactNode; ask: ReactNode }) {
             )}
           </div>
           {!done && (
-            <div className={s.answer}>
+            <div ref={buttons} className={s.answer}>
               <button type="button" className={s.no} aria-label={`No to “${current.title}”`} aria-disabled={busy} onClick={() => answer(false)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />
@@ -159,7 +162,7 @@ export function TryYes({ top, ask }: { top: ReactNode; ask: ReactNode }) {
       </div>
 
       <p className={s.said} aria-live="polite">
-        {said || 'Three sample videos. Tap the tick or swipe right, and watch the week fill up.'}
+        {said || 'Four sample posts. Tap the tick or swipe right, and the week fills up.'}
       </p>
       <ol className={s.week} aria-label="The week">
         {DAYS.map((day, i) => {
@@ -177,7 +180,7 @@ export function TryYes({ top, ask }: { top: ReactNode; ask: ReactNode }) {
               </span>
               {post && (
                 <>
-                  <img src={cardImage(post)} alt={post.title} width={600} height={720} />
+                  <img src={cardImage(post)} alt={post.title} width={640} height={800} />
                   <b>{post.time}</b>
                 </>
               )}

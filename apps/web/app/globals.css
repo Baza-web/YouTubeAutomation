@@ -7691,11 +7691,12 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
 .signin-say b { display: block; font-weight: inherit; }
 .signin-say span { color: var(--accent); }
 .signin-side > a { align-self: flex-start; max-width: 100%; color: inherit; text-decoration: none; }
-.signin-deck { position: relative; align-self: center; width: min(300px, 36vh); aspect-ratio: 5 / 6; margin: 20px 0 24px; }
+.signin-deck { position: relative; align-self: center; width: min(300px, 36vh); aspect-ratio: 4 / 5; margin: 20px 0 24px; }
 .signin-deck img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 24px; object-fit: cover; box-shadow: 0 30px 70px #0009; }
-.signin-deck img:nth-child(1) { transform: translate(-54px, 20px) rotate(-11deg) scale(.87); filter: brightness(.45); }
-.signin-deck img:nth-child(2) { transform: translate(44px, 14px) rotate(7deg) scale(.93); filter: brightness(.6); }
-.signin-deck img:nth-child(3) { transform: rotate(-4deg); outline: 3px solid var(--accent); box-shadow: 0 0 70px #35d6ee59, 0 30px 70px #000a; }
+.signin-deck img:nth-child(1) { display: none; }
+.signin-deck img:nth-child(2) { transform: translate(-54px, 20px) rotate(-11deg) scale(.87); filter: brightness(.45); }
+.signin-deck img:nth-child(3) { transform: translate(44px, 14px) rotate(7deg) scale(.93); filter: brightness(.6); }
+.signin-deck img:nth-child(4) { transform: rotate(-4deg); outline: 3px solid var(--accent); box-shadow: 0 0 70px #35d6ee59, 0 30px 70px #000a; }
 .signin-deck b { position: absolute; top: -22px; right: -20px; padding: 2px 18px; border: 4px solid; border-radius: 12px; background: #04121a; color: var(--accent); font: 700 32px/1.3 'Space Grotesk', system-ui, sans-serif; transform: rotate(9deg); }
 .signin-form { align-self: center; justify-self: center; width: min(400px, 100%); padding: 32px 24px; }
 .signin-form h1 { margin: 0 0 8px; font-size: 36px; line-height: 1.1; }

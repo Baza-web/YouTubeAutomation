@@ -43,7 +43,7 @@ export function FrontPage() {
         <section className={s.step}>
           <div>
             <h2>See the whole week</h2>
-            <p>Every brand has its own schedule. Hold a post and drag it to another day.</p>
+            <p>Every brand has its own schedule. Hold a post by its mark and drag it to another day.</p>
           </div>
           <Phone src="/front/screen-schedule.webp" alt="One brand's schedule on a phone: seven days, and the posts that go out on them." />
         </section>
