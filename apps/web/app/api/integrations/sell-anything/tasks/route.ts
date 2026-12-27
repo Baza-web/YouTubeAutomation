@@ -45,14 +45,45 @@ export async function POST(request: Request) {
   if (existing) return NextResponse.json({ jobId: existing.externalTaskId, status: existing.status, duplicate: true }, { status: 200 });
 
   try {
-    const created = await prisma.sellAnythingTask.create({
-      data: {
-        externalTaskId, brandId: brand.id, title, instruction,
-        risk: typeof task.risk === 'string' ? task.risk : 'LOW',
-        status: 'RECEIVED', payload: raw,
-      },
+    const created = await prisma.$transaction(async (tx) => {
+      const job = await tx.sellAnythingTask.create({
+        data: {
+          externalTaskId, brandId: brand.id, title, instruction,
+          risk: typeof task.risk === 'string' ? task.risk : 'LOW',
+          status: 'IN_PROGRESS', payload: raw,
+        },
+      });
+      const contentItem = await tx.contentItem.create({
+        data: {
+          brandId: brand.id,
+          platform: 'INSTAGRAM',
+          topic: '[SELL-ANYTHING-TASK:' + externalTaskId + '] ' + title,
+          caption: instruction,
+          status: 'IDEA',
+          madeForKids: false,
+        },
+      });
+      const result = {
+        contentItemId: contentItem.id,
+        contentStatus: contentItem.status,
+        productionQueue: 'HUMAN_STUDIO_IDEAS',
+        previewReady: false,
+        note: 'Creative brief has entered the Human Studio Ideas queue. A human editor must prepare and review media before approval or publishing.',
+      };
+      await tx.sellAnythingTask.update({
+        where: { id: job.id },
+        data: { status: 'DRAFT_READY', result: JSON.stringify(result) },
+      });
+      return { job, contentItem, result };
     });
-    return NextResponse.json({ jobId: created.externalTaskId, status: created.status, accepted: true }, { status: 202 });
+    return NextResponse.json({
+      jobId: created.job.externalTaskId,
+      status: 'DRAFT_READY',
+      contentItem: { id: created.contentItem.id, status: created.contentItem.status },
+      result: created.result,
+      accepted: true,
+      message: 'Creative brief entered the Human Studio Ideas queue. No media was rendered and nothing was published.',
+    }, { status: 202 });
   } catch (error) {
     const raced = await prisma.sellAnythingTask.findUnique({ where: { externalTaskId } });
     if (raced) return NextResponse.json({ jobId: raced.externalTaskId, status: raced.status, duplicate: true }, { status: 200 });
