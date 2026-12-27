@@ -2246,3 +2246,14 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - Shows campaign/image/Drive/publish counters and an honest empty state.
 - This increment is a production brief and source-media preview; it does not render MP4s, import files into Drive, schedule or publish posts. No DB migration required.
 - Spec: `docs/phase1p-listing-to-video-studio.md`.
+
+
+## Phase 1Q — Marketplace video draft generation: **pipeline handoff implemented**
+
+- Added server action `createMarketplaceVideoDraft` with brand ownership, campaign state, seller consent, no-publishing policy and platform allowlist checks.
+- Builds a truthful video brief from public listing details and seller-approved caption; forbids invented product claims and private contact disclosures.
+- Uses the existing Human Studio pipeline: intake → AI script → renderer → submit for human approval.
+- Added Generate video draft action on eligible campaign cards in Marketplace Studio.
+- This invokes the existing renderer; it does not yet guarantee use of listing source photos as animated frames. Actual source-photo animation, Drive media import, voiceover language controls and multi-aspect exports remain future work.
+- No automatic posting or Drive upload. No database migration.
+- Spec: `docs/phase1q-marketplace-video-rendering.md`.
