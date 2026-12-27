@@ -2268,3 +2268,14 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - Requires BLOB_READ_WRITE_TOKEN and eligible public image references. No actual render/video has been produced in this implementation session.
 - This is photo animation via FFmpeg, not generative AI image-to-video. No audio, Drive upload or auto-publishing.
 - Spec: `docs/phase1r-photo-to-video-renderer.md`.
+
+
+## Phase 1S — Premium Listing Showcase Template Engine: **implemented; live render validation pending**
+
+- Added reusable category-specific creative templates: Automotive Premiere, Property Signature, Luxury Atelier, Tech Focus, Food Story, Business Stockroom and Marketplace Essential.
+- Renderer now adds template-specific kicker, accent, dark panel, listing title and metadata; uses the campaign's listing price and public city/district when present.
+- Marketplace Studio identifies the selected template and category in the rendered video preview.
+- Unknown category values safely fall back to Marketplace Essential; common category aliases are mapped in the intake action.
+- No database migration. Seller consent and human-review-only publishing controls retained.
+- Still pending: full structured vehicle/property feature cards, brand kits, voiceover/music, Google Drive delivery, social scheduling and an actual render validation using configured Vercel Blob credentials.
+- Spec: `docs/phase1s-premium-showcase-templates.md`.
