@@ -89,3 +89,31 @@ Cadence: weekdays; short-form videos Monday, Wednesday and Friday; carousel/stat
 ## No silent activation
 
 Do not create a brand under a demo account, connect another brand's social accounts, use another brand's Drive folders, enable Auto Post, or publish any content without the owner's explicit approval.
+
+
+## Listing-led content packages (Prime Marina / RealityOS presentation logic)
+
+The Content Engine should support selected, seller-approved marketplace listings as source material for social campaigns. The listing's own public presentation is the source of truth; AI must not invent facts, prices, availability, condition, specifications or claims.
+
+For each eligible listing, prepare:
+- Reel/story concept and short script.
+- Carousel outline and platform-specific captions.
+- Approved hero image/video and optional gallery selection.
+- Verified public facts and seller-approved selling points.
+- Sinhala, Tamil and English caption drafts where useful; translations need human review.
+- CTA linking to the exact public listing through a campaign-attributed deep link.
+- Human Studio preview, edit and approval record.
+
+Eligibility gates: seller opted in to official social featuring; listing is approved, active and not expired; media rights are confirmed; content passes moderation; private contact details and home addresses are excluded from public creative.
+
+Publishing flow: AI prepares draft → human editor reviews media/facts/language → owner approves → scheduler queues → authorized Sellanything.lk account publishes → post URL and performance are linked to the listing campaign.
+
+Keep two separate streams:
+1. Official Sellanything.lk channels: curated listings and platform education, with seller consent and editorial approval.
+2. Optional seller-owned campaigns: prepared for the seller's own channels as a later service, clearly separated from official brand publishing.
+
+Never turn on unattended posting for marketplace listing campaigns. Keep Human Studio mode and human approval.
+
+## Creative reference: rich listing presentation
+
+A car or other premium listing can be turned into a short social story using its premium listing presentation: strong hero visual, verified headline facts, selected specifications, seller identity/verification and one clear CTA. The social post should invite the viewer into the full listing page; it must not try to cram every detail into the post.
