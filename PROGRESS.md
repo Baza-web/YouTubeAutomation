@@ -2212,3 +2212,17 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - Signals, strongest first: same file, same title, same carat weight (plus a shared word), nearly the same title. Two different weights are never a match. It does not look at the pictures.
 - It only points. Approving, moving and cancelling stay with the person. The hourly watchdog still reports exact repeats that are already booked.
 - Code: `apps/api/src/schedule/double-booking.ts` (`test:double-booking`). No database change.
+
+
+## Phase 1N — Sell Anything receiver: **built; awaiting secure configuration and live verification**
+
+- Added POST `/api/integrations/sell-anything/ingest` in the Human Studio web app.
+- HMAC-SHA256 signature validation over timestamp + raw request body, constant-time compare, five-minute replay window, strict Zod payload validation, 20 KB request cap, event/idempotency header binding.
+- Registers/uses a separate `Sell Anything.lk` brand (`sell-anything`) under the Human Studio house account, GENERAL audience, DRIVE_LIBRARY mode; does not reuse Tiny Tunes Studio or Gem & Glow.
+- Receives listing campaign as an `IDEA` only. No approval, scheduling, Drive file transfer, or publishing occurs.
+- Consent and `publishingAuthorized:false` are required; payload schema excludes seller contact details and media binaries.
+- Duplicate detection returns existing content item for the same stable idempotency key.
+- No schema migration required; no real integration request tested yet.
+- Environment variable `SELL_ANYTHING_INGEST_SECRET` must be set in the Human Studio Vercel project and match `CONTENT_ENGINE_SHARED_SECRET` in Sell Anything. Receiver returns 503 until configured.
+- Remaining: deploy, configure secrets, test accepted request + replay + invalid signature + expired timestamp + missing consent, then select the Sell Anything brand's Drive folder separately.
+- Evidence/spec: `docs/phase1m-sell-anything-receiver.md`.
