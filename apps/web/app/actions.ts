@@ -70,6 +70,7 @@ import {
   coverFromVideo,
   resolveFfmpegPath,
   uploadCoverPhoto,
+  renderListingPhotoVideo,
 } from '@baza/api';
 import type { MoveResult, ApprovalDestination, ConnectablePlatform, MoodboardContext, OverlayPlacementInput, Permission } from '@baza/api';
 import { currentViewer, refusal, requirePermission, resolveRequestAccountId } from '../lib/account-context';
@@ -2244,4 +2245,23 @@ export async function createMarketplaceVideoDraft(formData:FormData){
  try{let item=await pipeline.intake(prompt,platform);item=await pipeline.generateScript(item.id);item=await pipeline.render(item.id);await pipeline.submitForApproval(item.id);await logActivity(item.id,'CEO','Created from Sell Anything marketplace campaign',String(manifest.listing?.title??topic));}
  catch(err){redirect('/brands/sell-anything/marketplace-studio?error='+encodeURIComponent(err instanceof Error?err.message:'Video rendering failed'));}
  revalidatePath('/brands/sell-anything/marketplace-studio');revalidatePath('/brands/sell-anything');redirect('/brands/sell-anything#review');
+}
+
+/** Renders a real photo-based marketplace showcase from seller-approved public listing images. */
+export async function renderMarketplacePhotoShowcase(formData:FormData){
+ const sourceId=String(formData.get('sourceId')??'');const aspect=String(formData.get('aspect')??'9:16');
+ if(!sourceId||!['9:16','1:1','16:9'].includes(aspect))redirect('/brands/sell-anything/marketplace-studio?error=Invalid+showcase+request');
+ const source=await prisma.contentItem.findUnique({where:{id:sourceId}});if(!source||!source.topic.startsWith('[SELL-ANYTHING:'))redirect('/brands/sell-anything/marketplace-studio?error=Campaign+not+found');
+ const brand=await brandService.getById(source.brandId);await assertOwnsBrand(brand,'edit');if(brand.slug!=='sell-anything'||source.status!=='IDEA')redirect('/brands/sell-anything/marketplace-studio?error=Only+new+campaign+ideas+can+be+rendered');
+ let manifest:any;try{manifest=JSON.parse(source.scriptText??'{}')}catch{redirect('/brands/sell-anything/marketplace-studio?error=Invalid+media+manifest')}
+ if(manifest?.source!=='Sell Anything.lk'||manifest?.consent?.sellerGranted!==true||manifest?.policy?.publishingAuthorized!==false)redirect('/brands/sell-anything/marketplace-studio?error=Seller+consent+is+required');
+ const refs=Array.isArray(manifest.media)?manifest.media.slice(0,8):[];if(!refs.length)redirect('/brands/sell-anything/marketplace-studio?error=No+listing+photos+available');
+ const photos=[] as {bytes:Buffer;altText:string}[];let total=0;
+ for(const ref of refs){let url:URL;try{url=new URL(ref.url)}catch{continue}if(url.protocol!=='https:'||url.username||url.password||!(url.hostname.endsWith('.public.blob.vercel-storage.com')||url.hostname==='sell-anything.baza-boutique.com'))continue;
+  try{const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(12000)});if(!response.ok)continue;const type=response.headers.get('content-type')||'';if(!/^image\/(jpeg|png|webp)$/.test(type))continue;const len=Number(response.headers.get('content-length')||0);if(len>8*1024*1024)continue;const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>8*1024*1024||total+bytes.length>32*1024*1024)continue;const valid=(type.includes('jpeg')&&bytes[0]===0xff&&bytes[1]===0xd8)||(type.includes('png')&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))||(type.includes('webp')&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP');if(!valid)continue;photos.push({bytes,altText:String(ref.altText||manifest.listing?.title||'Listing photo')});total+=bytes.length;}catch{}
+ }
+ if(!photos.length)redirect('/brands/sell-anything/marketplace-studio?error=No+eligible+public+listing+photos+could+be+retrieved');
+ try{const result=await renderListingPhotoVideo({brandSlug:brand.slug,contentId:source.id,title:String(manifest.listing?.title||'Sell Anything listing'),subtitle:[manifest.listing?.city,manifest.listing?.district].filter(Boolean).join(', '),photos,aspect:aspect as '9:16'|'1:1'|'16:9'});if(!result.url)redirect('/brands/sell-anything/marketplace-studio?error=Video+rendered+but+Blob+storage+is+not+configured');manifest.photoShowcase={url:result.url,aspect:result.aspect,seconds:result.seconds,bytes:result.bytes,createdAt:new Date().toISOString(),humanApprovalRequired:true,published:false};await prisma.contentItem.update({where:{id:source.id},data:{scriptText:JSON.stringify(manifest)}});await logActivity(source.id,'CEO','Rendered listing photo showcase',result.aspect+' · '+photos.length+' photos');}
+ catch(err){redirect('/brands/sell-anything/marketplace-studio?error='+encodeURIComponent(err instanceof Error?err.message:'Photo showcase render failed'));}
+ revalidatePath('/brands/sell-anything/marketplace-studio');redirect('/brands/sell-anything/marketplace-studio');
 }
