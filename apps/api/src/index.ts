@@ -173,3 +173,6 @@ export type { ManagerBriefBody } from './agents/manager-brief.js';
 
 export { renderListingPhotoVideo } from './render/listing-photo-video.js';
 export type { ListingPhoto } from './render/listing-photo-video.js';
+
+export { listingShowcaseTemplate, listingShowcaseCategories } from './render/listing-showcase-templates.js';
+export type { ListingShowcaseCategory, ListingShowcaseTemplate } from './render/listing-showcase-templates.js';
