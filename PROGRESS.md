@@ -2257,3 +2257,14 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - This invokes the existing renderer; it does not yet guarantee use of listing source photos as animated frames. Actual source-photo animation, Drive media import, voiceover language controls and multi-aspect exports remain future work.
 - No automatic posting or Drive upload. No database migration.
 - Spec: `docs/phase1q-marketplace-video-rendering.md`.
+
+
+## Phase 1R — Real listing photo-to-video renderer: **implemented; live render validation pending**
+
+- Added FFmpeg-based listing photo renderer with slow zoom/pan motion, crop-to-fill, title overlay, H.264 MP4 output, 30 fps and 9:16 / 1:1 / 16:9 aspect ratios.
+- Supports 1–8 photos, max 8 MB each and 32 MB total. Uploads to Vercel Blob when configured.
+- Marketplace Studio adds render controls and inline video preview; generated asset metadata is stored in the campaign manifest.
+- Server-side image fetch is restricted to HTTPS and the Vercel public Blob / Sell Anything host allowlist, with redirects rejected, MIME/signature checks and size limits.
+- Requires BLOB_READ_WRITE_TOKEN and eligible public image references. No actual render/video has been produced in this implementation session.
+- This is photo animation via FFmpeg, not generative AI image-to-video. No audio, Drive upload or auto-publishing.
+- Spec: `docs/phase1r-photo-to-video-renderer.md`.
