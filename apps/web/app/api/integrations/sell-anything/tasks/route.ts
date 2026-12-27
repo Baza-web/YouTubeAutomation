@@ -50,7 +50,7 @@ export async function POST(request: Request) {
         data: {
           externalTaskId, brandId: brand.id, title, instruction,
           risk: typeof task.risk === 'string' ? task.risk : 'LOW',
-          status: 'IN_PROGRESS', payload: raw,
+          status: 'QUEUED', payload: raw,
         },
       });
       const contentItem = await tx.contentItem.create({
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({
       jobId: created.job.externalTaskId,
-      status: 'DRAFT_READY',
+      status: 'QUEUED',
       contentItem: { id: created.contentItem.id, status: created.contentItem.status },
       result: created.result,
       accepted: true,
