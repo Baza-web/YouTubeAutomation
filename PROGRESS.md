@@ -2226,3 +2226,13 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - Environment variable `SELL_ANYTHING_INGEST_SECRET` must be set in the Human Studio Vercel project and match `CONTENT_ENGINE_SHARED_SECRET` in Sell Anything. Receiver returns 503 until configured.
 - Remaining: deploy, configure secrets, test accepted request + replay + invalid signature + expired timestamp + missing consent, then select the Sell Anything brand's Drive folder separately.
 - Evidence/spec: `docs/phase1m-sell-anything-receiver.md`.
+
+
+## Phase 1O — Sell Anything media and Drive bridge: **media manifest built; Drive upload pending authorization**
+
+- Sell Anything sender includes up to 12 ordered public listing image references, alt text, and a creative brief for vertical video, carousel, caption and thumbnail production.
+- Human Studio receiver validates and stores the listing media manifest and creative brief in the content draft metadata (`scriptText`). Intake remains IDEA; no approval, scheduling or publishing occurs.
+- Added dedicated Drive folder taxonomy and activation instructions in `docs/phase1o-sell-anything-media-bridge.md`.
+- Direct Drive file upload is not implemented: Human Studio brand-specific Drive OAuth connection and folder access must be configured first. Receiver deliberately does not fetch arbitrary remote image URLs.
+- Video file transfer is not included in this increment; only public listing image references are transferred.
+- No live transfer test or Drive upload is claimed until both Vercel secrets and the brand Drive connection/folder are configured.
