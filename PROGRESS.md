@@ -2236,3 +2236,13 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - Direct Drive file upload is not implemented: Human Studio brand-specific Drive OAuth connection and folder access must be configured first. Receiver deliberately does not fetch arbitrary remote image URLs.
 - Video file transfer is not included in this increment; only public listing image references are transferred.
 - No live transfer test or Drive upload is claimed until both Vercel secrets and the brand Drive connection/folder are configured.
+
+
+## Phase 1P — Listing-to-Video Production Studio: **workspace built; rendering and media import remain future work**
+
+- Added protected route `/brands/sell-anything/marketplace-studio`, restricted to the signed-in account that owns the `sell-anything` brand.
+- Lists received Sell Anything campaign drafts and parses the stored media manifest.
+- Shows public listing details, source image previews, caption, creative brief, deliverables, consent state, Drive upload state and original listing link.
+- Shows campaign/image/Drive/publish counters and an honest empty state.
+- This increment is a production brief and source-media preview; it does not render MP4s, import files into Drive, schedule or publish posts. No DB migration required.
+- Spec: `docs/phase1p-listing-to-video-studio.md`.
