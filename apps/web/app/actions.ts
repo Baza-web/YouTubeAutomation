@@ -2224,3 +2224,24 @@ export async function draftOutreachFromLink(formData: FormData) {
   revalidatePath(back);
   redirect(`${back}?${result.ok ? 'notice' : 'error'}=${encodeURIComponent(result.message)}#talk`);
 }
+
+/** Creates a real rendered Human Studio video draft from an approved Sell Anything campaign brief. */
+export async function createMarketplaceVideoDraft(formData:FormData){
+ const sourceId=String(formData.get('sourceId')??'');
+ const platformRaw=String(formData.get('platform')??'INSTAGRAM');
+ const allowed=['INSTAGRAM','FACEBOOK','YOUTUBE','TIKTOK'];
+ if(!sourceId||!allowed.includes(platformRaw))redirect('/brands/sell-anything/marketplace-studio?error=Invalid+campaign');
+ const source=await prisma.contentItem.findUnique({where:{id:sourceId}});
+ if(!source||!source.topic.startsWith('[SELL-ANYTHING:'))redirect('/brands/sell-anything/marketplace-studio?error=Campaign+not+found');
+ const brand=await brandService.getById(source.brandId);await assertOwnsBrand(brand,'edit');
+ if(brand.slug!=='sell-anything'||source.status!=='IDEA')redirect('/brands/sell-anything/marketplace-studio?error=Only+new+campaign+ideas+can+be+rendered');
+ const manifest=(()=>{try{return JSON.parse(source.scriptText??'{}')}catch{return null}})();
+ if(!manifest||manifest.source!=='Sell Anything.lk'||manifest.consent?.sellerGranted!==true||manifest.policy?.publishingAuthorized!==false)redirect('/brands/sell-anything/marketplace-studio?error=Consent+or+campaign+manifest+is+invalid');
+ const platform=platformRaw as Platform;const enabled=JSON.parse(brand.enabledPlatforms) as Platform[];if(!enabled.includes(platform))redirect('/brands/sell-anything/marketplace-studio?error=That+platform+is+not+enabled+for+this+brand');
+ const topic=String(manifest.listing?.title??source.topic).slice(0,160)+' — '+String(manifest.creativeBrief?.format??'social listing showcase').slice(0,80);
+ const prompt=[ 'Create a truthful promotional video concept using only these verified listing facts. Do not invent features, condition, mileage, warranty, availability or claims.', 'Listing: '+topic, 'Description: '+String(manifest.listing?.description??'').slice(0,1000), 'Price: '+(manifest.listing?.priceLkr==null?'Contact seller':('LKR '+manifest.listing.priceLkr))+(manifest.listing?.priceNegotiable?' (negotiable)':''), 'Location: '+[manifest.listing?.city,manifest.listing?.district].filter(Boolean).join(', '), 'Seller-approved caption: '+String(source.caption??'').slice(0,1500), 'Creative direction: premium, cinematic, clear, trustworthy Sri Lankan marketplace showcase.', 'Do not show private contact details or private addresses. Human approval is mandatory.' ].join('\n');
+ const {pipeline}=await buildAgentPipelineForBrand(brandArgs(brand));
+ try{let item=await pipeline.intake(prompt,platform);item=await pipeline.generateScript(item.id);item=await pipeline.render(item.id);await pipeline.submitForApproval(item.id);await logActivity(item.id,'CEO','Created from Sell Anything marketplace campaign',String(manifest.listing?.title??topic));}
+ catch(err){redirect('/brands/sell-anything/marketplace-studio?error='+encodeURIComponent(err instanceof Error?err.message:'Video rendering failed'));}
+ revalidatePath('/brands/sell-anything/marketplace-studio');revalidatePath('/brands/sell-anything');redirect('/brands/sell-anything#review');
+}
