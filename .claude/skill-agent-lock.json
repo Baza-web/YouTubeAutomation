@@ -1,0 +1,46 @@
+{
+  "skills": {
+    "karpathy-guidelines": {
+      "source": "multica-ai/andrej-karpathy-skills",
+      "path": "skills/karpathy-guidelines",
+      "commit": "2c606141936f1eeef17fa3043a72095b4765b9c2",
+      "sha256": "5e8a1677df986d47abaf3d42f1ce0c7427ea030f50370c52baf9ba1e2c7c3db9"
+    },
+    "diagnosing-bugs": {
+      "source": "mattpocock/skills",
+      "path": "skills/engineering/diagnosing-bugs",
+      "commit": "558baad362af1352fb24c7998d758ba15ed8d581",
+      "sha256": "b0667089ab3091f5cede8746c655ce016226fb3f1f5a4bc6c84380eb3a572a2f"
+    },
+    "security-audit": {
+      "source": "cloudflare/security-audit-skill",
+      "path": "skills/security-audit",
+      "commit": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
+      "sha256": "712535930a2d91c5dceac237a3bea3334c87a2ef6c9943ae52f1d92c994d2a36"
+    },
+    "postgres-best-practices": {
+      "source": "sickn33/agentic-awesome-skills",
+      "path": "skills/postgres-best-practices",
+      "commit": "2795be24e42a8e5beae6d2cdc240c0c49ed8ab15",
+      "sha256": "18e93ce455af289b4eefcfed509c7e711c0c7cf1745fe72ef8adcfbc7d1f23fb"
+    },
+    "emil-design-eng": {
+      "source": "emilkowalski/skills",
+      "path": "skills/emil-design-eng",
+      "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "sha256": "072d36cae263574e102965efcddac1ee9df9618c963d2e54173f785a155ca31d"
+    },
+    "break-ui": {
+      "source": "emilkowalski/skills",
+      "path": "skills/break-ui",
+      "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "sha256": "ea96765541a8c5524a4d3fa0f7f530f8c614e04766a9dcfedacf64f597bad1b6"
+    },
+    "taste-copywriting": {
+      "source": "Leonxlnx/taste-skill",
+      "path": "skills/taste-copywriting",
+      "commit": "033b4aa63209158a6a8dd90c8a20bc2e782efbca",
+      "sha256": "f649164aacd3385e074fa6493ed2bd1aaa4f7c8d565090a314fef01cdfcf002b"
+    }
+  }
+}
