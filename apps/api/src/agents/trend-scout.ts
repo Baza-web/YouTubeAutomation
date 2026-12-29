@@ -1,6 +1,7 @@
 import { prisma } from '../prisma/client.js';
 import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js';
 import { asRecord, listAt, openAccountSession, type Session } from '../schedule/account-stats.js';
+import { isYouTubeDailyLimit, nextYouTubeLimitReset } from '../pipeline/youtube-daily-limit.js';
 import { driveFileIdFromAssetPath } from '../render/drive-source.js';
 import { noteAgentRun } from './agent-run.js';
 import { memoryBrief, parseBrandMemory } from './brand-memory.js';
@@ -57,7 +58,6 @@ export interface TrendNotes {
 
 const DAY = 86_400_000;
 const EVERY_MS = 6.5 * DAY;
-const RETRY_MS = 20 * 3_600_000;
 const LOOK_BACK_DAYS = 45;
 const MAX_SECONDS = 180;
 const MIN_VIEWS = 1000;
@@ -239,10 +239,33 @@ const openYoutube = async (brand: { id: string; slug: string }) => {
 
 export type TrendRound = { brand: string; result: 'found' | 'nothing' | 'not-connected' | 'failed'; trends: number };
 
-/** YouTube answers about at most 50 videos or channels at a time, and refuses a longer list outright. A part that fails is left out. */
-async function byFifty(ids: string[], ask: (part: string[]) => Promise<{ data?: unknown }>): Promise<{ items: unknown[] }> {
+type Answer = { data?: unknown; error?: unknown };
+
+/** One question to YouTube. A refusal is kept in `refused`, so the round can say why it found nothing. */
+async function askYoutube(refused: string[], ask: () => Promise<Answer>): Promise<Answer | null> {
+  try {
+    const answer = await ask();
+    if (answer.error) refused.push(typeof answer.error === 'string' ? answer.error : JSON.stringify(answer.error));
+    return answer;
+  } catch (err) {
+    // The connection service puts YouTube's own words in different places on the error.
+    refused.push([err instanceof Error ? err.message : String(err), safeJson(err)].join(' '));
+    return null;
+  }
+}
+
+function safeJson(value: unknown): string {
+  try {
+    return JSON.stringify(value, value && typeof value === 'object' ? [...Object.getOwnPropertyNames(value), 'error', 'errors', 'reason', 'message', 'data', 'cause'] : undefined) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** Asks about 50 videos or channels at a time, so one refused part does not lose the rest. */
+async function byFifty(ids: string[], refused: string[], ask: (part: string[]) => Promise<Answer>): Promise<{ items: unknown[] }> {
   const parts = Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) => ids.slice(index * 50, index * 50 + 50));
-  const answers = await Promise.all(parts.map((part) => ask(part).catch(() => null)));
+  const answers = await Promise.all(parts.map((part) => askYoutube(refused, () => ask(part))));
   return { items: answers.flatMap((answer) => listAt(answer?.data, 'items')) };
 }
 
@@ -255,6 +278,11 @@ export async function scoutBrand(brandId: string, now = new Date(), tools: Trend
     return { brand: brand.slug, result, trends };
   };
   const again = 'It tries again tomorrow.';
+  const refused: string[] = [];
+  const failed = (note: string) => {
+    if (refused.length) console.error('[trend-scout] YouTube refused', brand.slug, refused[0]!.slice(0, 500));
+    return finish('failed', refused.some(isYouTubeDailyLimit) ? "YouTube's daily limit was already used up. It tries again right after the limit resets." : `${note} ${again}`);
+  };
   try {
     const session = await (tools.open ?? openYoutube)(brand);
     if (!session) return await finish('not-connected', 'YouTube is not connected for this brand, so it cannot look for trends. Connect it under Setup.');
@@ -269,8 +297,8 @@ export async function scoutBrand(brandId: string, now = new Date(), tools: Trend
     const ownChannel = await youtubeOwnChannelId(session);
     const answers = await Promise.all(
       searched.map((q) =>
-        session
-          .execute('YOUTUBE_SEARCH_YOU_TUBE', {
+        askYoutube(refused, () =>
+          session.execute('YOUTUBE_SEARCH_YOU_TUBE', {
             q,
             type: 'video',
             part: 'snippet',
@@ -278,17 +306,17 @@ export async function scoutBrand(brandId: string, now = new Date(), tools: Trend
             videoDuration: 'short',
             maxResults: 50,
             publishedAfter: new Date(now.getTime() - LOOK_BACK_DAYS * DAY).toISOString(),
-          })
-          .catch(() => null),
+          }),
+        ),
       ),
     );
     const found = new Map(answers.flatMap((answer) => youtubeSearchVideos(answer?.data, ownChannel)).map((video) => [video.videoId, video.channelId]));
-    if (found.size === 0) return await finish('failed', `YouTube gave no answer to the search. ${again}`);
+    if (found.size === 0) return await failed('YouTube gave no answer to the search.');
     const [details, channels] = await Promise.all([
-      byFifty([...found.keys()], (ids) => session.execute('YOUTUBE_GET_VIDEO_DETAILS_BATCH', { id: ids, parts: ['snippet', 'statistics', 'contentDetails'] })),
-      byFifty([...new Set(found.values())], (ids) => session.execute('YOUTUBE_GET_CHANNEL_STATISTICS', { id: ids.join(','), part: 'statistics' })),
+      byFifty([...found.keys()], refused, (ids) => session.execute('YOUTUBE_GET_VIDEO_DETAILS_BATCH', { id: ids, parts: ['snippet', 'statistics', 'contentDetails'] })),
+      byFifty([...new Set(found.values())], refused, (ids) => session.execute('YOUTUBE_GET_CHANNEL_STATISTICS', { id: ids.join(','), part: 'statistics' })),
     ]);
-    if (details.items.length === 0 || channels.items.length === 0) return await finish('failed', `YouTube did not give the numbers it needs. ${again}`);
+    if (details.items.length === 0 || channels.items.length === 0) return await failed('YouTube did not give the numbers it needs.');
 
     const videos = rankOutliers(details, channels);
     let trends: Trend[] = [];
@@ -313,15 +341,20 @@ export async function scoutBrand(brandId: string, now = new Date(), tools: Trend
   }
 }
 
-/** Hourly: the brands whose week is up, a few at a time so searches are spread over the day. */
+/**
+ * Hourly: the brands whose week is up, a few at a time. Each is tried once per
+ * YouTube day, starting just after the daily limit resets (about 08:15 UTC):
+ * all channels share one limit, and by the afternoon it is often used up.
+ */
 export async function runTrendPass(maxBrands = 2, now = new Date(), tools: TrendTools = {}): Promise<TrendRound[]> {
+  const lastReset = new Date(nextYouTubeLimitReset(now).getTime() - DAY);
   const due = await prisma.brand.findMany({
     where: {
       contentMode: 'DRIVE_LIBRARY',
       audience: { not: 'MADE_FOR_KIDS' },
       AND: [
         { OR: [{ trendsAt: null }, { trendsAt: { lt: new Date(now.getTime() - EVERY_MS) } }] },
-        { OR: [{ trendsTriedAt: null }, { trendsTriedAt: { lt: new Date(now.getTime() - RETRY_MS) } }] },
+        { OR: [{ trendsTriedAt: null }, { trendsTriedAt: { lt: lastReset } }] },
       ],
     },
     orderBy: { trendsTriedAt: { sort: 'asc', nulls: 'first' } },

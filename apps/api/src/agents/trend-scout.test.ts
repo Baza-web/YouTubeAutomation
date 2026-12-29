@@ -96,7 +96,7 @@ test('a failed or unconnected round keeps the old ideas and is not repeated ever
   assert.equal((await prisma.brand.findUnique({ where: { id: kids } }))?.trendsTriedAt, null);
 });
 
-test('more than 50 found videos are asked about in parts of 50, as YouTube requires', async () => {
+test('more than 50 found videos are asked about in parts of 50', async () => {
   const b = await brand('many');
   await clip(b, 'blue');
   const ids = Array.from({ length: 120 }, (_, index) => `m${index}`);
@@ -114,4 +114,26 @@ test('more than 50 found videos are asked about in parts of 50, as YouTube requi
   const round = await scoutBrand(b, now, { open, brain: { ...brain, trends: async () => ({ trends: [] }) } });
   assert.notEqual(round.result, 'failed');
   assert.deepEqual(sizes.sort((x, y) => x - y), [20, 20, 50, 50, 50, 50]);
+});
+
+test('a used-up daily limit is said as it is, and tried again only after the reset', async () => {
+  const quota = 'HTTP request failed: 403. {"error":{"errors":[{"domain":"youtube.quota","reason":"quotaExceeded"}]}}';
+  const search = { data: { items: details.items.map((entry) => ({ id: { videoId: entry.id }, snippet: entry.snippet })) } };
+  const afternoon = new Date('2026-12-24T21:22:00Z');
+  const answers: Array<() => Promise<{ data?: unknown; error?: unknown }>> = [
+    async () => ({ data: {}, error: quota }),
+    async () => Promise.reject(Object.assign(new Error('Tool failed'), { cause: { message: quota } })),
+  ];
+  const ids = [];
+  for (const [index, answer] of answers.entries()) {
+    const id = await brand(`limit-${index}`);
+    ids.push(id);
+    const open = async () => ({ execute: async (slug: string) => (slug === 'YOUTUBE_SEARCH_YOU_TUBE' ? search : slug.startsWith('YOUTUBE_GET') ? answer() : { data: {} }) });
+    assert.equal((await scoutBrand(id, afternoon, { open, brain })).result, 'failed');
+    assert.match((await prisma.agentRun.findFirst({ where: { brandId: id } }))!.summary, /daily limit was already used up/);
+  }
+  const tried = async (at: string) => (await runTrendPass(50, new Date(at), { open: async () => null, brain })).filter((entry) => entry.brand.startsWith(`${tag}-limit`)).length;
+  assert.equal(await tried('2026-12-25T07:22:00Z'), 0, 'the same YouTube day');
+  assert.equal(await tried('2026-12-25T08:22:00Z'), 2, 'just after the reset');
+  assert.equal(await tried('2026-12-25T21:22:00Z'), 0, 'once a day');
 });
