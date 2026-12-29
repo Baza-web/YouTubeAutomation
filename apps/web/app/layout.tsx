@@ -1,9 +1,20 @@
 import type { Metadata } from 'next';
 import './globals.css';
 
+const title = 'Baza Content Engine';
+const description = 'It writes the captions, picks the times and books the posts for every brand you run. You approve each video first, unless you let a brand post on its own.';
+
 export const metadata: Metadata = {
-  title: 'Baza Content Engine',
-  description: 'Multi-brand AI content pipeline — intake to publish.',
+  metadataBase: new URL('https://youtube.baza-boutique.com'),
+  title,
+  description,
+  // The picture that shows when someone shares the link.
+  openGraph: {
+    title,
+    description,
+    images: [{ url: '/share-yes.jpg', width: 1200, height: 630, alt: 'Say yes. It gets posted. A stack of sample posts with a green tick, above a week with one post booked.' }],
+  },
+  twitter: { card: 'summary_large_image' },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

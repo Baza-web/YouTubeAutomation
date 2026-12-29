@@ -2212,3 +2212,70 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - Signals, strongest first: same file, same title, same carat weight (plus a shared word), nearly the same title. Two different weights are never a match. It does not look at the pictures.
 - It only points. Approving, moving and cancelling stay with the person. The hourly watchdog still reports exact repeats that are already booked.
 - Code: `apps/api/src/schedule/double-booking.ts` (`test:double-booking`). No database change.
+
+
+## Phase 1N — Sell Anything receiver: **built; awaiting secure configuration and live verification**
+
+- Added POST `/api/integrations/sell-anything/ingest` in the Human Studio web app.
+- HMAC-SHA256 signature validation over timestamp + raw request body, constant-time compare, five-minute replay window, strict Zod payload validation, 20 KB request cap, event/idempotency header binding.
+- Registers/uses a separate `Sell Anything.lk` brand (`sell-anything`) under the Human Studio house account, GENERAL audience, DRIVE_LIBRARY mode; does not reuse Tiny Tunes Studio or Gem & Glow.
+- Receives listing campaign as an `IDEA` only. No approval, scheduling, Drive file transfer, or publishing occurs.
+- Consent and `publishingAuthorized:false` are required; payload schema excludes seller contact details and media binaries.
+- Duplicate detection returns existing content item for the same stable idempotency key.
+- No schema migration required; no real integration request tested yet.
+- Environment variable `SELL_ANYTHING_INGEST_SECRET` must be set in the Human Studio Vercel project and match `CONTENT_ENGINE_SHARED_SECRET` in Sell Anything. Receiver returns 503 until configured.
+- Remaining: deploy, configure secrets, test accepted request + replay + invalid signature + expired timestamp + missing consent, then select the Sell Anything brand's Drive folder separately.
+- Evidence/spec: `docs/phase1m-sell-anything-receiver.md`.
+
+
+## Phase 1O — Sell Anything media and Drive bridge: **media manifest built; Drive upload pending authorization**
+
+- Sell Anything sender includes up to 12 ordered public listing image references, alt text, and a creative brief for vertical video, carousel, caption and thumbnail production.
+- Human Studio receiver validates and stores the listing media manifest and creative brief in the content draft metadata (`scriptText`). Intake remains IDEA; no approval, scheduling or publishing occurs.
+- Added dedicated Drive folder taxonomy and activation instructions in `docs/phase1o-sell-anything-media-bridge.md`.
+- Direct Drive file upload is not implemented: Human Studio brand-specific Drive OAuth connection and folder access must be configured first. Receiver deliberately does not fetch arbitrary remote image URLs.
+- Video file transfer is not included in this increment; only public listing image references are transferred.
+- No live transfer test or Drive upload is claimed until both Vercel secrets and the brand Drive connection/folder are configured.
+
+
+## Phase 1P — Listing-to-Video Production Studio: **workspace built; rendering and media import remain future work**
+
+- Added protected route `/brands/sell-anything/marketplace-studio`, restricted to the signed-in account that owns the `sell-anything` brand.
+- Lists received Sell Anything campaign drafts and parses the stored media manifest.
+- Shows public listing details, source image previews, caption, creative brief, deliverables, consent state, Drive upload state and original listing link.
+- Shows campaign/image/Drive/publish counters and an honest empty state.
+- This increment is a production brief and source-media preview; it does not render MP4s, import files into Drive, schedule or publish posts. No DB migration required.
+- Spec: `docs/phase1p-listing-to-video-studio.md`.
+
+
+## Phase 1Q — Marketplace video draft generation: **pipeline handoff implemented**
+
+- Added server action `createMarketplaceVideoDraft` with brand ownership, campaign state, seller consent, no-publishing policy and platform allowlist checks.
+- Builds a truthful video brief from public listing details and seller-approved caption; forbids invented product claims and private contact disclosures.
+- Uses the existing Human Studio pipeline: intake → AI script → renderer → submit for human approval.
+- Added Generate video draft action on eligible campaign cards in Marketplace Studio.
+- This invokes the existing renderer; it does not yet guarantee use of listing source photos as animated frames. Actual source-photo animation, Drive media import, voiceover language controls and multi-aspect exports remain future work.
+- No automatic posting or Drive upload. No database migration.
+- Spec: `docs/phase1q-marketplace-video-rendering.md`.
+
+
+## Phase 1R — Real listing photo-to-video renderer: **implemented; live render validation pending**
+
+- Added FFmpeg-based listing photo renderer with slow zoom/pan motion, crop-to-fill, title overlay, H.264 MP4 output, 30 fps and 9:16 / 1:1 / 16:9 aspect ratios.
+- Supports 1–8 photos, max 8 MB each and 32 MB total. Uploads to Vercel Blob when configured.
+- Marketplace Studio adds render controls and inline video preview; generated asset metadata is stored in the campaign manifest.
+- Server-side image fetch is restricted to HTTPS and the Vercel public Blob / Sell Anything host allowlist, with redirects rejected, MIME/signature checks and size limits.
+- Requires BLOB_READ_WRITE_TOKEN and eligible public image references. No actual render/video has been produced in this implementation session.
+- This is photo animation via FFmpeg, not generative AI image-to-video. No audio, Drive upload or auto-publishing.
+- Spec: `docs/phase1r-photo-to-video-renderer.md`.
+
+
+## Phase 1S — Premium Listing Showcase Template Engine: **implemented; live render validation pending**
+
+- Added reusable category-specific creative templates: Automotive Premiere, Property Signature, Luxury Atelier, Tech Focus, Food Story, Business Stockroom and Marketplace Essential.
+- Renderer now adds template-specific kicker, accent, dark panel, listing title and metadata; uses the campaign's listing price and public city/district when present.
+- Marketplace Studio identifies the selected template and category in the rendered video preview.
+- Unknown category values safely fall back to Marketplace Essential; common category aliases are mapped in the intake action.
+- No database migration. Seller consent and human-review-only publishing controls retained.
+- Still pending: full structured vehicle/property feature cards, brand kits, voiceover/music, Google Drive delivery, social scheduling and an actual render validation using configured Vercel Blob credentials.
+- Spec: `docs/phase1s-premium-showcase-templates.md`.

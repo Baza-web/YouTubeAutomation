@@ -70,6 +70,7 @@ import {
   coverFromVideo,
   resolveFfmpegPath,
   uploadCoverPhoto,
+  renderListingPhotoVideo,
 } from '@baza/api';
 import type { MoveResult, ApprovalDestination, ConnectablePlatform, MoodboardContext, OverlayPlacementInput, Permission } from '@baza/api';
 import { currentViewer, refusal, requirePermission, resolveRequestAccountId } from '../lib/account-context';
@@ -2223,4 +2224,44 @@ export async function draftOutreachFromLink(formData: FormData) {
   });
   revalidatePath(back);
   redirect(`${back}?${result.ok ? 'notice' : 'error'}=${encodeURIComponent(result.message)}#talk`);
+}
+
+/** Creates a real rendered Human Studio video draft from an approved Sell Anything campaign brief. */
+export async function createMarketplaceVideoDraft(formData:FormData){
+ const sourceId=String(formData.get('sourceId')??'');
+ const platformRaw=String(formData.get('platform')??'INSTAGRAM');
+ const allowed=['INSTAGRAM','FACEBOOK','YOUTUBE','TIKTOK'];
+ if(!sourceId||!allowed.includes(platformRaw))redirect('/brands/sell-anything/marketplace-studio?error=Invalid+campaign');
+ const source=await prisma.contentItem.findUnique({where:{id:sourceId}});
+ if(!source||!source.topic.startsWith('[SELL-ANYTHING:'))redirect('/brands/sell-anything/marketplace-studio?error=Campaign+not+found');
+ const brand=await brandService.getById(source.brandId);await assertOwnsBrand(brand,'edit');
+ if(brand.slug!=='sell-anything'||source.status!=='IDEA')redirect('/brands/sell-anything/marketplace-studio?error=Only+new+campaign+ideas+can+be+rendered');
+ const manifest=(()=>{try{return JSON.parse(source.scriptText??'{}')}catch{return null}})();
+ if(!manifest||manifest.source!=='Sell Anything.lk'||manifest.consent?.sellerGranted!==true||manifest.policy?.publishingAuthorized!==false)redirect('/brands/sell-anything/marketplace-studio?error=Consent+or+campaign+manifest+is+invalid');
+ const platform=platformRaw as Platform;const enabled=JSON.parse(brand.enabledPlatforms) as Platform[];if(!enabled.includes(platform))redirect('/brands/sell-anything/marketplace-studio?error=That+platform+is+not+enabled+for+this+brand');
+ const topic=String(manifest.listing?.title??source.topic).slice(0,160)+' — '+String(manifest.creativeBrief?.format??'social listing showcase').slice(0,80);
+ const prompt=[ 'Create a truthful promotional video concept using only these verified listing facts. Do not invent features, condition, mileage, warranty, availability or claims.', 'Listing: '+topic, 'Description: '+String(manifest.listing?.description??'').slice(0,1000), 'Price: '+(manifest.listing?.priceLkr==null?'Contact seller':('LKR '+manifest.listing.priceLkr))+(manifest.listing?.priceNegotiable?' (negotiable)':''), 'Location: '+[manifest.listing?.city,manifest.listing?.district].filter(Boolean).join(', '), 'Seller-approved caption: '+String(source.caption??'').slice(0,1500), 'Creative direction: premium, cinematic, clear, trustworthy Sri Lankan marketplace showcase.', 'Do not show private contact details or private addresses. Human approval is mandatory.' ].join('\n');
+ const {pipeline}=await buildAgentPipelineForBrand(brandArgs(brand));
+ try{let item=await pipeline.intake(prompt,platform);item=await pipeline.generateScript(item.id);item=await pipeline.render(item.id);await pipeline.submitForApproval(item.id);await logActivity(item.id,'CEO','Created from Sell Anything marketplace campaign',String(manifest.listing?.title??topic));}
+ catch(err){redirect('/brands/sell-anything/marketplace-studio?error='+encodeURIComponent(err instanceof Error?err.message:'Video rendering failed'));}
+ revalidatePath('/brands/sell-anything/marketplace-studio');revalidatePath('/brands/sell-anything');redirect('/brands/sell-anything#review');
+}
+
+/** Renders a real photo-based marketplace showcase from seller-approved public listing images. */
+export async function renderMarketplacePhotoShowcase(formData:FormData){
+ const sourceId=String(formData.get('sourceId')??'');const aspect=String(formData.get('aspect')??'9:16');
+ if(!sourceId||!['9:16','1:1','16:9'].includes(aspect))redirect('/brands/sell-anything/marketplace-studio?error=Invalid+showcase+request');
+ const source=await prisma.contentItem.findUnique({where:{id:sourceId}});if(!source||!source.topic.startsWith('[SELL-ANYTHING:'))redirect('/brands/sell-anything/marketplace-studio?error=Campaign+not+found');
+ const brand=await brandService.getById(source.brandId);await assertOwnsBrand(brand,'edit');if(brand.slug!=='sell-anything'||source.status!=='IDEA')redirect('/brands/sell-anything/marketplace-studio?error=Only+new+campaign+ideas+can+be+rendered');
+ let manifest:any;try{manifest=JSON.parse(source.scriptText??'{}')}catch{redirect('/brands/sell-anything/marketplace-studio?error=Invalid+media+manifest')}
+ if(manifest?.source!=='Sell Anything.lk'||manifest?.consent?.sellerGranted!==true||manifest?.policy?.publishingAuthorized!==false)redirect('/brands/sell-anything/marketplace-studio?error=Seller+consent+is+required');
+ const refs=Array.isArray(manifest.media)?manifest.media.slice(0,8):[];if(!refs.length)redirect('/brands/sell-anything/marketplace-studio?error=No+listing+photos+available');
+ const photos=[] as {bytes:Buffer;altText:string}[];let total=0;
+ for(const ref of refs){let url:URL;try{url=new URL(ref.url)}catch{continue}if(url.protocol!=='https:'||url.username||url.password||!(url.hostname.endsWith('.public.blob.vercel-storage.com')||url.hostname==='sell-anything.baza-boutique.com'))continue;
+  try{const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(12000)});if(!response.ok)continue;const type=response.headers.get('content-type')||'';if(!/^image\/(jpeg|png|webp)$/.test(type))continue;const len=Number(response.headers.get('content-length')||0);if(len>8*1024*1024)continue;const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>8*1024*1024||total+bytes.length>32*1024*1024)continue;const valid=(type.includes('jpeg')&&bytes[0]===0xff&&bytes[1]===0xd8)||(type.includes('png')&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))||(type.includes('webp')&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP');if(!valid)continue;photos.push({bytes,altText:String(ref.altText||manifest.listing?.title||'Listing photo')});total+=bytes.length;}catch{}
+ }
+ if(!photos.length)redirect('/brands/sell-anything/marketplace-studio?error=No+eligible+public+listing+photos+could+be+retrieved');
+ try{const listingCategory=String(manifest.listing?.category||manifest.listing?.type||'general').toLowerCase();const categoryMap:Record<string,string>={car:'vehicle',cars:'vehicle',automotive:'vehicle',vehicle:'vehicle',vehicles:'vehicle',house:'property',land:'property',property:'property',real_estate:'property',jewellery:'jewelry',jewelry:'jewelry',electronics:'electronics',food:'food',restaurant:'food',business:'business',store:'business'};const category=categoryMap[listingCategory]||listingCategory;const priceLabel=manifest.listing?.priceLkr!=null?'LKR '+Number(manifest.listing.priceLkr).toLocaleString('en-LK'):null;const result=await renderListingPhotoVideo({brandSlug:brand.slug,contentId:source.id,title:String(manifest.listing?.title||'Sell Anything listing'),subtitle:[manifest.listing?.city,manifest.listing?.district].filter(Boolean).join(', '),photos,aspect:aspect as '9:16'|'1:1'|'16:9',category,priceLabel});if(!result.url)redirect('/brands/sell-anything/marketplace-studio?error=Video+rendered+but+Blob+storage+is+not+configured');manifest.photoShowcase={url:result.url,aspect:result.aspect,seconds:result.seconds,bytes:result.bytes,template:result.template,category:result.category,createdAt:new Date().toISOString(),humanApprovalRequired:true,published:false};await prisma.contentItem.update({where:{id:source.id},data:{scriptText:JSON.stringify(manifest)}});await logActivity(source.id,'CEO','Rendered listing photo showcase',result.aspect+' · '+photos.length+' photos');}
+ catch(err){redirect('/brands/sell-anything/marketplace-studio?error='+encodeURIComponent(err instanceof Error?err.message:'Photo showcase render failed'));}
+ revalidatePath('/brands/sell-anything/marketplace-studio');redirect('/brands/sell-anything/marketplace-studio');
 }

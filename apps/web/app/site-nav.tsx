@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { currentViewer } from '../lib/account-context';
 import { closeCompany } from './admin/open-company';
 import { Icon } from './icons';
+import { EngineMark } from './logo';
 import { NotificationBell } from './notification-bell';
 
 /**
@@ -37,9 +38,7 @@ export async function SiteNav({
       )}
     <nav className="site-nav" aria-label="Main">
       <a className="site-brand" href="/" aria-label="Baza Content Engine — all brands">
-        <span className="site-logo">
-          <Icon name="gem" size={18} />
-        </span>
+        <EngineMark size={36} />
         <span className="site-wordmark">
           Baza<span> Content Engine</span>
         </span>

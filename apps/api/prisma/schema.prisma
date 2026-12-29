@@ -164,6 +164,7 @@ model Brand {
   createdAt         DateTime @default(now())
 
   contentItems      ContentItem[]
+  sellAnythingTasks SellAnythingTask[]
   socialConnections SocialConnection[]
   moodboard         Moodboard?
   driveSourceClips  DriveSourceClip[]
@@ -1488,4 +1489,20 @@ model SignInAttempt {
   key         String   @id
   count       Int      @default(1)
   windowStart DateTime @default(now())
+}
+
+model SellAnythingTask {
+  id              String   @id @default(cuid())
+  externalTaskId  String   @unique
+  brandId         String
+  brand           Brand    @relation(fields:[brandId],references:[id])
+  title           String
+  instruction     String
+  risk            String   @default("LOW")
+  status          String   @default("RECEIVED")
+  payload         String
+  result          String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  @@index([brandId,status,createdAt])
 }

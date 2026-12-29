@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import type { Brand } from '@prisma/client';
 import { prisma, socialConnectionService, DRIVE_PULL_LIMIT, BRAND_LIST_ORDER, latestBrief, watchdogView } from '@baza/api';
 import { ManagerBriefCard } from './manager-brief-card';
@@ -8,11 +9,16 @@ import { Dashboard, bucketCounts } from './dashboard';
 import { Icon, PlatformMarks, BrandAvatar, type IconName } from './icons';
 import { SubmitButton } from './ui';
 import { SortableBrandGrid } from './brand-sort';
-import { requirePermission } from '../lib/account-context';
+import { currentViewer, requirePermission } from '../lib/account-context';
+import { FrontPage } from './front-page';
 import { Can, GatedForm } from './gate';
 import { MainNav } from './main-nav';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+  return (await currentViewer()) ? {} : { title: 'Baza Content Engine. Say yes. It gets posted.' };
+}
 
 type BrandWithCounts = Brand & { contentItems: { status: string; createdAt: Date; scheduledFor: Date | null }[] };
 
@@ -21,6 +27,8 @@ export default async function BrandListPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  // A stranger gets the front page; signed in, this address is the studio.
+  if (!(await currentViewer())) return <FrontPage />;
   const { error } = await searchParams;
   const { accountId, companyName } = await requirePermission('view');
   const [brands, publishLogs, brief, watchdog] = await Promise.all([
