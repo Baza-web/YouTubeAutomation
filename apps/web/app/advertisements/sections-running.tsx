@@ -89,6 +89,7 @@ function CampaignRows({ campaigns, showMoney }: { campaigns: RunningCampaignView
                 <div className="ads-muted">
                   {label(c.objective)} · {c.madeHere ? 'made here' : 'from Ads Manager'}
                   {c.gone && ' · no longer on Meta'}
+                  {c.unsorted && ' · not sorted: the name does not say which brand'}
                 </div>
                 {c.ads.length > 0 && (
                   <details className="ads-more">
@@ -208,7 +209,7 @@ export async function RunningSection({ actor, brandId, brands, back }: SectionPr
                       {b.loginConnected ? 'Press Sync now, or wait for the hourly sync.' : 'Connect Facebook for this brand first; the sync uses that login.'}
                     </p>
                   ) : a.campaigns.length === 0 ? (
-                    <p className="section-hint">Meta lists no campaigns on this ad account.</p>
+                    <p className="section-hint">Meta lists no campaigns for this brand on this ad account.</p>
                   ) : (
                     <>
                       {active.length > 0 ? (

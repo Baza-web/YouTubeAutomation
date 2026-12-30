@@ -2302,3 +2302,10 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - The sync also reads per-ad totals (read-only) and notes on/off and budget changes. Suggestions refresh hourly after it.
 - Fixed: on the ads Approvals page, Approve arrived as Reject, because React drops the pressed button's value when a form has a field named "id". A missing answer is now refused instead of counted as a no.
 - SQL: `prisma/sql/2026-12-30-ads-panel.sql` (applied to live).
+
+## 2026-12-30: One ad account shared by several brands
+
+- Aar Jay's ad account carries Baza Boutique (BB) and Silver Boutique LK (SB). `apps/api/src/advertisements/shared-accounts.ts` sorts each campaign, with its ads and numbers, to the brand whose code its name starts with. Codes are set under Ad accounts → "Used by several brands". Unclear names (MD, WS, SB/BB) are marked "Not sorted" and never reach a brand's suggestions or ad helpers.
+- The account keeps one home brand; that brand's Facebook login reads it. New ads from this app can still only use a brand's own ad account.
+- Sales campaigns that sell in chat are now counted in chats started, not website purchases.
+- SQL: `prisma/sql/2026-12-30-shared-ad-accounts.sql` (applied to live). Test: `npm run test:ad-sync`.

@@ -2,6 +2,7 @@ import { prisma } from '../../prisma/client.js';
 import { AD_PLATFORMS, type AdPlatform } from '../platforms.js';
 import { asObject, asStringArray, formatMoney } from '../util.js';
 import { summarise, type MetricSummary } from '../remote-sync.js';
+import { mayBeUsedBy, usedBy } from '../shared-accounts.js';
 import { taughtLines } from '../panel.service.js';
 
 /**
@@ -66,7 +67,9 @@ export async function brandFacts(brandId: string): Promise<BrandFacts> {
   const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId }, include: { moodboard: true } });
   const [settings, accounts, unassigned, campaigns, budgets, spend, leadsByStage, sources, assets, creatives] = await Promise.all([
     prisma.adAgentBrand.findUnique({ where: { brandId } }),
-    prisma.adAccount.findMany({ where: { brandId, removedAt: null }, orderBy: { createdAt: 'asc' } }),
+    prisma.adAccount
+      .findMany({ where: { accountId: brand.accountId, removedAt: null, ...mayBeUsedBy([brandId]) }, orderBy: { createdAt: 'asc' } })
+      .then((rows) => rows.filter((a) => usedBy(a, [brandId]))),
     prisma.adAccount.findMany({ where: { accountId: brand.accountId, brandId: null, removedAt: null }, orderBy: { createdAt: 'asc' } }),
     prisma.adCampaign.findMany({ where: { brandId, archivedAt: null }, orderBy: { createdAt: 'desc' }, take: 20 }),
     prisma.adBudget.findMany({ where: { brandId }, orderBy: { period: 'desc' }, take: 6 }),
@@ -215,7 +218,7 @@ export async function performanceFacts(
   const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`).getTime();
   const since = new Date(today - 13 * 86_400_000);
   const [campaigns, daily, badAds] = await Promise.all([
-    prisma.adRemoteCampaign.findMany({ where: { brandId, adAccountId: { in: adAccountIds }, goneAt: null } }),
+    prisma.adRemoteCampaign.findMany({ where: { brandId, adAccountId: { in: adAccountIds }, goneAt: null, unsorted: false } }),
     prisma.adRemoteDaily.findMany({ where: { brandId, adAccountId: { in: adAccountIds }, day: { gte: since } } }),
     prisma.adRemoteAd.findMany({ where: { brandId, adAccountId: { in: adAccountIds }, goneAt: null, effectiveStatus: { in: ['WITH_ISSUES', 'DISAPPROVED'] } }, take: 20 }),
   ]);

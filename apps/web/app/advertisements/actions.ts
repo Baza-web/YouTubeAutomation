@@ -31,6 +31,7 @@ import {
   setLeadStage,
   submitCampaign,
   toCents,
+  saveCampaignCodes,
   updateAdAccount,
   updateAdSettings,
   updateCampaign,
@@ -149,6 +150,14 @@ export async function updateAdAccountAction(fd: FormData) {
       pageId: fd.has('pageId') ? opt(fd, 'pageId') : undefined,
       isPrimary: fd.has('isPrimarySent') ? fd.get('isPrimary') === 'on' : undefined,
     });
+  });
+}
+
+/** Which campaign code belongs to which brand, on an ad account several brands use. */
+export async function saveCampaignCodesAction(fd: FormData) {
+  await act(fd, 'Saved. The campaigns are sorted by brand. Nothing was changed on Facebook.', async (actor) => {
+    const brandIds = fd.getAll('codeBrandId').map(String);
+    await saveCampaignCodes(actor, str(fd, 'adAccountId'), fd.getAll('code').map((code, i) => ({ code: String(code), brandId: brandIds[i] ?? '' })));
   });
 }
 

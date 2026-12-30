@@ -201,7 +201,7 @@ export async function refreshDecisions(accountId: string, now = new Date()): Pro
   let open = 0;
   for (const brand of brands) {
     const found = (running.find((view) => view.brandId === brand.id)?.accounts ?? []).flatMap((account) =>
-      account.campaigns.map((c) => suggestFor(c, account.externalAccountId)).filter((s): s is Suggestion => s !== null),
+      account.campaigns.filter((c) => !c.unsorted).map((c) => suggestFor(c, account.externalAccountId)).filter((s): s is Suggestion => s !== null),
     );
     // Children's channels are not advertised on the agent's own idea.
     if (brand.audience !== 'MADE_FOR_KIDS') {

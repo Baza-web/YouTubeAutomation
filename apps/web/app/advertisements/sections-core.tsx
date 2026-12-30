@@ -7,6 +7,7 @@ import {
   getAdSettings,
   listAdAccounts,
   listAuditLog,
+  parseCodes,
   seesAllBrands,
   type AdActor,
 } from '@baza/api/advertisements';
@@ -15,6 +16,7 @@ import {
   removeAdAccountAction,
   seedMetaAccountsAction,
   toggleAdAccountAction,
+  saveCampaignCodesAction,
   updateAdAccountAction,
   updateAdSettingsAction,
   verifyAdAccountAction,
@@ -256,6 +258,16 @@ export async function AccountsSection({ actor, brands, brandId, back }: SectionP
               <dd className="ads-mono">{a.platform === 'META' ? `act_${a.externalAccountId}` : a.externalAccountId}</dd>
               <dt>Brand</dt>
               <dd>{brandName(brands, a.brandId)}</dd>
+              {Object.keys(parseCodes(a.campaignCodes)).length > 0 && (
+                <>
+                  <dt>Shared by</dt>
+                  <dd>
+                    {Object.entries(parseCodes(a.campaignCodes))
+                      .map(([code, id]) => `${code} = ${brandName(brands, id)}`)
+                      .join(', ')}
+                  </dd>
+                </>
+              )}
               <dt>Currency</dt>
               <dd>{a.currency}</dd>
               {a.pageId && (
@@ -284,6 +296,39 @@ export async function AccountsSection({ actor, brands, brandId, back }: SectionP
                   <input type="hidden" name="disable" value={a.status === 'DISABLED' ? '0' : '1'} />
                   <SubmitButton className="secondary">{a.status === 'DISABLED' ? 'Turn on' : 'Turn off here'}</SubmitButton>
                 </form>
+                {a.brandId && a.platform === 'META' && (
+                  <details className="ads-more">
+                    <summary>Used by several brands</summary>
+                    <p className="ads-muted">
+                      Say which code each brand&apos;s campaign names start with, such as BB. Each campaign then shows under its own brand. Names without a
+                      code are marked &ldquo;Not sorted&rdquo;.
+                    </p>
+                    <form action={saveCampaignCodesAction} className="form-grid">
+                      <Back value={back} />
+                      <input type="hidden" name="adAccountId" value={a.id} />
+                      {[...Object.entries(parseCodes(a.campaignCodes)), ['', ''], ['', '']].map(([code, id], i) => (
+                        <div className="ads-code-row" key={i}>
+                          <label>
+                            Code
+                            <input type="text" name="code" defaultValue={code} maxLength={8} autoCapitalize="characters" autoComplete="off" />
+                          </label>
+                          <label>
+                            Brand
+                            <select name="codeBrandId" defaultValue={id}>
+                              <option value="">Choose a brand</option>
+                              {brands.map((b) => (
+                                <option key={b.id} value={b.id}>
+                                  {b.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                      ))}
+                      <SubmitButton pendingLabel="Saving…">Save codes</SubmitButton>
+                    </form>
+                  </details>
+                )}
                 <details className="ads-more">
                   <summary>Edit</summary>
                   <form action={updateAdAccountAction} className="form-grid">

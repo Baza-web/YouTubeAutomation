@@ -7761,3 +7761,4 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
   .site-nav .site-links:has(> a:nth-child(8)) { order: 3; flex: 1 0 100%; margin-left: 0; flex-wrap: wrap; }
   .site-nav .site-links:has(> a:nth-child(8)) + * { margin-left: auto; }
 }
+.ads-code-row { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 0.6rem; }

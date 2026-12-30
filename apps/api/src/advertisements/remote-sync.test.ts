@@ -24,6 +24,7 @@ import {
   type RemoteCampaign,
   type RemoteDaily,
 } from './remote-sync.js';
+import { saveCampaignCodes } from './shared-accounts.js';
 import { brandFacts } from './agents/brand-facts.js';
 import { runAdAgentNow, setAgentBrain } from './agents/ad-agents.service.js';
 
@@ -345,5 +346,93 @@ describe('performance coach', () => {
     const before = await prisma.adAgentRun.count({ where: { brandId: ids.kids } });
     await assert.rejects(() => runAdAgentNow(owner, ids.kids, 'PERFORMANCE'), /no numbers from Meta/);
     assert.equal(await prisma.adAgentRun.count({ where: { brandId: ids.kids } }), before);
+  });
+});
+
+describe('one ad account used by several brands', () => {
+  const chats = 'onsite_conversion.messaging_conversation_started_7d';
+  const EXT = '7770009';
+  let shared = '';
+
+  before(async () => {
+    shared = (await prisma.adAccount.create({ data: { accountId: ids.acctA, brandId: ids.gems, platform: 'META', externalAccountId: EXT, name: 'Shared Ads', currency: 'USD', status: 'VERIFIED', createdBy: 'owner' } })).id;
+    const row = { impressions: 3000, clicks: 40, spendCents: 200 };
+    meta.set(EXT, {
+      campaigns: [campaign('950001', 'BB Sales campaign 17/12'), campaign('950002', 'SB Sales campaign 20/12 – Copy'), campaign('950003', 'SB/BB Engagement campaign 24/11'), campaign('950004', 'WS Traffic campaign 17/12'), campaign('950005', 'SBX sale')],
+      ads: [{ remoteId: '960002', name: 'Silver video', campaignId: '950002', adsetId: null, status: 'ACTIVE', effectiveStatus: 'ACTIVE' }],
+      daily: [
+        ...days('950001', 0, 2, { ...row, actions: [{ action_type: chats, value: 20 }, { action_type: 'omni_purchase', value: 1 }] }),
+        ...days('950002', 0, 2, row),
+        ...days('950004', 0, 2, row),
+      ],
+    });
+  });
+
+  const namesOf = async (actor: AdActor, brandId: string) =>
+    (await runningAds(actor, { brandId, now: NOW }))[0]!.accounts.filter((a) => a.adAccountId === shared).flatMap((a) => a.campaigns.map((c) => `${c.name}${c.unsorted ? ' (not sorted)' : ''}`)).sort();
+
+  test('without codes everything belongs to the home brand, as before', async () => {
+    assert.equal((await syncAdAccount(shared, 'MANUAL', 'owner', NOW)).status, 'DONE');
+    assert.equal((await namesOf(owner, ids.gems)).length, 5);
+    assert.equal((await namesOf(owner, ids.kids)).length, 0);
+  });
+
+  test('codes split what is already here at once, and unclear names are marked, not guessed', async () => {
+    assert.equal(await saveCampaignCodes(owner, shared, [{ code: 'bb', brandId: ids.gems }, { code: 'SB', brandId: ids.kids }, { code: '', brandId: '' }]), 2);
+    const check = async () => {
+      assert.deepEqual(await namesOf(owner, ids.kids), ['SB Sales campaign 20/12 – Copy']);
+      assert.deepEqual(await namesOf(owner, ids.gems), ['BB Sales campaign 17/12', 'SB/BB Engagement campaign 24/11 (not sorted)', 'SBX sale (not sorted)', 'WS Traffic campaign 17/12 (not sorted)']);
+    };
+    await check();
+    await syncAdAccount(shared, 'MANUAL', 'owner', NOW);
+    await check();
+    assert.equal(await prisma.adRemoteDaily.count({ where: { adAccountId: shared, brandId: ids.kids } }), 3);
+    assert.equal(await prisma.adRemoteDaily.count({ where: { adAccountId: shared } }), 9);
+  });
+
+  test('a person with one brand sees only that brand\'s campaigns, ads and numbers', async () => {
+    assert.deepEqual(await namesOf(kidsOnly, ids.kids), ['SB Sales campaign 20/12 – Copy']);
+    const [view] = await runningAds(kidsOnly, { now: NOW });
+    const mine = view!.accounts.find((a) => a.adAccountId === shared)!.campaigns[0]!;
+    assert.equal(mine.last7.spendCents === null || mine.last7.spendCents === 600, true);
+    assert.deepEqual(mine.ads.map((a) => a.name), ['Silver video']);
+    assert.equal(view!.loginConnected, true);
+    await assert.rejects(runningAds(kidsOnly, { brandId: ids.gems }), AdAccessError);
+  });
+
+  test('the ad helpers get each brand\'s own campaigns and never an unsorted one', async () => {
+    const text = async (id: string) => (await brandFacts(id)).facts.map((f) => f.text).join('\n');
+    const kids = await text(ids.kids);
+    const gems = await text(ids.gems);
+    assert.match(kids, /SB Sales campaign/);
+    assert.doesNotMatch(kids, /BB Sales campaign/);
+    assert.match(gems, /BB Sales campaign/);
+    assert.doesNotMatch(gems, /SB Sales campaign|WS Traffic|SB\/BB/);
+  });
+
+  test('a sales campaign that sells in chat is counted in chats', async () => {
+    const [view] = await runningAds(owner, { brandId: ids.gems, now: NOW });
+    const bb = view!.accounts.find((a) => a.adAccountId === shared)!.campaigns.find((c) => c.name.startsWith('BB'))!;
+    assert.equal(bb.last7.resultLabel, 'conversations');
+    assert.equal(bb.last7.results, 60);
+    assert.equal(bb.last7.costPerResultCents, 10);
+    const shop = summarise([{ day: NOW, impressions: 1, reach: 1, clicks: 1, spendCents: 1, frequency: 1, actions: [{ action_type: 'purchase', value: 4 }, { action_type: chats, value: 6 }] }], 'OUTCOME_SALES');
+    assert.equal(shop.resultLabel, 'purchases');
+  });
+
+  test('codes are refused for a brand of another business, for people who may not manage it, and when unclear', async () => {
+    await assert.rejects(saveCampaignCodes(owner, shared, [{ code: 'XX', brandId: ids.other }]), AdAccessError);
+    await assert.rejects(saveCampaignCodes(ownerB, shared, []), AdAccessError);
+    await assert.rejects(saveCampaignCodes(viewer, shared, []), AdAccessError);
+    await assert.rejects(saveCampaignCodes(kidsOnly, shared, []), AdAccessError);
+    await assert.rejects(saveCampaignCodes(owner, shared, [{ code: 'BB', brandId: ids.gems }, { code: 'bb', brandId: ids.kids }]), AdRuleError);
+    await assert.rejects(saveCampaignCodes(owner, shared, [{ code: 'SB/BB', brandId: ids.gems }]), AdRuleError);
+    assert.deepEqual(await namesOf(owner, ids.kids), ['SB Sales campaign 20/12 – Copy']);
+  });
+
+  test('taking the codes away puts everything back with the home brand', async () => {
+    await saveCampaignCodes(owner, shared, []);
+    assert.equal((await namesOf(owner, ids.gems)).length, 5);
+    assert.equal((await namesOf(owner, ids.kids)).length, 0);
   });
 });

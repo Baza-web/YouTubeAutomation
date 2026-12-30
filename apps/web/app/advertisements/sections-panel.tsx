@@ -93,7 +93,7 @@ function AdRow({ ad, showMoney }: { ad: PanelAd; showMoney: boolean }) {
         {ad.test && <StatusTag status="IN_PROCESS" label={`A/B: ${ad.test.ads.length} ads`} />}
       </div>
       <div className="ads-muted">
-        {ad.brandName} · {platformName(ad.platform)}
+        {ad.unsorted ? 'Not sorted: the name does not say which brand' : ad.brandName} · {platformName(ad.platform)}
       </div>
       <p>{ad.reason}</p>
       {ad.state !== 'OFF' && (

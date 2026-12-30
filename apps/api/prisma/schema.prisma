@@ -864,6 +864,8 @@ model AdAccount {
   // Meta: the Facebook Page ads from this account run as.
   pageId            String?
   isPrimary         Boolean   @default(false)
+  // Used by several brands: { "BB": brandId, … }, the code a campaign name starts with (shared-accounts.ts).
+  campaignCodes     Json?
   // CONFIGURED (never checked) | VERIFIED | ACCESS_ERROR | AWAITING_CREDENTIALS | DISABLED
   status            String    @default("CONFIGURED")
   statusNote        String?
@@ -1311,6 +1313,8 @@ model AdRemoteCampaign {
   remoteCreatedAt      DateTime?
   // The draft in this app it came from, when it did.
   localCampaignId      String?
+  // On a shared ad account: the name does not say which brand it is for.
+  unsorted             Boolean   @default(false)
   firstSeenAt          DateTime  @default(now())
   lastSeenAt           DateTime
   // Set when a sync no longer finds it on the platform.

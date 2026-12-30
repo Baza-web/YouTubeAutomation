@@ -5,6 +5,7 @@ import { SocialConnectionService } from '../integration/social-connection.servic
 import { AdAccessError, AdRuleError, assertCan, brandFor, can, visibleBrands, type AdActor } from './access.js';
 import { audit } from './audit.js';
 import { metaLoginGateway } from './meta-login.js';
+import { mayBeUsedBy, sortCampaigns, usedBy } from './shared-accounts.js';
 import type { AdState } from './panel.service.js';
 
 /**
@@ -440,8 +441,11 @@ export async function syncAdAccount(adAccountId: string, trigger: 'SCHEDULE' | '
         await tx.adRemoteAd.updateMany({ where: { adAccountId, goneAt: null, remoteId: { notIn: seenAds } }, data: { goneAt: now } });
       }
 
-      for (const d of daily) {
-        const data = {
+      // Replaced in one go: a busy account has over a thousand of these.
+      const days = daily.map((d) => ({
+          adAccountId,
+          remoteCampaignId: d.campaignId,
+          day: new Date(`${d.day}T00:00:00.000Z`),
           brandId: brand.id,
           currency: account.currency,
           impressions: d.impressions,
@@ -451,20 +455,18 @@ export async function syncAdAccount(adAccountId: string, trigger: 'SCHEDULE' | '
           frequency: d.frequency,
           actions: d.actions as unknown as Prisma.InputJsonValue,
           syncedAt: now,
-        };
-        const day = new Date(`${d.day}T00:00:00.000Z`);
-        await tx.adRemoteDaily.upsert({
-          where: { adAccountId_remoteCampaignId_day: { adAccountId, remoteCampaignId: d.campaignId, day } },
-          create: { adAccountId, remoteCampaignId: d.campaignId, day, ...data },
-          update: data,
-        });
+      }));
+      if (days.length > 0) {
+        await tx.adRemoteDaily.deleteMany({ where: { adAccountId, day: { gte: new Date(`${since}T00:00:00.000Z`) } } });
+        await tx.adRemoteDaily.createMany({ data: days, skipDuplicates: true });
       }
+      await sortCampaigns(tx, adAccountId);
       await tx.adAccount.update({ where: { id: adAccountId }, data: { lastSyncAt: now } });
       await tx.adSyncRun.update({
         where: { id: run.id },
         data: { status: 'DONE', finishedAt: new Date(), campaigns: campaigns.length, ads: ads.length, days: daily.length, note: null },
       });
-    }, { timeout: 60_000 });
+    }, { timeout: 120_000 });
     return { adAccountId, status: 'DONE', note: 'Synced.', campaigns: campaigns.length, ads: ads.length, days: daily.length };
   } catch (err) {
     const note = safeNote(err);
@@ -478,10 +480,12 @@ export async function syncBrandAdsNow(actor: AdActor, brandId: string): Promise<
   assertCan(actor, 'view');
   if (actor.kind !== 'USER') throw new AdAccessError();
   const brand = await brandFor(actor, brandId);
-  const accounts = await prisma.adAccount.findMany({
-    where: { accountId: actor.accountId, brandId: brand.id, platform: 'META', removedAt: null },
-    select: { id: true },
-  });
+  const accounts = (
+    await prisma.adAccount.findMany({
+      where: { accountId: actor.accountId, platform: 'META', removedAt: null, ...mayBeUsedBy([brand.id]) },
+      select: { id: true, brandId: true, campaignCodes: true },
+    })
+  ).filter((a) => usedBy(a, [brand.id]));
   if (accounts.length === 0) throw new AdRuleError('This brand has no Meta ad account yet. Link one under Ad accounts.');
   const results: SyncResult[] = [];
   for (const a of accounts) results.push(await syncAdAccount(a.id, 'MANUAL', actor.id));
@@ -552,6 +556,22 @@ const RESULT_LABEL: Record<string, string> = {
   app_install: 'app installs',
 };
 
+const CHAT = 'onsite_conversion.messaging_conversation_started_7d';
+
+/**
+ * Many sales campaigns send people to a chat, not to a shop. Meta then
+ * reports a stray purchase or none, so chats are the result to count.
+ */
+function soldInChat(days: DailyRow[], objective: string | null): boolean {
+  if (objective !== 'OUTCOME_SALES') return false;
+  const total = (types: string[]) =>
+    days
+      .flatMap((d) => (Array.isArray(d.actions) ? (d.actions as Array<{ action_type?: string; value?: number }>) : []))
+      .reduce((sum, a) => sum + (types.includes(a.action_type ?? '') && typeof a.value === 'number' ? a.value : 0), 0);
+  const chats = total([CHAT]);
+  return chats >= 3 && chats > 5 * total(['omni_purchase']) && chats > 5 * total(['purchase']) && chats > 5 * total(['offsite_conversion.fb_pixel_purchase']);
+}
+
 export interface MetricSummary {
   spendCents: number | null;
   impressions: number | null;
@@ -586,7 +606,7 @@ export function summarise(days: DailyRow[], objective: string | null): MetricSum
   let resultLabel: string | null = null;
   const wanted = objective ? RESULT_ACTIONS[objective] : undefined;
   if (wanted && wanted.length) {
-    for (const type of wanted) {
+    for (const type of soldInChat(days, objective) ? [CHAT] : wanted) {
       let total = 0;
       let any = false;
       for (const d of days) {
@@ -636,6 +656,8 @@ export interface RunningCampaignView {
   gone: boolean;
   madeHere: boolean;
   localCampaignId: string | null;
+  /** On a shared ad account: its name does not say which brand it is for. */
+  unsorted: boolean;
   last7: MetricSummary;
   prev7: MetricSummary;
   last30: MetricSummary;
@@ -710,19 +732,20 @@ export async function runningAds(actor: AdActor, opts: RunningOptions = {}): Pro
     brandIds = (await visibleBrands(actor)).map((b) => b.id);
   }
   if (brandIds.length === 0) return [];
-  const [brands, accounts] = await Promise.all([
+  const [brands, candidates] = await Promise.all([
     prisma.brand.findMany({ where: { id: { in: brandIds }, accountId: actor.accountId }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     prisma.adAccount.findMany({
-      where: { accountId: actor.accountId, brandId: { in: brandIds }, platform: { in: opts.platforms ?? ['META'] }, removedAt: null },
+      where: { accountId: actor.accountId, platform: { in: opts.platforms ?? ['META'] }, removedAt: null, ...mayBeUsedBy(brandIds) },
       orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }],
     }),
   ]);
+  const accounts = candidates.filter((a) => usedBy(a, brandIds));
   const accountIds = accounts.map((a) => a.id);
   const since30 = new Date(`${isoDay(new Date(now.getTime() - (SYNC_DAYS - 1) * 86_400_000))}T00:00:00.000Z`);
   const [campaigns, ads, daily, runs] = accountIds.length
     ? await Promise.all([
-        prisma.adRemoteCampaign.findMany({ where: { adAccountId: { in: accountIds }, accountId: actor.accountId } }),
-        prisma.adRemoteAd.findMany({ where: { adAccountId: { in: accountIds }, accountId: actor.accountId }, orderBy: { name: 'asc' } }),
+        prisma.adRemoteCampaign.findMany({ where: { adAccountId: { in: accountIds }, accountId: actor.accountId, brandId: { in: brandIds } } }),
+        prisma.adRemoteAd.findMany({ where: { adAccountId: { in: accountIds }, accountId: actor.accountId, brandId: { in: brandIds } }, orderBy: { name: 'asc' } }),
         prisma.adRemoteDaily.findMany({ where: { adAccountId: { in: accountIds }, brandId: { in: brandIds }, day: { gte: since30 } } }),
         prisma.adSyncRun.findMany({ where: { adAccountId: { in: accountIds }, accountId: actor.accountId }, orderBy: { startedAt: 'desc' }, take: accountIds.length * 3 }),
       ])
@@ -733,7 +756,10 @@ export async function runningAds(actor: AdActor, opts: RunningOptions = {}): Pro
   const loginStates = new Map<string, boolean | null>();
   const gw = metaLoginGateway();
   if (opts.checkLogins !== false && gw.isConfigured()) {
-    await Promise.all(brands.map(async (b) => loginStates.set(b.id, (await gw.status(b.id).catch(() => null))?.status === 'CONNECTED')));
+    // A shared account is read through its home brand's login, so that one counts too.
+    const asked = new Set([...brands.map((b) => b.id), ...accounts.flatMap((a) => (a.brandId ? [a.brandId] : []))]);
+    await Promise.all([...asked].map(async (id) => loginStates.set(id, (await gw.status(id).catch(() => null))?.status === 'CONNECTED')));
+    for (const b of brands) if (!loginStates.get(b.id) && accounts.some((a) => usedBy(a, [b.id]) && loginStates.get(a.brandId!))) loginStates.set(b.id, true);
   }
 
   const showMoney = can(actor, 'budgets.view');
@@ -744,7 +770,7 @@ export async function runningAds(actor: AdActor, opts: RunningOptions = {}): Pro
     brandName: b.name,
     loginConnected: loginStates.get(b.id) ?? null,
     accounts: accounts
-      .filter((a) => a.brandId === b.id)
+      .filter((a) => usedBy(a, [b.id]))
       .map((a) => {
         const run = runs.find((r) => r.adAccountId === a.id);
         const list = campaigns
@@ -767,6 +793,7 @@ export async function runningAds(actor: AdActor, opts: RunningOptions = {}): Pro
               gone: c.goneAt !== null,
               madeHere: c.localCampaignId !== null,
               localCampaignId: c.localCampaignId,
+              unsorted: c.unsorted,
               last7: summarise(rowsFor.filter((d) => daysAgo(d.day) < 7), c.objective),
               prev7: summarise(rowsFor.filter((d) => daysAgo(d.day) >= 7 && daysAgo(d.day) < 14), c.objective),
               last30: summarise(rowsFor, c.objective),

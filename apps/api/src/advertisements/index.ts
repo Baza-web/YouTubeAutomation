@@ -8,6 +8,7 @@ export * from './platforms.js';
 export * from './util.js';
 export { audit } from './audit.js';
 export * from './accounts.service.js';
+export { parseCodes, saveCampaignCodes } from './shared-accounts.js';
 export * from './content.service.js';
 export * from './post-url.service.js';
 export * from './creatives.service.js';

@@ -3,6 +3,7 @@ import { prisma } from '../prisma/client.js';
 import { SocialConnectionService } from '../integration/social-connection.service.js';
 import { AdAccessError, AdRuleError, assertCan, brandFor, type AdActor } from './access.js';
 import { audit } from './audit.js';
+import { usedBy } from './shared-accounts.js';
 import { isCurrency } from './platforms.js';
 
 /**
@@ -163,7 +164,7 @@ export async function brandMetaLogin(actor: AdActor, brandId: string, opts: { li
   }
   const rows = await prisma.adAccount.findMany({
     where: { accountId: actor.accountId, platform: 'META', removedAt: null, externalAccountId: { in: found.map((a) => a.externalAccountId) } },
-    select: { id: true, brandId: true, externalAccountId: true },
+    select: { id: true, brandId: true, externalAccountId: true, campaignCodes: true },
   });
   const byId = new Map(rows.map((r) => [r.externalAccountId, r]));
   view.accounts = found.map((a) => {
@@ -171,7 +172,7 @@ export async function brandMetaLogin(actor: AdActor, brandId: string, opts: { li
     return {
       ...a,
       adAccountId: row?.id ?? null,
-      linked: !row ? 'NO' : row.brandId === brand.id ? 'THIS_BRAND' : row.brandId ? 'OTHER_BRAND' : 'UNASSIGNED',
+      linked: !row ? 'NO' : usedBy(row, [brand.id]) ? 'THIS_BRAND' : row.brandId ? 'OTHER_BRAND' : 'UNASSIGNED',
     };
   });
   return view;
