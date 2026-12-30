@@ -492,7 +492,7 @@ export async function ApprovalsSection({ actor, brands, brandId, back, sp }: Sec
                   {self && <p className="section-hint">You asked for this one, so normally someone else approves it.</p>}
                   <form action={decideApprovalAction} className="form-row">
                     <Back value={back} />
-                    <input type="hidden" name="id" value={r.id} />
+                    <input type="hidden" name="requestId" value={r.id} />
                     <input type="text" name="note" placeholder="Note (needed to reject)" aria-label="Note" />
                     <SubmitButton name="decision" value="APPROVED" pendingLabel="Saving…">
                       Approve

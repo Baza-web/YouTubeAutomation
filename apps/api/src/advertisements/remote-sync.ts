@@ -5,6 +5,7 @@ import { SocialConnectionService } from '../integration/social-connection.servic
 import { AdAccessError, AdRuleError, assertCan, brandFor, can, visibleBrands, type AdActor } from './access.js';
 import { audit } from './audit.js';
 import { metaLoginGateway } from './meta-login.js';
+import type { AdState } from './panel.service.js';
 
 /**
  * What is really running on Meta, mirrored into this app (read-only).
@@ -61,11 +62,22 @@ export interface RemoteDaily {
   actions: Array<{ action_type: string; value: number }>;
 }
 
+/** One ad's totals over the last 7 days, for comparing ads side by side. */
+export interface RemoteAdTotals {
+  adId: string;
+  impressions: number | null;
+  clicks: number | null;
+  spendCents: number | null;
+  actions: Array<{ action_type: string; value: number }>;
+}
+
 export interface AdSyncGateway {
   isConfigured(): boolean;
   listCampaigns(brand: { id: string; slug: string }, externalAccountId: string): Promise<RemoteCampaign[]>;
   listAds(brand: { id: string; slug: string }, externalAccountId: string): Promise<RemoteAd[]>;
   dailyInsights(brand: { id: string; slug: string }, externalAccountId: string, since: string, until: string): Promise<RemoteDaily[]>;
+  /** Optional: without it, ads are listed but not compared. */
+  adTotals?(brand: { id: string; slug: string }, externalAccountId: string, since: string, until: string): Promise<RemoteAdTotals[]>;
 }
 
 // ── Parsing Meta's answers ────────────────────────────────────────────────
@@ -160,6 +172,21 @@ export function parseAds(data: unknown): RemoteAd[] {
   return out;
 }
 
+function actionsOf(v: unknown): RemoteDaily['actions'] {
+  if (!Array.isArray(v)) return [];
+  return (v as Array<Record<string, unknown>>)
+    .map((a) => ({ action_type: str(a?.action_type, 80) ?? '', value: floatOf(a?.value) ?? NaN }))
+    .filter((a) => a.action_type && Number.isFinite(a.value));
+}
+
+export function parseAdTotals(data: unknown): RemoteAdTotals[] {
+  return rows(data).flatMap((raw) => {
+    const e = (raw ?? {}) as Record<string, unknown>;
+    const adId = idOf(e.ad_id);
+    return adId ? [{ adId, impressions: countOf(e.impressions), clicks: countOf(e.clicks), spendCents: spendToCents(e.spend), actions: actionsOf(e.actions) }] : [];
+  });
+}
+
 export function parseDailyInsights(data: unknown): RemoteDaily[] {
   const out: RemoteDaily[] = [];
   for (const raw of rows(data)) {
@@ -167,11 +194,7 @@ export function parseDailyInsights(data: unknown): RemoteDaily[] {
     const campaignId = idOf(e.campaign_id);
     const day = typeof e.date_start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date_start) ? e.date_start : null;
     if (!campaignId || !day) continue;
-    const actions = Array.isArray(e.actions)
-      ? (e.actions as Array<Record<string, unknown>>)
-          .map((a) => ({ action_type: str(a?.action_type, 80) ?? '', value: floatOf(a?.value) ?? NaN }))
-          .filter((a) => a.action_type && Number.isFinite(a.value))
-      : [];
+    const actions = actionsOf(e.actions);
     out.push({
       campaignId,
       day,
@@ -264,6 +287,17 @@ class ComposioAdSyncGateway implements AdSyncGateway {
     }
     return all;
   }
+
+  async adTotals(brand: { id: string; slug: string }, externalAccountId: string, since: string, until: string): Promise<RemoteAdTotals[]> {
+    const data = await this.call(brand, 'METAADS_GET_INSIGHTS', {
+      object_id: `act_${externalAccountId}`,
+      level: 'ad',
+      fields: 'ad_id,impressions,clicks,spend,actions',
+      time_range: { since, until },
+      limit: 500,
+    });
+    return parseAdTotals(data);
+  }
 }
 
 let gateway: AdSyncGateway = new ComposioAdSyncGateway();
@@ -284,6 +318,21 @@ export interface SyncResult {
   campaigns: number;
   ads: number;
   days: number;
+}
+
+/** What was changed on the platform since the last sync: on/off, or the budget. */
+function changeOf(
+  before: { status: string | null; dailyBudgetCents: number | null; lifetimeBudgetCents: number | null } | undefined,
+  after: RemoteCampaign,
+  now: Date,
+): { lastChange?: Prisma.InputJsonObject; lastChangeAt?: Date } {
+  if (!before) return {};
+  const budget = (c: { dailyBudgetCents: number | null; lifetimeBudgetCents: number | null }) => c.dailyBudgetCents ?? c.lifetimeBudgetCents;
+  const change = {
+    ...(before.status !== after.status ? { status: [before.status, after.status] } : {}),
+    ...(budget(before) !== budget(after) ? { budget: [budget(before), budget(after)] } : {}),
+  };
+  return Object.keys(change).length ? { lastChange: change, lastChangeAt: now } : {};
 }
 
 /** Turns an error into words safe to show: never a token, URL or raw provider text. */
@@ -325,6 +374,10 @@ export async function syncAdAccount(adAccountId: string, trigger: 'SCHEDULE' | '
     const campaigns = await gateway.listCampaigns(brand, ext);
     const ads = await gateway.listAds(brand, ext);
     const daily = await gateway.dailyInsights(brand, ext, since, until);
+    // Only for comparing ads: a failure here must not lose the rest of the sync.
+    const totals = await gateway.adTotals?.(brand, ext, isoDay(new Date(now.getTime() - 6 * 86_400_000)), until).catch(() => null);
+    const totalsByAd = totals && new Map(totals.map(({ adId, ...rest }) => [adId, rest]));
+    const known = new Map((await prisma.adRemoteCampaign.findMany({ where: { adAccountId } })).map((row) => [row.remoteId, row]));
 
     // Campaigns this app created on Meta (paused) carry their remote id.
     const locals = await prisma.adCampaign.findMany({
@@ -352,6 +405,7 @@ export async function syncAdAccount(adAccountId: string, trigger: 'SCHEDULE' | '
           localCampaignId: localByRemote.get(c.remoteId) ?? null,
           lastSeenAt: now,
           goneAt: null,
+          ...changeOf(known.get(c.remoteId), c, now),
         };
         await tx.adRemoteCampaign.upsert({
           where: { adAccountId_remoteId: { adAccountId, remoteId: c.remoteId } },
@@ -373,6 +427,7 @@ export async function syncAdAccount(adAccountId: string, trigger: 'SCHEDULE' | '
           effectiveStatus: a.effectiveStatus,
           lastSeenAt: now,
           goneAt: null,
+          ...(totalsByAd ? { last7: (totalsByAd.get(a.remoteId) ?? Prisma.DbNull) as Prisma.InputJsonValue } : {}),
         };
         await tx.adRemoteAd.upsert({
           where: { adAccountId_remoteId: { adAccountId, remoteId: a.remoteId } },
@@ -478,6 +533,9 @@ const RESULT_ACTIONS: Record<string, string[]> = {
   OUTCOME_APP_PROMOTION: ['mobile_app_install', 'app_install'],
 };
 
+/** Whether results of this kind of campaign are counted here at all: older or unusual kinds are not. */
+export const countsResults = (objective: string | null) => !!(objective && RESULT_ACTIONS[objective]?.length);
+
 const RESULT_LABEL: Record<string, string> = {
   'offsite_conversion.fb_pixel_purchase': 'purchases',
   purchase: 'purchases',
@@ -564,6 +622,7 @@ export function summarise(days: DailyRow[], objective: string | null): MetricSum
 
 export interface RunningCampaignView {
   id: string;
+  platform: string;
   remoteId: string;
   name: string;
   objective: string | null;
@@ -580,10 +639,15 @@ export interface RunningCampaignView {
   last7: MetricSummary;
   prev7: MetricSummary;
   last30: MetricSummary;
-  ads: Array<{ remoteId: string; name: string; status: string | null; effectiveStatus: string | null; gone: boolean }>;
+  ads: Array<{ remoteId: string; name: string; status: string | null; effectiveStatus: string | null; gone: boolean; last7: MetricSummary | null }>;
+  /** What a sync last found changed. Budget amounts are left out for people who may not see money. */
+  change: { at: Date; status: string | null; budget: [number | null, number | null] | null; budgetChanged: boolean } | null;
+  /** Filled when the caller passes `judge`. */
+  verdict?: { state: AdState; reason: string };
 }
 
 export interface RunningAccountView {
+  platform: string;
   adAccountId: string;
   name: string;
   externalAccountId: string;
@@ -602,18 +666,41 @@ export interface RunningBrandView {
   accounts: RunningAccountView[];
 }
 
+function adSummary(stored: unknown, objective: string | null): MetricSummary | null {
+  if (!stored || typeof stored !== 'object') return null;
+  const t = stored as Omit<RemoteAdTotals, 'adId'>;
+  return summarise([{ day: new Date(), reach: null, frequency: null, ...t }], objective);
+}
+
+function changeView(stored: unknown, at: Date | null): RunningCampaignView['change'] {
+  if (!at || !stored || typeof stored !== 'object') return null;
+  const { status, budget } = stored as { status?: [string | null, string | null]; budget?: [number | null, number | null] };
+  return { at, status: status?.[1] ?? null, budget: budget ?? null, budgetChanged: !!budget };
+}
+
 const STATUS_ORDER = ['ACTIVE', 'IN_PROCESS', 'WITH_ISSUES', 'PENDING_REVIEW', 'DISAPPROVED', 'PREAPPROVED', 'PENDING_BILLING_INFO', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED', 'PAUSED', 'ARCHIVED', 'DELETED'];
 const statusRank = (s: string | null) => {
   const i = STATUS_ORDER.indexOf(s ?? '');
   return i === -1 ? STATUS_ORDER.length : i;
 };
 
+export interface RunningOptions {
+  brandId?: string | null;
+  now?: Date;
+  /** Meta only unless told otherwise. */
+  platforms?: string[];
+  /** Asks Facebook whether each brand's login still works. Off for background work. */
+  checkLogins?: boolean;
+  /** Judges each campaign on its full numbers, before amounts are hidden from people who may not see them. */
+  judge?: (campaign: RunningCampaignView) => { state: AdState; reason: string };
+}
+
 /**
- * What runs on each Meta ad account of the brands this person may see. The
+ * What runs on each ad account of the brands this person may see. The
  * brand filter is applied on the server from the person's own access; a
  * brand id from the page is only accepted when it is one of those.
  */
-export async function runningAds(actor: AdActor, opts: { brandId?: string | null; now?: Date } = {}): Promise<RunningBrandView[]> {
+export async function runningAds(actor: AdActor, opts: RunningOptions = {}): Promise<RunningBrandView[]> {
   assertCan(actor, 'view');
   const now = opts.now ?? new Date();
   let brandIds: string[];
@@ -626,7 +713,7 @@ export async function runningAds(actor: AdActor, opts: { brandId?: string | null
   const [brands, accounts] = await Promise.all([
     prisma.brand.findMany({ where: { id: { in: brandIds }, accountId: actor.accountId }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     prisma.adAccount.findMany({
-      where: { accountId: actor.accountId, brandId: { in: brandIds }, platform: 'META', removedAt: null },
+      where: { accountId: actor.accountId, brandId: { in: brandIds }, platform: { in: opts.platforms ?? ['META'] }, removedAt: null },
       orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }],
     }),
   ]);
@@ -645,13 +732,12 @@ export async function runningAds(actor: AdActor, opts: { brandId?: string | null
   const daysAgo = (d: Date) => Math.round((today - d.getTime()) / 86_400_000);
   const loginStates = new Map<string, boolean | null>();
   const gw = metaLoginGateway();
-  for (const b of brands) {
-    if (!gw.isConfigured()) loginStates.set(b.id, null);
-    else loginStates.set(b.id, (await gw.status(b.id).catch(() => null))?.status === 'CONNECTED');
+  if (opts.checkLogins !== false && gw.isConfigured()) {
+    await Promise.all(brands.map(async (b) => loginStates.set(b.id, (await gw.status(b.id).catch(() => null))?.status === 'CONNECTED')));
   }
 
   const showMoney = can(actor, 'budgets.view');
-  const hide = (m: MetricSummary): MetricSummary => (showMoney ? m : { ...m, spendCents: null, cpcCents: null, cpmCents: null, costPerResultCents: null });
+  const hide = (m: MetricSummary): MetricSummary => ({ ...m, spendCents: null, cpcCents: null, cpmCents: null, costPerResultCents: null });
   return brands.map((b) => ({
     showMoney,
     brandId: b.id,
@@ -665,31 +751,46 @@ export async function runningAds(actor: AdActor, opts: { brandId?: string | null
           .filter((c) => c.adAccountId === a.id && c.brandId === b.id)
           .map((c) => {
             const rowsFor = daily.filter((d) => d.adAccountId === a.id && d.remoteCampaignId === c.remoteId);
-            return {
+            const full: RunningCampaignView = {
               id: c.id,
+              platform: c.platform,
               remoteId: c.remoteId,
               name: c.name,
               objective: c.objective,
               status: c.status,
               effectiveStatus: c.effectiveStatus,
-              dailyBudgetCents: showMoney ? c.dailyBudgetCents : null,
-              lifetimeBudgetCents: showMoney ? c.lifetimeBudgetCents : null,
+              dailyBudgetCents: c.dailyBudgetCents,
+              lifetimeBudgetCents: c.lifetimeBudgetCents,
               currency: c.currency,
               startTime: c.startTime,
               stopTime: c.stopTime,
               gone: c.goneAt !== null,
               madeHere: c.localCampaignId !== null,
               localCampaignId: c.localCampaignId,
-              last7: hide(summarise(rowsFor.filter((d) => daysAgo(d.day) < 7), c.objective)),
-              prev7: hide(summarise(rowsFor.filter((d) => daysAgo(d.day) >= 7 && daysAgo(d.day) < 14), c.objective)),
-              last30: hide(summarise(rowsFor, c.objective)),
+              last7: summarise(rowsFor.filter((d) => daysAgo(d.day) < 7), c.objective),
+              prev7: summarise(rowsFor.filter((d) => daysAgo(d.day) >= 7 && daysAgo(d.day) < 14), c.objective),
+              last30: summarise(rowsFor, c.objective),
               ads: ads
                 .filter((ad) => ad.adAccountId === a.id && ad.remoteCampaignId === c.remoteId)
-                .map((ad) => ({ remoteId: ad.remoteId, name: ad.name, status: ad.status, effectiveStatus: ad.effectiveStatus, gone: ad.goneAt !== null })),
+                .map((ad) => ({ remoteId: ad.remoteId, name: ad.name, status: ad.status, effectiveStatus: ad.effectiveStatus, gone: ad.goneAt !== null, last7: adSummary(ad.last7, c.objective) })),
+              change: changeView(c.lastChange, c.lastChangeAt),
+            };
+            if (opts.judge) full.verdict = opts.judge(full);
+            if (showMoney) return full;
+            return {
+              ...full,
+              dailyBudgetCents: null,
+              lifetimeBudgetCents: null,
+              last7: hide(full.last7),
+              prev7: hide(full.prev7),
+              last30: hide(full.last30),
+              ads: full.ads.map((ad) => ({ ...ad, last7: ad.last7 && hide(ad.last7) })),
+              change: full.change && { ...full.change, budget: null },
             };
           })
           .sort((x, y) => Number(x.gone) - Number(y.gone) || statusRank(x.effectiveStatus) - statusRank(y.effectiveStatus) || (y.last30.spendCents ?? -1) - (x.last30.spendCents ?? -1));
         return {
+          platform: a.platform,
           adAccountId: a.id,
           name: a.name,
           externalAccountId: a.externalAccountId,

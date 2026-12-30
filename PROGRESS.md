@@ -2293,3 +2293,12 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - From Vercel's marketing team template (MIT) we took the know-how, not the app: ten `mk-*` skills in `.claude/skills/`, and the idea of one agreed page per brand (what it sells, who for, claims graded by proof, words to avoid). okou-ai/okou is a hosted product; nothing in it was worth lifting.
 - `apps/api/src/agents/marketing-guide.ts` and `marketing-guide-writer.ts`: the hourly manager cron suggests a guide for each Human Studio brand without one. **No writer reads it until a person saves it** on the brand page. Then captions, regenerate, reach, replies, comments and ad words follow it, and captions using a word on the avoid list are sent back to the writer once.
 - Table change: `prisma/sql/2026-12-30-marketing-guide.sql` (four columns on Brand), applied to live. Test: `npm run test:marketing-guide`.
+
+## 2026-12-30: Ads panel
+
+- New top-menu link "Ads panel" (`/advertisements/panel`): every brand and every ad platform on one page, with brand and platform filters. Google Ads, Pinterest and TikTok are listed as "not connected yet"; only Meta has an adapter.
+- `apps/api/src/advertisements/panel.service.ts`: a plain verdict per campaign (working, steady, not working, too early, stopped, off), side-by-side ads compared on clicks per view with a 95% test, recent changes, and suggestions (fix, pause, refresh, raise budget, keep the winner, promote a strong post).
+- A person answers each suggestion. Answers and the "Teach the agent" notes (customers, areas, products, goal, never do) go into the ad helpers' and ad writer's prompts. Agreeing changes nothing on an ad platform. Acting alone is not built.
+- The sync also reads per-ad totals (read-only) and notes on/off and budget changes. Suggestions refresh hourly after it.
+- Fixed: on the ads Approvals page, Approve arrived as Reject, because React drops the pressed button's value when a form has a field named "id". A missing answer is now refused instead of counted as a no.
+- SQL: `prisma/sql/2026-12-30-ads-panel.sql` (applied to live).

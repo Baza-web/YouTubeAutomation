@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { advertisementsEnabled, runAdSyncPass } from '@baza/api/advertisements';
+import { advertisementsEnabled, runAdSyncPass, runDecisionPass } from '@baza/api/advertisements';
 
 export const maxDuration = 300;
 
@@ -21,9 +21,12 @@ export async function GET(request: NextRequest) {
   }
   if (!advertisementsEnabled()) return NextResponse.json({ ranAt: new Date().toISOString(), skipped: 'Advertisements is switched off.' });
 
-  const results = await runAdSyncPass({ budgetMs: 240_000 });
+  const results = await runAdSyncPass({ budgetMs: 200_000 });
+  // Then the ads panel's suggestions, from the fresh numbers (panel.service.ts).
+  const decisions = await runDecisionPass();
   return NextResponse.json({
     ranAt: new Date().toISOString(),
+    decisions,
     results: results.map((r) => ({ adAccountId: r.adAccountId, status: r.status, campaigns: r.campaigns, ads: r.ads, days: r.days })),
   });
 }

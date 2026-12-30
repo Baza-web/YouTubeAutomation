@@ -97,6 +97,7 @@ function brandHeader(f: BrandFacts): string {
     `Niche: ${f.brand.niche || 'N/A'}`,
     `Audience: ${f.brand.audience === 'MADE_FOR_KIDS' ? 'made for kids (child-directed)' : 'general'}`,
     `Owner's notes for the advertising helpers: ${f.focus || 'none'}`,
+    ...f.taught,
     `Tone notes: ${f.toneNotes || 'none'}`,
     `Content pillars: ${f.contentPillars.join('; ') || 'none'}`,
   ];

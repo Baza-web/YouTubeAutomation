@@ -15,7 +15,7 @@ export async function MainNav({ crumb, home = false, brandCount, approvals }: { 
         { label: 'Dashboard', href: `${at}#dashboard` },
         { label: 'Brands', href: `${at}#brands`, count: brandCount },
         { label: 'Photo editor', href: '/photo-editor' },
-        ...(adsEnabled() ? [{ label: 'Advertisements', href: '/advertisements', count: approvals }] : []),
+        ...(adsEnabled() ? [{ label: 'Advertisements', href: '/advertisements', count: approvals }, { label: 'Ads panel', href: '/advertisements/panel' }] : []),
         ...(owns ? [{ label: 'Staff', href: '/staff' }] : []),
         ...(owns && viewer?.kind !== 'PLATFORM' ? [{ label: 'Billing', href: '/billing' }] : []),
         { label: 'Account', href: '/account' },

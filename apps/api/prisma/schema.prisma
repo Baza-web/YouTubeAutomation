@@ -1251,8 +1251,36 @@ model AdAgentBrand {
   enabled   Boolean  @default(true)
   // What the owner wants the agents to keep in mind: markets, products, goals.
   focus     String?
+  // What the owner taught on the ads panel (panel.service.ts): customers, areas, products, goal, avoid.
+  targeting Json?
   updatedBy String?
   updatedAt DateTime @updatedAt
+}
+
+// One suggestion on the ads panel and the owner's answer to it. The answer
+// is a lesson for the agent; it changes nothing on an ad platform.
+model AdDecision {
+  id         String    @id @default(cuid())
+  accountId  String
+  brandId    String
+  platform   String?
+  // FIX | PAUSE | REFRESH | RAISE_BUDGET | PICK_WINNER | PROMOTE
+  kind       String
+  // The campaign mirror row or the post it is about.
+  subjectKey String
+  title      String
+  why        String
+  details    Json      @default("{}")
+  // SUGGESTED | AGREED | DECLINED | EXPIRED
+  status     String    @default("SUGGESTED")
+  answer     String?
+  answeredBy String?
+  answeredAt DateTime?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime
+
+  @@index([accountId, status])
+  @@index([brandId, kind, subjectKey])
 }
 
 // ── What is really running on the ad platforms (read-only mirror) ─────────
@@ -1287,6 +1315,9 @@ model AdRemoteCampaign {
   lastSeenAt           DateTime
   // Set when a sync no longer finds it on the platform.
   goneAt               DateTime?
+  // What a sync last found changed: { status?: [from, to], budget?: [from, to] }.
+  lastChange           Json?
+  lastChangeAt         DateTime?
 
   @@unique([adAccountId, remoteId])
   @@index([brandId, effectiveStatus])
@@ -1305,6 +1336,8 @@ model AdRemoteAd {
   effectiveStatus  String?
   lastSeenAt       DateTime
   goneAt           DateTime?
+  // Totals of the last 7 days: { impressions, clicks, spendCents, actions }.
+  last7            Json?
 
   @@unique([adAccountId, remoteId])
   @@index([brandId, remoteCampaignId])

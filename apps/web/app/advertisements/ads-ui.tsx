@@ -9,6 +9,7 @@ import { formatMoney } from '@baza/api/advertisements';
  * the Ad Studio list of brands; each brand then has its own tabs.
  */
 export const AD_SECTIONS = [
+  { key: 'panel', label: 'Ads panel' },
   { key: 'overview', label: 'Overview' },
   { key: 'running', label: 'Running ads' },
   { key: 'agents', label: 'AI agents' },
@@ -164,15 +165,19 @@ export function AdsShell({
   allowed: (section: AdSectionKey) => boolean;
 }) {
   const brand = brands.find((b) => b.id === brandId) ?? null;
-  const mode: 'home' | 'brand' | 'all' = brand ? 'brand' : section === 'home' ? 'home' : 'all';
+  // The panel is one page for every brand; a brand is only a filter on it.
+  const mode: 'home' | 'brand' | 'all' | 'panel' = section === 'panel' ? 'panel' : brand ? 'brand' : section === 'home' ? 'home' : 'all';
   const title = SECTION_TITLE[section] ?? 'Advertisements';
   return (
     <div className="wrap ads-wrap">
       <MainNav crumb="Advertisements" approvals={pendingApprovals} />
 
       <nav className="ads-top" aria-label="Advertisements">
-        <a href="/advertisements" className={mode !== 'all' ? 'is-current' : undefined} aria-current={mode === 'home' ? 'page' : undefined}>
+        <a href="/advertisements" className={mode === 'home' || mode === 'brand' ? 'is-current' : undefined} aria-current={mode === 'home' ? 'page' : undefined}>
           Ad Studio
+        </a>
+        <a href={adHref('panel')} className={mode === 'panel' ? 'is-current' : undefined} aria-current={mode === 'panel' ? 'page' : undefined}>
+          Ads panel
         </a>
         <a href={adHref('overview')} className={mode === 'all' ? 'is-current' : undefined}>
           All brands
@@ -231,6 +236,12 @@ export function AdsShell({
             </details>
           </nav>
         </>
+      ) : mode === 'panel' ? (
+        <header className="ads-head">
+          <div className="eyebrow">Advertisements</div>
+          <h1>Ads panel</h1>
+          <p>Every brand and every ad platform in one place: what runs, what works, and what the agent suggests next.</p>
+        </header>
       ) : mode === 'home' ? (
         <header className="ads-head">
           <div className="eyebrow">Advertisements</div>

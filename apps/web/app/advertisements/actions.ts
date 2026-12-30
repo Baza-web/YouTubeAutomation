@@ -3,6 +3,9 @@
 import { redirect } from 'next/navigation';
 import {
   addAdAccount,
+  answerDecision,
+  refreshDecisions,
+  saveTargeting,
   addDriveFolder,
   addLeadNote,
   archiveCampaign,
@@ -71,6 +74,16 @@ function money(fd: FormData, key: string, label: string): number {
   if (cents === null) throw Object.assign(new Error(`${label}: enter an amount like 25 or 25.50.`), { name: 'AdRuleError' });
   return cents;
 }
+
+/**
+ * Which of a form's buttons was pressed; null when that did not arrive, which
+ * must never count as either answer. Such a form must not have a field named
+ * "id": React then drops the pressed button's value.
+ */
+function pressed<T extends string>(fd: FormData, key: string, options: readonly T[]): T | null {
+  return options.find((option) => option === str(fd, key)) ?? null;
+}
+const UNCLEAR = () => Object.assign(new Error('Your answer did not arrive. Nothing was saved; press the button again.'), { name: 'AdRuleError' });
 
 function backOf(fd: FormData): string {
   const back = str(fd, 'back');
@@ -328,9 +341,10 @@ export async function setBudgetAction(fd: FormData) {
 
 // ── Approvals ───────────────────────────────────────────────────────────
 export async function decideApprovalAction(fd: FormData) {
-  const decision = str(fd, 'decision') === 'APPROVED' ? 'APPROVED' : 'REJECTED';
+  const decision = pressed(fd, 'decision', ['APPROVED', 'REJECTED']);
   await act(fd, decision === 'APPROVED' ? 'Approved.' : 'Rejected.', async (actor) => {
-    await decideApproval(actor, str(fd, 'id'), decision, str(fd, 'note'));
+    if (!decision) throw UNCLEAR();
+    await decideApproval(actor, str(fd, 'requestId'), decision, str(fd, 'note'));
   });
 }
 
@@ -428,11 +442,28 @@ export async function agentSettingsAction(fd: FormData) {
   });
 }
 
+// ── Ads panel ───────────────────────────────────────────────────────────
+export async function answerDecisionAction(fd: FormData) {
+  const answer = pressed(fd, 'answer', ['yes', 'no']);
+  await act(fd, answer === 'yes' ? 'Agreed. The agent remembers it. Nothing was changed on the ad platform.' : 'Noted. The agent learns from your answer.', async (actor) => {
+    if (!answer) throw UNCLEAR();
+    await answerDecision(actor, str(fd, 'suggestionId'), answer === 'yes', str(fd, 'reason'));
+  });
+}
+
+export async function saveTargetingAction(fd: FormData) {
+  await act(fd, 'Saved. The ad helpers use this from now on.', (actor) =>
+    saveTargeting(actor, str(fd, 'brandId'), { customers: str(fd, 'customers'), areas: str(fd, 'areas'), products: str(fd, 'products'), goal: str(fd, 'goal'), avoid: str(fd, 'avoid') }),
+  );
+}
+
 // ── Running ads (read-only mirror of Meta) ───────────────────────────────
 export async function syncBrandAdsAction(fd: FormData) {
   await act(fd, '', async (actor) => {
     const results = await syncBrandAdsNow(actor, str(fd, 'brandId'));
     const done = results.filter((r) => r.status === 'DONE');
+    // The ads panel's suggestions follow the fresh numbers.
+    if (done.length) await refreshDecisions(actor.accountId).catch((err) => console.error('[ads-panel]', err));
     if (done.length === results.length) {
       const campaigns = done.reduce((n, r) => n + r.campaigns, 0);
       const ads = done.reduce((n, r) => n + r.ads, 0);

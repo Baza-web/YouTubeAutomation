@@ -2,6 +2,7 @@ import { prisma } from '../../prisma/client.js';
 import { AD_PLATFORMS, type AdPlatform } from '../platforms.js';
 import { asObject, asStringArray, formatMoney } from '../util.js';
 import { summarise, type MetricSummary } from '../remote-sync.js';
+import { taughtLines } from '../panel.service.js';
 
 /**
  * What the advertisement agents are allowed to know about one brand, as a
@@ -32,6 +33,8 @@ export interface Gap {
 export interface BrandFacts {
   brand: { id: string; accountId: string; name: string; niche: string; audience: string; enabledPlatforms: string[] };
   focus: string | null;
+  /** What the owner taught on the ads panel, and how they answered its suggestions. */
+  taught: string[];
   toneNotes: string | null;
   contentPillars: string[];
   competitorLinks: string[];
@@ -169,6 +172,7 @@ export async function brandFacts(brandId: string): Promise<BrandFacts> {
   return {
     brand: { id: brand.id, accountId: brand.accountId, name: brand.name, niche: brand.niche, audience: brand.audience, enabledPlatforms },
     focus: settings?.focus ?? null,
+    taught: await taughtLines(brandId),
     toneNotes: brand.moodboard?.toneNotes ?? null,
     contentPillars: parseJsonArray(brand.moodboard?.contentPillars),
     competitorLinks: parseJsonArray(brand.moodboard?.competitorLinks),

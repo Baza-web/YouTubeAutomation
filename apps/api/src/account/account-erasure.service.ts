@@ -103,6 +103,7 @@ export const ERASE_PLAN: ReadonlyArray<readonly [Prisma.ModelName, WhereBuilder]
   ['AdInsight', byBrandOrAccount],
   ['AdAgentRun', byBrandOrAccount],
   ['AdAgentBrand', byBrandOrAccount],
+  ['AdDecision', byBrandOrAccount],
   ['AdRemoteDaily', byBrand],
   ['AdRemoteAd', byBrandOrAccount],
   ['AdRemoteCampaign', byBrandOrAccount],

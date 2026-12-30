@@ -8,6 +8,7 @@ import { ApprovalsSection, CampaignsSection } from '../sections-campaigns';
 import { BillingSection, BudgetsSection, LeadsSection, RecommendationsSection } from '../sections-money';
 import { AgentsSection } from '../sections-agents';
 import { RunningSection } from '../sections-running';
+import { PanelSection } from '../sections-panel';
 import { StudioBrand, StudioHome } from '../sections-studio';
 
 export const dynamic = 'force-dynamic';
@@ -67,6 +68,9 @@ export default async function AdvertisementsPage({
       break;
     case 'overview':
       body = <OverviewSection {...props} />;
+      break;
+    case 'panel':
+      body = <PanelSection {...props} />;
       break;
     case 'running':
       body = <RunningSection {...props} />;
