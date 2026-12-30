@@ -109,6 +109,7 @@ export class AIDriveCaptionWriter implements DriveCaptionWriter {
       input.previewFrames.length > 0
         ? `Below are ${input.previewFrames.length} real still frames from this clip, in order.`
         : '(No preview frames available — write from the filename/niche alone.)',
+      input.guide?.length ? input.guide.join('\n') : null,
       input.lessons?.length
         ? `What has reached people who do not follow this brand yet — write the caption to reach them too (open with the words a buyer would search, give a reason to share or save):\n${input.lessons.join('\n')}`
         : null,

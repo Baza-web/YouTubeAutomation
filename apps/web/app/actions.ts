@@ -28,6 +28,10 @@ import {
   recordOwnerEdit,
   refreshOwnerVoice,
   loadVoiceBrief,
+  loadGuideBrief,
+  draftGuide,
+  saveGuide,
+  toGuide,
   parseReachCheck,
   requeueOffTopicDriveClip,
   postEngagementTask,
@@ -1214,10 +1218,11 @@ export async function regenerateCaption(formData: FormData) {
 
   let failure: string | null = null;
   try {
-    const [moodboard, previewFrames, voice] = await Promise.all([
+    const [moodboard, previewFrames, voice, guide] = await Promise.all([
       moodboardService.get(brand.id),
       captionFrames(contentItem),
       loadVoiceBrief(brand.id).catch(() => [] as string[]),
+      loadGuideBrief(brand.id),
     ]);
     const caption = await rewriteCaption({
       ownerNotes: notes,
@@ -1230,6 +1235,7 @@ export async function regenerateCaption(formData: FormData) {
       platform: contentItem.platform as Platform,
       previewFrames,
       voice,
+      guide,
     });
     const { contentRepo } = await buildAgentPipelineForBrand(brandArgs(brand));
     // Keep the Drive folder's product code as the last line (owner's rule — folder-tag.ts).
@@ -2164,6 +2170,32 @@ export async function setExperiments(formData: FormData) {
   const notice = on ? 'Caption tests are on.' : 'Caption tests are off. New captions are written the usual way.';
   revalidatePath(back);
   redirect(`${back}?notice=${encodeURIComponent(notice)}#tests`);
+}
+
+/** Saves the marketing guide as the person left it in the form. From then on this brand's writers read it. */
+export async function saveMarketingGuide(formData: FormData) {
+  const brand = await brandService.getById(String(formData.get('brandId') ?? ''));
+  await assertOwnsBrand(brand, 'setup');
+  const back = `/brands/${brand.slug}`;
+  const guide = brand.contentMode === 'DRIVE_LIBRARY' ? toGuide(Object.fromEntries(formData)) : null;
+  if (!guide) redirect(`${back}?error=${encodeURIComponent('Say what the brand sells before saving the guide.')}#guide`);
+  await saveGuide(brand.id, guide);
+  revalidatePath(back);
+  redirect(`${back}?notice=${encodeURIComponent('Marketing guide saved. New captions, replies and ad words now follow it.')}#guide`);
+}
+
+/** Asks for a fresh suggestion. The guide in use stays as it is until someone saves the new one. */
+export async function suggestMarketingGuide(formData: FormData) {
+  const brand = await brandService.getById(String(formData.get('brandId') ?? ''));
+  await assertOwnsBrand(brand, 'setup');
+  const back = `/brands/${brand.slug}`;
+  const written = await draftGuide(brand.id).catch(() => false);
+  revalidatePath(back);
+  redirect(
+    written
+      ? `${back}?notice=${encodeURIComponent('A new suggestion is ready. Check it, then save it.')}#guide`
+      : `${back}?error=${encodeURIComponent('No suggestion could be written just now. Try again later, or fill the guide in yourself.')}#guide`,
+  );
 }
 
 /** The earned-freedom switch on a Human Studio brand. Off by default; only the owner turns it on. */

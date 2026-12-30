@@ -127,6 +127,7 @@ import { parseClipEdit } from './clip-edit-types';
 import { Icon, PlatformMarks, type IconName } from './icons';
 import { TalkPanel } from './talk-panel';
 import { VoicePanel } from './voice-panel';
+import { GuidePanel } from './guide-panel';
 import { TestsPanel } from './tests-panel';
 import { TrendsPanel } from './trends-panel';
 import { Can, DecidedBy, GatedForm } from './gate';
@@ -163,6 +164,7 @@ export function BrandEngine({
   engageAgent = null,
   managerAgent = null,
   voice = null,
+  guide = null,
   tests = null,
   trends = null,
   twins = {},
@@ -199,6 +201,7 @@ export function BrandEngine({
   managerAgent?: AgentStatus | null;
   /** What the writers learned from the owner's own wording. */
   voice?: Awaited<ReturnType<typeof import('@baza/api').ownerVoiceView>> | null;
+  guide?: Awaited<ReturnType<typeof import('@baza/api').guideView>> | null;
   /** Human Studio: the caption test that is running, and what earlier ones showed. */
   tests?: Awaited<ReturnType<typeof import('@baza/api').experimentsView>> | null;
   /** Human Studio: what works in the niche now, and which own clips suit it. */
@@ -633,6 +636,7 @@ export function BrandEngine({
         )}
 
         <ManagerSection brand={brand} status={managerAgent} canAct={isHumanStudio} />
+        {guide && <GuidePanel brandId={brand.id} view={guide} updated={guide.at ? ago(guide.at) : null} />}
         {trends && <TrendsPanel brandId={brand.id} view={trends} note={trendNote} updated={trends.at ? ago(trends.at) : null} />}
         {voice && <VoicePanel view={voice} updated={voice.at ? ago(voice.at) : null} />}
         {tests && <TestsPanel brandId={brand.id} view={tests} />}

@@ -1,3 +1,4 @@
+import { loadGuideBrief } from '../agents/marketing-guide.js';
 import { prisma } from '../prisma/client.js';
 import { askClaude, firstJsonObject, modelLadder } from '../common/ai/claude.js';
 import { AdAccessError, AdRuleError, brandFor, can, seesAllBrands, visibleBrands, type AdActor } from './access.js';
@@ -382,6 +383,7 @@ export async function suggestAdWords(actor: AdActor, brandId: string, input: { a
   const note = (input.note ?? '').trim().slice(0, 400);
   const user = [
     `Brand: ${brand.name}. What it sells or is about: ${brand.niche}.`,
+    ...(await loadGuideBrief(brandId)),
     what,
     note ? `What the person wants to say: ${note}` : 'The person gave no extra notes.',
   ]

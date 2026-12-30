@@ -224,6 +224,12 @@ model Brand {
   // How the owner writes, learned from wording they changed (owner-voice.ts).
   ownerVoice            String?
   ownerVoiceAt          DateTime?
+  // The marketing guide the owner saved, and a suggestion still waiting for
+  // them (JSON, see marketing-guide.ts). Writers only read the saved one.
+  marketingGuide        String?
+  marketingGuideAt      DateTime?
+  marketingDraft        String?
+  marketingDraftAt      DateTime?
   // The owner switched automatic caption tests off (experiments.ts).
   experimentsOff        Boolean   @default(false)
   // What the trend scout found (JSON, see trend-scout.ts), when, and when it last tried.

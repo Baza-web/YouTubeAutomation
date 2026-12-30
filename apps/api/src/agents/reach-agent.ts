@@ -1,4 +1,5 @@
 import type { Platform } from '@baza/shared';
+import { loadGuideBrief } from './marketing-guide.js';
 import { hasMaskedGap, loadVoiceBrief } from './owner-voice.js';
 import { prisma } from '../prisma/client.js';
 import { memoryBrief, parseBrandMemory } from './brand-memory.js';
@@ -434,7 +435,8 @@ export async function checkWaitingVideos(brandId: string, limit = CHECKS_PER_PAS
     take: limit,
     select: { id: true, topic: true, caption: true, assetPath: true, platform: true },
   });
-  const brief = [...memoryBrief(parseBrandMemory(brand.memory)), ...reachBrief(parseReachNotes(brand.reachNotes), brand.nonFollowerShare)];
+  const guide = waiting.length ? await loadGuideBrief(brandId) : [];
+  const brief = [...guide, ...memoryBrief(parseBrandMemory(brand.memory)), ...reachBrief(parseReachNotes(brand.reachNotes), brand.nonFollowerShare)];
   const voice = waiting.length ? await loadVoiceBrief(brandId).catch(() => [] as string[]) : [];
   let checked = 0;
   for (const item of waiting) {

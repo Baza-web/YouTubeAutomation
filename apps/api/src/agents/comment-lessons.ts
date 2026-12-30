@@ -1,3 +1,4 @@
+import { loadGuideBrief } from './marketing-guide.js';
 import type { EngagementTask } from '@prisma/client';
 import { prisma } from '../prisma/client.js';
 
@@ -108,7 +109,8 @@ export async function payoffRows(brandId: string, now = new Date()) {
 }
 
 export async function commentLessons(brandId: string, now = new Date()): Promise<string[]> {
-  return lessonLines(await payoffRows(brandId, now).catch(() => []), now);
+  const [guide, rows] = await Promise.all([loadGuideBrief(brandId), payoffRows(brandId, now).catch(() => [])]);
+  return [...guide, ...lessonLines(rows, now)];
 }
 
 /** For the brand page: the totals, and the comments that brought the most back. */

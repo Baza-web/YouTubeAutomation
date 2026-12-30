@@ -2286,3 +2286,10 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - Why it never had a result: YouTube's daily limit, shared by all our channels, was used up by the hours it ran. The 24 Dec explanation (more than 50 videos at once) was wrong or incomplete.
 - Each brand is now tried once per YouTube day, starting right after the limit resets (about 08:15 UTC), and the note names the daily limit when that is the reason. The first refusal is written to the server log.
 - Sell Anything tasks: the table (`prisma/sql/2026-12-29-sell-anything-tasks.sql`) is now on the live database, and "delete business" covers it.
+
+
+## Marketing guide per Human Studio brand (2026-12-30): **built**
+
+- From Vercel's marketing team template (MIT) we took the know-how, not the app: ten `mk-*` skills in `.claude/skills/`, and the idea of one agreed page per brand (what it sells, who for, claims graded by proof, words to avoid). okou-ai/okou is a hosted product; nothing in it was worth lifting.
+- `apps/api/src/agents/marketing-guide.ts` and `marketing-guide-writer.ts`: the hourly manager cron suggests a guide for each Human Studio brand without one. **No writer reads it until a person saves it** on the brand page. Then captions, regenerate, reach, replies, comments and ad words follow it, and captions using a word on the avoid list are sent back to the writer once.
+- Table change: `prisma/sql/2026-12-30-marketing-guide.sql` (four columns on Brand), applied to live. Test: `npm run test:marketing-guide`.

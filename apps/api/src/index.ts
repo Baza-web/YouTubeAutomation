@@ -134,6 +134,9 @@ export type { EngagePass, EngagementKind, EngagementStatus } from './agents/enga
 export { reviewAndPostForBrand, runReviewPass, AUTO_OUTREACH_PER_DAY } from './agents/comment-review-agent.js';
 export type { ReviewPass } from './agents/comment-review-agent.js';
 export { runPayoffPass, payoffPassForBrand } from './agents/comment-payoff.js';
+export { guideView, loadGuide, loadGuideBrief, parseGuide, saveGuide, toGuide, wordsToAvoid } from './agents/marketing-guide.js';
+export type { MarketingGuide } from './agents/marketing-guide.js';
+export { draftGuide, runGuidePass } from './agents/marketing-guide-writer.js';
 export { recordOwnerEdit, refreshOwnerVoice, ownerVoiceView, loadVoiceBrief } from './agents/owner-voice.js';
 export { runTrendPass, pickTrendClip, trendsView } from './agents/trend-scout.js';
 export { runExperimentPass, experimentsView } from './agents/experiments.js';

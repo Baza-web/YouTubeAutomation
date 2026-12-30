@@ -73,6 +73,8 @@ export interface CaptionRewriteInput {
   platform: Platform;
   /** A few JPEG stills from the clip, when it could be read. May be empty. */
   previewFrames: Buffer[];
+  /** What the business agreed this brand is and may claim (agents/marketing-guide.ts). */
+  guide?: string[];
   /** How the owner writes, learned from their own edits (agents/owner-voice.ts). */
   voice?: string[];
 }
@@ -92,6 +94,7 @@ export async function rewriteCaption(input: CaptionRewriteInput): Promise<string
     `Working title: ${input.topic}`,
     input.toneNotes ? `Tone notes: ${input.toneNotes}` : null,
     input.contentPillars.length > 0 ? `Content pillars: ${input.contentPillars.join('; ')}` : null,
+    input.guide?.length ? input.guide.join('\n') : null,
     input.voice?.length ? input.voice.join('\n') : null,
     input.currentCaption ? `Current caption (background only):\n${input.currentCaption}` : null,
     input.previewFrames.length > 0

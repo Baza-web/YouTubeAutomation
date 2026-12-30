@@ -1,4 +1,5 @@
 import { loadReachBrief } from '../agents/reach-agent.js';
+import { guideBrief, loadGuide, wordsToAvoid } from '../agents/marketing-guide.js';
 import { loadVoiceBrief } from '../agents/owner-voice.js';
 import { joinTrial, loadExperimentBrief, nextTrial } from '../agents/experiments.js';
 import type { Audience, Platform } from '@baza/shared';
@@ -104,6 +105,8 @@ export class DriveLibraryIngestService {
     const toneNotes = moodboard?.toneNotes ?? null;
 
     // What has reached non-followers on this brand so far (reach-agent.ts). Best effort.
+    // The guide the owner saved for this brand comes first (marketing-guide.ts).
+    const guide = await loadGuide(this.brandId).catch(() => null);
     const lessons = (await Promise.all([loadReachBrief(this.brandId), loadExperimentBrief(this.brandId)].map((brief) => brief.catch(() => [] as string[])))).flat();
     // Which of two ways this caption is written, when a test is running (experiments.ts).
     // A clip picked for a trend has its own idea to follow, so it stays out of the test.
@@ -111,6 +114,7 @@ export class DriveLibraryIngestService {
     // How the owner words things, from the captions and titles they changed (owner-voice.ts). Best effort.
     const voice = await loadVoiceBrief(this.brandId).catch(() => [] as string[]);
     const draft = await this.captionWriter.write({
+      guide: guideBrief(guide),
       lessons,
       voice,
       trial: trial?.tell,
@@ -162,7 +166,7 @@ export class DriveLibraryIngestService {
     // goes back to the writer the same way a Manager flag does
     // (public-title.ts) — it must never reach YouTube as the public title.
     const titleIsNote = looksLikeOwnerNote(topic);
-    const review = titleIsNote
+    const managerReview = titleIsNote
       ? { approved: false, feedback: TITLE_IS_A_NOTE_FEEDBACK }
       : await this.safeManagerReview({
           niche: this.brandNiche,
@@ -171,6 +175,12 @@ export class DriveLibraryIngestService {
           topic,
           contentText: `Caption: ${caption}`,
         });
+
+    // Words the owner's guide leaves out are caught here, whatever the Manager thought.
+    const avoid = wordsToAvoid(`${topic}\n${caption}`, guide?.avoidWords ?? []);
+    const review = avoid.length
+      ? { approved: false, feedback: [managerReview.approved ? '' : managerReview.feedback, `Write it without: ${avoid.join(', ')}.`].filter(Boolean).join(' ') }
+      : managerReview;
 
     if (!review.approved) {
       await logActivity(
@@ -189,6 +199,7 @@ export class DriveLibraryIngestService {
         platform,
         previewFrames,
         revisionNote: review.feedback,
+        guide: guideBrief(guide),
         lessons,
         voice,
         trial: trial?.tell,

@@ -7716,3 +7716,10 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
   .signin-deck { width: 190px; margin: 26px 0 0; flex: none; }
   .signin-form { padding: 28px 28px 48px; }
 }
+
+/* --- marketing guide (app/guide-panel.tsx) --------------------------------- */
+.guide-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0.8rem; margin: 0.3rem 0; }
+.guide-form label { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; margin: 0; font-size: 0.86rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--fg); }
+.guide-form small { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.guide-form textarea { flex: 1; box-sizing: border-box; font-size: 0.9rem; line-height: 1.45; field-sizing: content; max-height: 18em; }
+.guide-form button { grid-column: 1 / -1; justify-self: start; min-height: 44px; }

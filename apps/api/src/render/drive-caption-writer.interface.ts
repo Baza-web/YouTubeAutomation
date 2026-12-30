@@ -25,6 +25,8 @@ export interface DriveCaptionInput {
   revisionNote?: string;
   /** What has reached new people on this brand so far (agents/reach-agent.ts). Empty until it has learned something. */
   lessons?: string[];
+  /** What the business agreed this brand is and may claim (agents/marketing-guide.ts). Empty until someone saved it. */
+  guide?: string[];
   /** How this brand's owner writes, learned from their own edits (agents/owner-voice.ts). Empty until there are enough. */
   voice?: string[];
   /** One thing to do in this caption, for a running test (agents/experiments.ts). */

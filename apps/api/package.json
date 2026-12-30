@@ -54,6 +54,7 @@
     "test:double-booking": "node --import tsx/esm --test src/schedule/double-booking.test.ts",
     "test:trends": "node --import tsx/esm --test src/agents/trend-scout.test.ts",
     "test:experiments": "node --import tsx/esm --test src/agents/experiments.test.ts",
+    "test:marketing-guide": "node --import tsx/esm --test src/agents/marketing-guide.test.ts",
     "test:voice": "node --import tsx/esm --test src/agents/owner-voice.test.ts",
     "test:payoff": "node --import tsx/esm --test src/agents/comment-payoff.test.ts",
     "test:review": "node --import tsx/esm --test src/agents/comment-review-agent.test.ts",
