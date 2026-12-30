@@ -2279,3 +2279,10 @@ Finds the same video posted more than once on a brand's YouTube / Instagram / Fa
 - No database migration. Seller consent and human-review-only publishing controls retained.
 - Still pending: full structured vehicle/property feature cards, brand kits, voiceover/music, Google Drive delivery, social scheduling and an actual render validation using configured Vercel Blob credentials.
 - Spec: `docs/phase1s-premium-showcase-templates.md`.
+
+
+## Trend scout after YouTube's daily reset (2026-12-29): **done**
+
+- Why it never had a result: YouTube's daily limit, shared by all our channels, was used up by the hours it ran. The 24 Dec explanation (more than 50 videos at once) was wrong or incomplete.
+- Each brand is now tried once per YouTube day, starting right after the limit resets (about 08:15 UTC), and the note names the daily limit when that is the reason. The first refusal is written to the server log.
+- Sell Anything tasks: the table (`prisma/sql/2026-12-29-sell-anything-tasks.sql`) is now on the live database, and "delete business" covers it.
