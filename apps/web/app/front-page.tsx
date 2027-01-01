@@ -47,6 +47,20 @@ export function FrontPage() {
           </div>
           <Phone src="/front/screen-schedule.webp" alt="One brand's schedule on a phone: seven days, and the posts that go out on them." />
         </section>
+        <section className={`${s.step} ${s.flip} ${s.ads}`}>
+          <div>
+            <h2>Know which ads work</h2>
+            <p>Your Facebook and Instagram ads, sorted into working and not working, with the reason in plain words. It only reads them: every change stays in your hands.</p>
+          </div>
+          <img
+            className={s.glass}
+            src="/front/ads.webp"
+            alt="Two ads, one marked Not working and one marked Working, each with the reason in plain words, and a suggestion to give the working ad more budget, with Agree and No buttons."
+            width={1200}
+            height={900}
+            loading="lazy"
+          />
+        </section>
         <p className={s.note}>The screens are real. The posts, times and numbers in them are samples.</p>
       </div>
 

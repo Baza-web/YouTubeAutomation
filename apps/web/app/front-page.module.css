@@ -56,6 +56,9 @@
 .page .step p { max-width: 25em; margin-top: 18px; color: #c9cef0; font-size: 20px; }
 .pic { display: flex; justify-content: center; }
 .phone { display: block; width: min(300px, 74vw); height: auto; border: 7px solid #262e6c; border-radius: 42px; box-shadow: 0 0 90px #35d6ee2e, 0 40px 80px #000a; }
+/* A picture with its own dark ground: its edges melt into the page. */
+.ads { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
+.glass { display: block; width: 100%; height: auto; mask-image: linear-gradient(90deg, transparent, #000 4% 96%, transparent), linear-gradient(transparent, #000 4% 95%, transparent); mask-composite: intersect; }
 .page .note { color: #aab1dc; font-size: 15px; text-align: center; }
 
 .end { padding: clamp(72px, 9vw, 120px) 20px; background: linear-gradient(100deg, #5ef2c8, #35d6ee); color: #04121a; text-align: center; }
@@ -85,6 +88,7 @@
   .step { grid-template-columns: minmax(0, 1fr); }
   .flip > :first-child { order: 0; }
   .page .step p { font-size: 18px; }
+  .glass { width: calc(100% + 24px); max-width: none; margin: 0 -12px; }
 }
 /* A phone with its bars showing, or a low window: the week stays in sight. */
 @media (max-width: 860px) and (max-height: 760px) {
