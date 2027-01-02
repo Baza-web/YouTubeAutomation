@@ -171,6 +171,8 @@ export type { FreedomPass } from './agents/earned-freedom.js';
 export { listOwnPosts } from './pipeline/duplicate-watch.service.js';
 export { runWatchdogPass, watchdogView, dismissWatchdogIssue, confirmFoundPost } from './agents/watchdog-agent.js';
 export type { WatchdogView } from './agents/watchdog-agent.js';
+export { managementView } from './management/control-room.service.js';
+export type { AdsHealth, AgentHealth, BrandRoom, ManagementScope, ManagementView, Task as ManagementTask, Tone as ManagementTone } from './management/control-room.service.js';
 export { runManagerPass, briefForAccount, latestBrief, parseBrief } from './agents/manager-brief.js';
 export type { ManagerBriefBody } from './agents/manager-brief.js';
 

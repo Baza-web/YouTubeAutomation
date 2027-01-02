@@ -132,34 +132,40 @@ export class SocialConnectionService {
   }
 
   async listForBrand(brandId: string): Promise<SocialConnectionView[]> {
-    const [rows, brand] = await Promise.all([
-      prisma.socialConnection.findMany({ where: { brandId } }),
-      prisma.brand.findUnique({
-        where: { id: brandId },
-        select: { accountId: true, facebookPageId: true, facebookPageName: true },
+    return (await this.listForBrands([brandId])).get(brandId)!;
+  }
+
+  /** As stored, for several brands at once. Asks no platform anything. The caller has already checked who may see these brands. */
+  async listForBrands(brandIds: string[]): Promise<Map<string, SocialConnectionView[]>> {
+    const [rows, brands] = await Promise.all([
+      prisma.socialConnection.findMany({ where: { brandId: { in: brandIds } } }),
+      prisma.brand.findMany({
+        where: { id: { in: brandIds } },
+        select: { id: true, accountId: true, facebookPageId: true, facebookPageName: true },
       }),
     ]);
-    const sharedRows = brand
-      ? await prisma.accountConnection.findMany({ where: { accountId: brand.accountId } })
+    const sharedRows = brands.length
+      ? await prisma.accountConnection.findMany({ where: { accountId: { in: [...new Set(brands.map((brand) => brand.accountId))] } } })
       : [];
-    const byPlatform = new Map(rows.map((row) => [row.platform, row]));
-    const sharedByPlatform = new Map(sharedRows.map((row) => [row.platform, row]));
-    return CONNECTABLE_PLATFORMS.map((platform) => {
-      if (SHARED_LOGIN_PLATFORMS.includes(platform)) {
-        return sharedView(platform, sharedByPlatform.get(platform), brand);
-      }
-      const row = byPlatform.get(platform);
-      // A DISCONNECTED row is kept for audit but reads the same as never
-      // having connected — the operator can just hit Connect again.
-      const status: SocialConnectionStatus =
-        !row || row.status === 'DISCONNECTED' ? 'NOT_CONNECTED' : (row.status as SocialConnectionStatus);
-      return {
-        platform,
-        status,
-        externalLabel: row?.externalLabel ?? null,
-        connectedAt: row?.connectedAt ?? null,
-      };
-    });
+    return new Map(
+      brandIds.map((brandId) => {
+        const brand = brands.find((one) => one.id === brandId) ?? null;
+        const byPlatform = new Map(rows.filter((row) => row.brandId === brandId).map((row) => [row.platform, row]));
+        const sharedByPlatform = new Map(sharedRows.filter((row) => row.accountId === brand?.accountId).map((row) => [row.platform, row]));
+        return [
+          brandId,
+          CONNECTABLE_PLATFORMS.map((platform): SocialConnectionView => {
+            if (SHARED_LOGIN_PLATFORMS.includes(platform)) return sharedView(platform, sharedByPlatform.get(platform), brand);
+            const row = byPlatform.get(platform);
+            // A DISCONNECTED row is kept for audit but reads the same as never
+            // having connected — the operator can just hit Connect again.
+            const status: SocialConnectionStatus =
+              !row || row.status === 'DISCONNECTED' ? 'NOT_CONNECTED' : (row.status as SocialConnectionStatus);
+            return { platform, status, externalLabel: row?.externalLabel ?? null, connectedAt: row?.connectedAt ?? null };
+          }),
+        ];
+      }),
+    );
   }
 
   /**

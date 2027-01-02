@@ -3,6 +3,8 @@ import { agentSettingsAction, decideInsightAction, runAgentAction } from './acti
 import { Back, StatusTag, adHref, day } from './ads-ui';
 import type { SectionProps } from './sections-core';
 import { SubmitButton } from '../ui';
+import { Icon } from '../icons';
+import { OpenCards } from '../open-cards';
 
 /**
  * The AI agents: an ad-account reviewer, a performance coach (on the numbers
@@ -83,28 +85,6 @@ async function AgentsOverview({ actor }: SectionProps) {
   return (
     <>
       <section className="card">
-        <h2>Your advertising helpers</h2>
-        <p className="section-hint">
-          Five AI agents look after each brand. They only give advice: they cannot approve, launch or pause anything, change a budget or spend money. You decide
-          what to use. Each brand is refreshed about every {o.intervalDays} days, the performance coach every {o.perfIntervalDays} days once a brand has numbers
-          synced from Meta (see Running ads), or press “Run now” on a brand.
-        </p>
-        <div className="ads-agent-grid">
-          {(Object.keys(AD_AGENT_INFO) as AdAgent[]).map((a) => (
-            <div key={a} className="ads-agent-tile">
-              <strong>{AD_AGENT_INFO[a].label}</strong>
-              <span>{AD_AGENT_INFO[a].what}</span>
-              {AD_AGENT_INFO[a].usesWeb && <span className="tag">searches the web</span>}
-            </div>
-          ))}
-        </div>
-        <p className="section-hint">
-          Last 30 days: {o.runs30d} run{o.runs30d === 1 ? '' : 's'}, about {usd(o.cost30dCents)} of AI use (an estimate from list prices). Today: {o.runsToday} of{' '}
-          {o.dailyLimit} runs allowed.
-        </p>
-        {!o.aiAvailable && <p className="section-hint">No AI key is set on this server, so only the built-in checks of the account reviewer and the performance coach can run.</p>}
-      </section>
-      <section className="card">
         <h2>Brands</h2>
         <div className="ads-table">
           <table>
@@ -141,6 +121,31 @@ async function AgentsOverview({ actor }: SectionProps) {
           </table>
         </div>
       </section>
+      <section className="card">
+        <h2>Your advertising helpers</h2>
+        <p className="section-hint">
+          Five AI agents look after each brand. They only give advice: they cannot approve, launch or pause anything, change a budget or spend money. You decide
+          what to use. Each brand is refreshed about every {o.intervalDays} days, the performance coach every {o.perfIntervalDays} days once a brand has numbers
+          synced from Meta (see Running ads), or press “Run now” on a brand.
+        </p>
+        <div className="ads-agent-grid">
+          {(Object.keys(AD_AGENT_INFO) as AdAgent[]).map((a) => (
+            <details key={a} className="ads-agent-tile">
+              <summary>
+                <strong>{AD_AGENT_INFO[a].label}</strong>
+                <Icon name="chevron" size={14} className="fold-chevron" />
+              </summary>
+              <span>{AD_AGENT_INFO[a].what}</span>
+              {AD_AGENT_INFO[a].usesWeb && <span className="tag">searches the web</span>}
+            </details>
+          ))}
+        </div>
+        <p className="section-hint">
+          Last 30 days: {o.runs30d} run{o.runs30d === 1 ? '' : 's'}, about {usd(o.cost30dCents)} of AI use (an estimate from list prices). Today: {o.runsToday} of{' '}
+          {o.dailyLimit} runs allowed.
+        </p>
+        {!o.aiAvailable && <p className="section-hint">No AI key is set on this server, so only the built-in checks of the account reviewer and the performance coach can run.</p>}
+      </section>
     </>
   );
 }
@@ -152,43 +157,22 @@ async function BrandAgents({ actor, brands, brandId, back }: SectionProps & { br
   const canSet = can(actor, 'settings.manage');
   return (
     <>
-      <section className="card">
-        <div className="ads-row-head">
-          <h2>AI agents for {name}</h2>
-          {!settings.enabled && <StatusTag status="DISABLED" label="paused" />}
-        </div>
-        <p className="section-hint">
-          Advice only. Nothing here changes a campaign, a budget or an approval. Research items link to the pages they came from; account advice shows the records it is
-          based on. Anything without a source is thrown away.
-        </p>
-        {canSet && (
-          <form action={agentSettingsAction} className="form-grid">
-            <Back value={back} />
-            <input type="hidden" name="brandId" value={brandId} />
-            <label className="ads-wide">
-              Notes for the agents (markets, products, goals)
-              <textarea name="focus" rows={2} maxLength={1000} defaultValue={settings.focus} placeholder="e.g. Sri Lanka and UAE buyers, bridal season, certified sapphires" />
-            </label>
-            <label className="ads-check">
-              <input type="checkbox" name="enabled" defaultChecked={settings.enabled} /> Run on the schedule
-            </label>
-            <SubmitButton className="secondary" pendingLabel="Saving…">
-              Save
-            </SubmitButton>
-          </form>
-        )}
-      </section>
-
+      <OpenCards />
       {board.map(({ agent, info, runs, insights }) => {
         const last = runs[0];
+        const fresh = insights.filter((i) => i.status === 'NEW').length;
         return (
-          <section className="card" key={agent} id={agent.toLowerCase()}>
-            <div className="ads-row-head">
+          <details className="card fold-card" key={agent} id={agent.toLowerCase()}>
+            <summary className="ads-row-head fold-line">
               <h2>{info.label}</h2>
               {last && <StatusTag status={last.status} />}
-              {info.usesWeb && <span className="tag">searches the web</span>}
-            </div>
-            <p className="section-hint">{info.what}</p>
+              <span className="ads-muted">{last ? when(last.startedAt) : 'not run yet'}</span>
+              {fresh > 0 && <span className="fold-pill">{fresh} new</span>}
+              <Icon name="chevron" size={14} className="fold-chevron" />
+            </summary>
+            <p className="section-hint">
+              {info.what} {info.usesWeb && <span className="tag">searches the web</span>}
+            </p>
             <p className="ads-muted ads-run-line">
               {last
                 ? `Last run ${when(last.startedAt)} (${last.trigger === 'MANUAL' ? 'asked by a person' : 'on schedule'}). ${last.note ?? ''}${last.costCents ? ` About ${usd(last.costCents)}.` : ''}`
@@ -281,9 +265,36 @@ async function BrandAgents({ actor, brands, brandId, back }: SectionProps & { br
                 })}
               </ul>
             )}
-          </section>
+          </details>
         );
       })}
+
+      <section className="card">
+        <div className="ads-row-head">
+          <h2>What the agents should know about {name}</h2>
+          {!settings.enabled && <StatusTag status="DISABLED" label="paused" />}
+        </div>
+        <p className="section-hint">
+          Advice only. Nothing here changes a campaign, a budget or an approval. Research items link to the pages they came from; account advice shows the records it is
+          based on. Anything without a source is thrown away.
+        </p>
+        {canSet && (
+          <form action={agentSettingsAction} className="form-grid">
+            <Back value={back} />
+            <input type="hidden" name="brandId" value={brandId} />
+            <label className="ads-wide">
+              Notes for the agents (markets, products, goals)
+              <textarea name="focus" rows={2} maxLength={1000} defaultValue={settings.focus} placeholder="e.g. Sri Lanka and UAE buyers, bridal season, certified sapphires" />
+            </label>
+            <label className="ads-check">
+              <input type="checkbox" name="enabled" defaultChecked={settings.enabled} /> Run on the schedule
+            </label>
+            <SubmitButton className="secondary" pendingLabel="Saving…">
+              Save
+            </SubmitButton>
+          </form>
+        )}
+      </section>
     </>
   );
 }

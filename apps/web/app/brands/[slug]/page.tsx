@@ -10,6 +10,7 @@ import { SiteNav } from '../../site-nav';
 import { BrandAvatar, Icon, PlatformMarks } from '../../icons';
 import { requirePermission } from '../../../lib/account-context';
 import { tryAdActor } from '../../../lib/ad-actor';
+import { OpenCards } from '../../open-cards';
 import { advertisementsEnabled, brandAgentBadge } from '@baza/api/advertisements';
 
 export const dynamic = 'force-dynamic';
@@ -212,6 +213,7 @@ export default async function BrandEnginePage({
 
       <StoriesRow id={`stories-${brand.slug}`} groups={storyGroups} />
 
+      <OpenCards links={false} />
       <BrandEngine
         brand={brand}
         initialTab={initialTab}

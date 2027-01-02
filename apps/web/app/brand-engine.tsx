@@ -447,6 +447,87 @@ export function BrandEngine({
           <Can do="edit"><ReshuffleFill brandId={brand.id} mode="ai" active={reshuffling} waiting={pending.length} limit={DRIVE_PULL_LIMIT} parked={0} /></Can>
         )}
 
+        {offNiche > 0 && (
+          <div className="niche-banner" role="status">
+            <Icon name="alert" size={20} />
+            <div className="niche-banner-text">
+              <strong>
+                {offNiche} waiting {offNiche === 1 ? 'clip does' : 'clips do'} not match &ldquo;{brand.niche}&rdquo;
+              </strong>
+              <span>
+                The niche agent looked at {offNiche === 1 ? 'it' : 'them'} and marked {offNiche === 1 ? 'it' : 'each one'} below.
+                It does not remove anything from this list by itself — that is your call.
+                {unsureNiche > 0 ? ` ${unsureNiche} more ${unsureNiche === 1 ? 'is' : 'are'} marked “Not sure” and stay${unsureNiche === 1 ? 's' : ''} for you to decide.` : ''}
+              </span>
+            </div>
+            <details className="niche-banner-act">
+              <summary className="button secondary">Remove {offNiche === 1 ? 'it' : `all ${offNiche}`} from this list…</summary>
+              <GatedForm need="approve" action={removeOffNicheClips}>
+                <input type="hidden" name="brandId" value={brand.id} />
+                <p>
+                  This rejects {offNiche === 1 ? 'that clip' : `those ${offNiche} clips`} in the app only. The files stay in
+                  your Drive, and any of them can be brought back from &ldquo;Not on topic&rdquo; in the Studio tab.
+                  Matching clips load in their place.
+                </p>
+                <SubmitButton pendingLabel="Removing…">Yes, remove {offNiche === 1 ? 'it' : `the ${offNiche}`}</SubmitButton>
+              </GatedForm>
+            </details>
+          </div>
+        )}
+
+        {pending.length === 0 && !refilling && !reshuffling && (
+          <div className="empty-state">
+            <Icon name="check" size={22} />
+            <div>
+              <strong>You&apos;re all caught up.</strong>
+              <span>
+                {isHumanStudio
+                  ? `The niche agent checks your Drive folder every 15 minutes and loads matching clips here, or pull now.${
+                      parkedClips > 0
+                        ? ` ${parkedClips} video${parkedClips === 1 ? '' : 's'} you skipped with Reshuffle ${parkedClips === 1 ? 'is' : 'are'} set aside — press Reshuffle to bring ${parkedClips === 1 ? 'it' : 'them'} back.`
+                        : ''
+                    }`
+                  : 'New videos land here as soon as they are rendered.'}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {visible.length > 0 && (
+          <div className="vlist">
+            {visible.map((item, index) => (
+              <VideoRow key={item.id} item={item} posting={posting} fromDrive={isHumanStudio} group="review-open" open={index === 0} />
+            ))}
+          </div>
+        )}
+
+        {(refilling || reshuffling) && (
+          <div className="item skeleton-card" aria-live="polite">
+            <div className="skeleton-media" />
+            <div className="skeleton-body">
+              <strong>{isAiStudio ? 'Making the next video…' : 'Loading the next clip from your Drive folder…'}</strong>
+              <span>
+                {isAiStudio
+                  ? 'It is being written, voiced and edited. This takes a minute or two and appears here by itself.'
+                  : 'It is being downloaded and captioned. This usually takes about a minute and appears here by itself.'}
+              </span>
+              <i />
+              <i />
+            </div>
+          </div>
+        )}
+        <AutoRefresh active={refilling} />
+
+        {heldBack > 0 && (
+          <div className="review-more">
+            <Icon name="grid" size={16} /> {heldBack} more already loaded — they move up as you clear the ones above.
+          </div>
+        )}
+
+        {/* The videos waiting for a yes or no come first; what each agent does and has learned opens on a click. */}
+        <h3 className="agent-area-title" id="agents">
+          <Icon name="sparkles" size={16} /> Your AI agents
+        </h3>
         {isHumanStudio && (
           <AgentStrip
             name="Niche agent"
@@ -475,7 +556,7 @@ export function BrandEngine({
         )}
 
         {isHumanStudio && (
-          <details className="taste-fold learn-fold" id="reach" open={!!reachNotes}>
+          <details className="taste-fold learn-fold" id="reach">
             <summary>
               <Icon name="send" size={15} />
               <span>What gets your videos to new people</span>
@@ -653,7 +734,7 @@ export function BrandEngine({
         )}
 
         {isAiStudio && (
-          <details className="taste-fold learn-fold" id="lessons" open={!!lessons}>
+          <details className="taste-fold learn-fold" id="lessons">
             <summary>
               <Icon name="chart" size={15} />
               <span>What your posted videos taught the studio</span>
@@ -716,83 +797,6 @@ export function BrandEngine({
               )}
             </div>
           </details>
-        )}
-
-        {offNiche > 0 && (
-          <div className="niche-banner" role="status">
-            <Icon name="alert" size={20} />
-            <div className="niche-banner-text">
-              <strong>
-                {offNiche} waiting {offNiche === 1 ? 'clip does' : 'clips do'} not match &ldquo;{brand.niche}&rdquo;
-              </strong>
-              <span>
-                The niche agent looked at {offNiche === 1 ? 'it' : 'them'} and marked {offNiche === 1 ? 'it' : 'each one'} below.
-                It does not remove anything from this list by itself — that is your call.
-                {unsureNiche > 0 ? ` ${unsureNiche} more ${unsureNiche === 1 ? 'is' : 'are'} marked “Not sure” and stay${unsureNiche === 1 ? 's' : ''} for you to decide.` : ''}
-              </span>
-            </div>
-            <details className="niche-banner-act">
-              <summary className="button secondary">Remove {offNiche === 1 ? 'it' : `all ${offNiche}`} from this list…</summary>
-              <GatedForm need="approve" action={removeOffNicheClips}>
-                <input type="hidden" name="brandId" value={brand.id} />
-                <p>
-                  This rejects {offNiche === 1 ? 'that clip' : `those ${offNiche} clips`} in the app only. The files stay in
-                  your Drive, and any of them can be brought back from &ldquo;Not on topic&rdquo; in the Studio tab.
-                  Matching clips load in their place.
-                </p>
-                <SubmitButton pendingLabel="Removing…">Yes, remove {offNiche === 1 ? 'it' : `the ${offNiche}`}</SubmitButton>
-              </GatedForm>
-            </details>
-          </div>
-        )}
-
-        {pending.length === 0 && !refilling && !reshuffling && (
-          <div className="empty-state">
-            <Icon name="check" size={22} />
-            <div>
-              <strong>You&apos;re all caught up.</strong>
-              <span>
-                {isHumanStudio
-                  ? `The niche agent checks your Drive folder every 15 minutes and loads matching clips here, or pull now.${
-                      parkedClips > 0
-                        ? ` ${parkedClips} video${parkedClips === 1 ? '' : 's'} you skipped with Reshuffle ${parkedClips === 1 ? 'is' : 'are'} set aside — press Reshuffle to bring ${parkedClips === 1 ? 'it' : 'them'} back.`
-                        : ''
-                    }`
-                  : 'New videos land here as soon as they are rendered.'}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {visible.length > 0 && (
-          <div className="vlist">
-            {visible.map((item, index) => (
-              <VideoRow key={item.id} item={item} posting={posting} fromDrive={isHumanStudio} group="review-open" open={index === 0} />
-            ))}
-          </div>
-        )}
-
-        {(refilling || reshuffling) && (
-          <div className="item skeleton-card" aria-live="polite">
-            <div className="skeleton-media" />
-            <div className="skeleton-body">
-              <strong>{isAiStudio ? 'Making the next video…' : 'Loading the next clip from your Drive folder…'}</strong>
-              <span>
-                {isAiStudio
-                  ? 'It is being written, voiced and edited. This takes a minute or two and appears here by itself.'
-                  : 'It is being downloaded and captioned. This usually takes about a minute and appears here by itself.'}
-              </span>
-              <i />
-              <i />
-            </div>
-          </div>
-        )}
-        <AutoRefresh active={refilling} />
-
-        {heldBack > 0 && (
-          <div className="review-more">
-            <Icon name="grid" size={16} /> {heldBack} more already loaded — they move up as you clear the ones above.
-          </div>
         )}
       </section>
       </div>
@@ -1701,7 +1705,8 @@ function judgeName(model: string): string {
 
 /**
  * The "on duty" line for a background agent: what it is for, when it last
- * did a round, what that round found, and the few before it.
+ * did a round, what that round found, and the few before it. Closed until
+ * opened; the closed line still says when the agent is late or switched off.
  */
 function AgentStrip({
   name,
@@ -1727,17 +1732,18 @@ function AgentStrip({
   const state = off ? 'off' : late ? 'late' : 'on';
   const every = everyMinutes >= 60 ? 'every hour' : `every ${everyMinutes} minutes`;
   return (
-    <div className={`agent-strip is-${state}`}>
-      <div className="agent-strip-top">
+    <details className={`agent-strip is-${state}`} id={`agent-${name.split(' ')[0]!.toLowerCase()}`}>
+      <summary className="agent-strip-top">
         <span className="agent-dot" aria-hidden="true" />
         <Icon name={icon} size={16} />
         <strong>{name}</strong>
-        <span className="agent-state">{off ? 'Switched off' : late ? 'Running late' : 'On duty, day and night'}</span>
-        <span className="agent-when">
-          {off ? 'Turn it on below.' : last ? `Last round ${ago(last)} · next within ${everyMinutes >= 60 ? 'the hour' : `${everyMinutes} minutes`}` : `Works ${every}`}
-        </span>
+        <span className="agent-state">{off ? 'Switched off' : late ? 'Running late' : 'On duty'}</span>
+        <span className="agent-when">{last ? `Last round ${ago(last)}` : 'No round yet'}</span>
+        <Icon name="chevron" size={14} className="fold-chevron" />
+      </summary>
+      <div className="agent-job">
+        {job} {off ? 'Turn it on below.' : `Works ${every}.`}
       </div>
-      <div className="agent-job">{job}</div>
       <div className="agent-note">{status?.recent[0]?.summary ?? idle}</div>
       {status && status.recent.length > 1 && (
         <details className="agent-log">
@@ -1752,7 +1758,7 @@ function AgentStrip({
           </ul>
         </details>
       )}
-    </div>
+    </details>
   );
 }
 
@@ -1840,24 +1846,31 @@ function ManagerSection({ brand, status, canAct }: { brand: Brand; status: Agent
         </div>
       </details>
       {canAct && (
-        <GatedForm need="own" action={setEarnedFreedom} className={`talk-auto${brand.earnedFreedom ? ' on' : ''}`} id="freedom">
-          <input type="hidden" name="brandId" value={brand.id} />
-          <input type="hidden" name="on" value={brand.earnedFreedom ? '0' : '1'} />
-          <div>
-            <strong>
-              Earned freedom {brand.earnedFreedom ? 'is on' : 'is off'} · {acts ? 'trusted to act' : 'still asks you'}
-            </strong>
-            <p>{brand.trustNote ?? `The agents start out asking you about everything. They earn trust after ${FREEDOM.minOwnerApprovals} approvals with few rejects.`}</p>
-            <p>
-              {brand.earnedFreedom
-                ? `While the agents are trusted here, the manager may approve one waiting video a day itself (reach check ${FREEDOM.minReach}/10 or better, never a kids video). It posts no sooner than ${FREEDOM.stopWindowHours} hours later, so you can withdraw it from its card. One withdrawal or reject and it goes back to asking you for ${FREEDOM.coolOffDays} days.`
-                : `Turn it on to let the manager approve one strong video a day once it has earned your trust. It always leaves you ${FREEDOM.stopWindowHours} hours to stop it. Until then, nothing goes out without your approval.`}
-            </p>
+        <details className="taste-fold" id="freedom">
+          <summary>
+            <Icon name="check" size={15} />
+            <span>Earned freedom {brand.earnedFreedom ? 'is on' : 'is off'}</span>
+            <span className="taste-count">{acts ? 'trusted to act' : 'still asks you'}</span>
+            <Icon name="chevron" size={14} className="taste-chevron" />
+          </summary>
+          <div className="taste-body">
+            <GatedForm need="own" action={setEarnedFreedom} className={`talk-auto${brand.earnedFreedom ? ' on' : ''}`}>
+              <input type="hidden" name="brandId" value={brand.id} />
+              <input type="hidden" name="on" value={brand.earnedFreedom ? '0' : '1'} />
+              <div>
+                <p>{brand.trustNote ?? `The agents start out asking you about everything. They earn trust after ${FREEDOM.minOwnerApprovals} approvals with few rejects.`}</p>
+                <p>
+                  {brand.earnedFreedom
+                    ? `While the agents are trusted here, the manager may approve one waiting video a day itself (reach check ${FREEDOM.minReach}/10 or better, never a kids video). It posts no sooner than ${FREEDOM.stopWindowHours} hours later, so you can withdraw it from its card. One withdrawal or reject and it goes back to asking you for ${FREEDOM.coolOffDays} days.`
+                    : `Turn it on to let the manager approve one strong video a day once it has earned your trust. It always leaves you ${FREEDOM.stopWindowHours} hours to stop it. Until then, nothing goes out without your approval.`}
+                </p>
+              </div>
+              <SubmitButton className={brand.earnedFreedom ? 'ghost' : ''} pendingLabel={brand.earnedFreedom ? 'Turning off…' : 'Turning on…'}>
+                {brand.earnedFreedom ? 'Turn off' : 'Turn on'}
+              </SubmitButton>
+            </GatedForm>
           </div>
-          <SubmitButton className={brand.earnedFreedom ? 'ghost' : ''} pendingLabel={brand.earnedFreedom ? 'Turning off…' : 'Turning on…'}>
-            {brand.earnedFreedom ? 'Turn off' : 'Turn on'}
-          </SubmitButton>
-        </GatedForm>
+        </details>
       )}
     </>
   );

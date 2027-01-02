@@ -59,6 +59,7 @@
     "test:voice": "node --import tsx/esm --test src/agents/owner-voice.test.ts",
     "test:payoff": "node --import tsx/esm --test src/agents/comment-payoff.test.ts",
     "test:review": "node --import tsx/esm --test src/agents/comment-review-agent.test.ts",
+    "test:management": "node --import tsx/esm --test src/management/control-room.test.ts",
     "test:watchdog": "node --import tsx/esm --test src/agents/watchdog-agent.test.ts",
     "test:manager": "node --import tsx/esm --test src/agents/manager.test.ts",
     "test:foldertag": "tsx src/render/folder-tag.test.ts"

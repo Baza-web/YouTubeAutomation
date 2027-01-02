@@ -4,7 +4,7 @@ import { tenantLogout } from './login/actions';
 import { SiteNav } from './site-nav';
 
 /** The top bar on the main pages: the links this person may use, whose business it is, and Log out. */
-export async function MainNav({ crumb, home = false, brandCount, approvals }: { crumb?: string; home?: boolean; brandCount?: number; approvals?: number }) {
+export async function MainNav({ crumb, home = false, management = false, brandCount, approvals }: { crumb?: string; home?: boolean; management?: boolean; brandCount?: number; approvals?: number }) {
   const viewer = await currentViewer();
   const owns = viewerCan(viewer, 'own');
   const at = home ? '' : '/';
@@ -13,6 +13,7 @@ export async function MainNav({ crumb, home = false, brandCount, approvals }: { 
       crumb={crumb}
       links={[
         { label: 'Dashboard', href: `${at}#dashboard` },
+        { label: 'Management Panel', href: '/management', current: management },
         { label: 'Brands', href: `${at}#brands`, count: brandCount },
         { label: 'Photo editor', href: '/photo-editor' },
         ...(adsEnabled() ? [{ label: 'Advertisements', href: '/advertisements', count: approvals }, { label: 'Ads panel', href: '/advertisements/panel' }] : []),

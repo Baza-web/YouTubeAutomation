@@ -18,7 +18,7 @@ export async function SiteNav({
 }: {
   /** On a brand page: the brand's name, shown after "Brands". */
   crumb?: string;
-  links: { label: string; href: string; count?: number }[];
+  links: { label: string; href: string; count?: number; current?: boolean }[];
   right?: ReactNode;
   /** A brand page's tabs, in place of plain links. On a phone they move to the bar at the bottom of the screen. */
   tabs?: ReactNode;
@@ -51,7 +51,7 @@ export async function SiteNav({
       <div className={tabs ? 'site-links is-tabs' : 'site-links'}>
         {tabs}
         {links.map((link) => (
-          <a key={link.href} href={link.href}>
+          <a key={link.href} href={link.href} aria-current={link.current ? 'page' : undefined}>
             {link.label}
             {link.count != null && link.count > 0 && <span className="site-count">{link.count}</span>}
           </a>

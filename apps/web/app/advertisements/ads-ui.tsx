@@ -236,13 +236,7 @@ export function AdsShell({
             </details>
           </nav>
         </>
-      ) : mode === 'panel' ? (
-        <header className="ads-head">
-          <div className="eyebrow">Advertisements</div>
-          <h1>Ads panel</h1>
-          <p>Every brand and every ad platform in one place: what runs, what works, and what the agent suggests next.</p>
-        </header>
-      ) : mode === 'home' ? (
+      ) : mode === 'panel' ? null : mode === 'home' ? (
         <header className="ads-head">
           <div className="eyebrow">Advertisements</div>
           <h1>Ad Studio</h1>

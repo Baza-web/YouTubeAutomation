@@ -1,14 +1,22 @@
+import { Suspense } from 'react';
 import { AD_PLATFORMS, adsPanel, isAdPlatform, type AdState, type AdsPanelView, type PanelAd } from '@baza/api/advertisements';
 import { answerDecisionAction, saveTargetingAction } from './actions';
 import { Back, StatusTag, adHref, day, money } from './ads-ui';
 import type { SectionProps } from './sections-core';
+import { Icon } from '../icons';
 import { SubmitButton } from '../ui';
+import { OpenCards } from '../open-cards';
+import { RANK, RING, WallHub, initials, type Tone } from '../wall-hub';
 
 /**
  * The ads management panel: every brand and platform together. The verdicts
  * and suggestions come from advertisements/panel.service.ts; this page only
  * shows them and records a person's answers. It changes nothing on an ad
  * platform.
+ *
+ * Laid out like the Prime OS Management Panel: a ring of brands around the
+ * number that needs somebody, what waits, then one card per brand. A brand
+ * whose ads were never read says so; it is never shown as zero.
  */
 
 const STATE: Record<AdState, { label: string; heading: string; tone: string }> = {
@@ -30,38 +38,82 @@ const TEACH = [
 ] as const;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const platformName = (key: string) => (isAdPlatform(key) ? AD_PLATFORMS[key].label.replace(/ \(.*\)| Ads$/g, '') : key);
+const shortName = (label: string) => label.replace(/ \(.*\)| Ads$/g, '');
+const platformName = (key: string) => (isAdPlatform(key) ? shortName(AD_PLATFORMS[key].label) : key);
 
-function Decision({ d, back, canAnswer }: { d: AdsPanelView['waiting'][number]; back: string; canAnswer: boolean }) {
+type Brand = AdsPanelView['brands'][number];
+type Suggested = AdsPanelView['waiting'][number];
+const KIND: Record<string, { tone: Tone; label: string }> = {
+  FIX: { tone: 'urgent', label: 'Fix' },
+  PAUSE: { tone: 'urgent', label: 'Pause' },
+  REFRESH: { tone: 'waiting', label: 'New photo or video' },
+  PICK_WINNER: { tone: 'info', label: 'Pick a winner' },
+  RAISE_BUDGET: { tone: 'info', label: 'More budget' },
+  PROMOTE: { tone: 'info', label: 'Promote a post' },
+};
+const kindOf = (d: Suggested) => KIND[d.kind] ?? { tone: 'waiting' as Tone, label: 'Suggestion' };
+
+/** A set-up step on a brand that has already started with ads. Brands that never started are not a to-do. */
+function setupStep(b: Brand): { tone: Tone; label: string; why: string } | null {
+  if (b.facebook === false && b.platforms.length > 0)
+    return { tone: 'urgent', label: 'Not connected', why: b.synced ? 'Its numbers are from the last time they were read.' : 'Its ad account is chosen, but its ads cannot be read.' };
+  if (b.facebook === true && b.platforms.length === 0) return { tone: 'waiting', label: 'No ad account', why: 'Facebook is connected. The ad account is not chosen yet.' };
+  if (b.platforms.length > 0 && !b.synced) return { tone: 'waiting', label: 'Not read yet', why: 'Its ad account is chosen. Its ads have not been read yet.' };
+  return null;
+}
+
+function standing(b: Brand, waiting: number): { tone: Tone; label: string } {
+  const setup = setupStep(b);
+  if (setup?.tone === 'urgent') return setup;
+  if (b.notWorking > 0) return { tone: 'urgent', label: `${b.notWorking} not working` };
+  if (setup) return setup;
+  if (waiting > 0) return { tone: 'waiting', label: `${waiting} to decide` };
+  if (!b.synced) return { tone: 'none', label: 'Not connected' };
+  return b.running > 0 ? { tone: 'clear', label: `${b.running} running` } : { tone: 'info', label: 'Nothing running' };
+}
+
+function Decision({ d, back, canAnswer }: { d: Suggested; back: string; canAnswer: boolean }) {
   const outside = d.href.startsWith('https://');
+  const kind = kindOf(d);
   return (
-    <li className="panel-decision">
-      <div className="ads-muted">
-        {d.brandName}
-        {d.platform && ` · ${platformName(d.platform)}`}
-      </div>
-      <h3>{d.title}</h3>
-      <p>{d.why}</p>
-      <div className="ads-actions">
-        {canAnswer && (
-          <form action={answerDecisionAction} className="panel-answer">
-            <Back value={back} />
-            <input type="hidden" name="suggestionId" value={d.id} />
-            <input type="text" name="reason" maxLength={300} placeholder="Why? (helps it learn)" aria-label={`Why, for: ${d.title}`} />
-            <SubmitButton name="answer" value="yes">
-              Agree
-            </SubmitButton>
-            <SubmitButton name="answer" value="no" className="secondary">
-              No
-            </SubmitButton>
-          </form>
-        )}
-        {d.href && (
-          <a className="pill" href={d.href} {...(outside ? { target: '_blank', rel: 'noreferrer' } : {})}>
-            {outside ? 'Open in Ads Manager' : 'Open'}
-          </a>
-        )}
-      </div>
+    <li>
+      <details className="wall-row" data-tone={kind.tone}>
+        <summary>
+          <span className="wall-dot" aria-hidden="true" />
+          <span className="wall-row-text">
+            <strong>{d.title}</strong>
+            <small>
+              {d.brandName}
+              {d.platform && ` · ${platformName(d.platform)}`}
+            </small>
+          </span>
+          <em>{kind.label}</em>
+          <Icon name="chevron" size={16} className="wall-chevron" />
+        </summary>
+        <div className="wall-row-body">
+          <p>{d.why}</p>
+          <div className="ads-actions">
+            {canAnswer && (
+              <form action={answerDecisionAction} className="panel-answer">
+                <Back value={back} />
+                <input type="hidden" name="suggestionId" value={d.id} />
+                <input type="text" name="reason" maxLength={300} placeholder="Why? (helps it learn)" aria-label={`Why, for: ${d.title}`} />
+                <SubmitButton name="answer" value="yes">
+                  Agree
+                </SubmitButton>
+                <SubmitButton name="answer" value="no" className="secondary">
+                  No
+                </SubmitButton>
+              </form>
+            )}
+            {d.href && (
+              <a className="pill" href={d.href} {...(outside ? { target: '_blank', rel: 'noreferrer' } : {})}>
+                {outside ? 'Open in Ads Manager' : 'Open'}
+              </a>
+            )}
+          </div>
+        </div>
+      </details>
     </li>
   );
 }
@@ -86,15 +138,21 @@ function changeText(ad: PanelAd): string | null {
 function AdRow({ ad, showMoney }: { ad: PanelAd; showMoney: boolean }) {
   const change = changeText(ad);
   return (
-    <li className="panel-ad">
-      <div className="panel-ad-head">
-        <strong>{ad.name}</strong>
-        <StatusTag status={STATE[ad.state].tone} label={STATE[ad.state].label} />
-        {ad.test && <StatusTag status="IN_PROCESS" label={`A/B: ${ad.test.ads.length} ads`} />}
-      </div>
-      <div className="ads-muted">
-        {ad.unsorted ? 'Not sorted: the name does not say which brand' : ad.brandName} · {platformName(ad.platform)}
-      </div>
+    <li>
+      <details className="wall-row panel-ad">
+        <summary>
+          <span className="wall-row-text">
+            <strong>{ad.name}</strong>
+            <small>
+              {ad.unsorted ? 'Not sorted: the name does not say which brand' : ad.brandName} · {platformName(ad.platform)}
+            </small>
+          </span>
+          {ad.unsorted && <StatusTag status="PENDING" label="Not sorted" />}
+          {ad.test && <StatusTag status="IN_PROCESS" label={`A/B: ${ad.test.ads.length} ads`} />}
+          <StatusTag status={STATE[ad.state].tone} label={STATE[ad.state].label} />
+          <Icon name="chevron" size={16} className="wall-chevron" />
+        </summary>
+        <div className="wall-row-body">
       <p>{ad.reason}</p>
       {ad.state !== 'OFF' && (
         <dl className="panel-numbers">
@@ -141,6 +199,8 @@ function AdRow({ ad, showMoney }: { ad: PanelAd; showMoney: boolean }) {
         </ul>
       )}
       {change && <div className="ads-muted">{change}</div>}
+        </div>
+      </details>
     </li>
   );
 }
@@ -151,123 +211,260 @@ export async function PanelSection({ actor, brands, brandId, sp }: SectionProps)
   const back = adHref('panel', { brand: brandId, platform });
   const count = (...states: AdState[]) => view.ads.filter((ad) => states.includes(ad.state)).length;
   const running = view.ads.length - count('OFF');
-  const advertising = view.brands.filter((b) => b.running > 0).length;
+  const unsorted = view.ads.filter((ad) => ad.unsorted).length;
   const tests = view.ads.filter((ad) => ad.test !== null).length;
-  const tiles = [
-    { label: 'Running now', value: String(running), sub: `${advertising} of ${plural(view.brands.length, 'brand')}` },
-    { label: 'Working', value: String(count('WORKING')), sub: 'cheaper results than last week' },
-    { label: 'Not working', value: String(count('NOT_WORKING', 'PROBLEM')), sub: 'needs a look' },
-    { label: 'A/B tests', value: String(tests), sub: 'ads side by side' },
-    ...(view.showMoney ? [{ label: 'Spent, 7 days', value: view.spend.map((s) => money(s.cents, s.currency)).join(' + ') || 'N/A', sub: 'as reported by the platforms' }] : []),
+  const read = view.brands.filter((b) => b.synced).length;
+  // A platform the engine cannot read yet has nothing to set up here.
+  const readable = !platform || AD_PLATFORMS[platform].adapter;
+
+  const cards = view.brands
+    .map((b) => {
+      const waiting = view.waiting.filter((d) => d.brandId === b.id).length;
+      return { ...b, waiting, setup: readable ? setupStep(b) : null, ...(readable ? standing(b, waiting) : { tone: 'none' as Tone, label: 'Not connected' }) };
+    })
+    .sort((a, b) => RANK[a.tone] - RANK[b.tone] || b.running - a.running || a.name.localeCompare(b.name));
+  type Card = (typeof cards)[number];
+
+  const decisions = [...view.waiting].sort((a, b) => RANK[kindOf(a).tone] - RANK[kindOf(b).tone]);
+  const setups = cards.filter((b): b is Card & { setup: NonNullable<Card['setup']> } => b.setup !== null);
+  const approvals = view.prepared.filter((c) => c.status === 'PENDING_APPROVAL');
+  const attention = decisions.length + setups.length + approvals.length;
+  const urgent = decisions.filter((d) => kindOf(d).tone === 'urgent').length + setups.filter((b) => b.setup.tone === 'urgent').length;
+  const idle = cards.filter((b) => b.tone === 'none').length;
+  const coreTone: Tone = urgent > 0 ? 'urgent' : attention > 0 ? 'waiting' : read > 0 ? 'clear' : 'none';
+
+  const known = (n: number) => (read > 0 ? String(n) : 'N/A');
+  const tiles: { label: string; value: string; sub: string; tone: Tone }[] = [
+    { label: 'Not working', value: known(count('NOT_WORKING', 'PROBLEM')), sub: 'needs a look', tone: read === 0 ? 'none' : count('NOT_WORKING', 'PROBLEM') > 0 ? 'urgent' : 'clear' },
+    { label: 'Working', value: known(count('WORKING')), sub: 'cheaper results than last week', tone: read === 0 ? 'none' : 'clear' },
+    { label: 'Running now', value: known(running), sub: `ads read for ${read} of ${plural(view.brands.length, 'brand')}`, tone: read === 0 ? 'none' : 'info' },
+    { label: 'A/B tests', value: known(tests), sub: 'ads side by side', tone: read === 0 ? 'none' : 'info' },
+    ...(view.showMoney
+      ? [{ label: 'Spent, 7 days', value: view.spend.map((s) => money(s.cents, s.currency)).join(' + ') || 'N/A', sub: `as reported by the platforms${unsorted > 0 ? ', with ads not sorted' : ''}`, tone: (view.spend.length ? 'info' : 'none') as Tone }]
+      : []),
+  ];
+  const adsSummary = read === 0 && view.ads.length === 0 ? 'None read yet' : `${running} running · ${count('OFF')} off${unsorted > 0 ? ` · ${unsorted} not sorted` : ''}`;
+
+  const inRing = cards.length > RING ? cards.slice(0, RING - 1) : cards;
+  const rest = cards.length - inRing.length;
+  const nodes = [
+    ...inRing.map((b) => ({ key: b.id, href: `#brand-${b.id}`, mark: initials(b.name), name: b.name, tone: b.tone, badge: b.waiting + (b.setup ? 1 : 0), say: `${b.name}: ${b.label}` })),
+    ...(rest > 0 ? [{ key: 'rest', href: '#brands', mark: `+${rest}`, name: 'More brands', tone: cards[inRing.length]!.tone, badge: 0, say: `${rest} more brands, in the list below` }] : []),
+  ];
+
+  const decisionRow = (d: Suggested) => <Decision key={d.id} d={d} back={`${back}#decisions`} canAnswer={view.canAnswer} />;
+  const setupRow = (b: (typeof setups)[number]) => (
+    <li key={`setup-${b.id}`} className="wall-row wall-line" data-tone={b.setup.tone}>
+      <span className="wall-dot" aria-hidden="true" />
+      <span className="wall-row-text">
+        <strong>
+          {b.name}: {b.setup.label.toLowerCase()}
+        </strong>
+        <small>{b.setup.why}</small>
+      </span>
+      {nextStep(b)}
+    </li>
+  );
+  const rows = [
+    ...decisions.filter((d) => kindOf(d).tone === 'urgent').map(decisionRow),
+    ...setups.map(setupRow),
+    ...approvals.map((c) => (
+      <li key={`approval-${c.id}`} className="wall-row wall-line" data-tone="waiting">
+        <span className="wall-dot" aria-hidden="true" />
+        <span className="wall-row-text">
+          <strong>{c.name}</strong>
+          <small>
+            {c.brandName} · {platformName(c.platform)} · waiting for approval
+          </small>
+        </span>
+        <a href={adHref('approvals', { brand: c.brandId })}>See approvals</a>
+      </li>
+    )),
+    ...decisions.filter((d) => kindOf(d).tone !== 'urgent').map(decisionRow),
   ];
 
   return (
-    <>
-      <form method="GET" action="/advertisements/panel" className="panel-filter">
-        <label>
-          Brand
-          <select name="brand" defaultValue={brandId ?? ''}>
-            <option value="">All brands</option>
-            {brands.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Platform
-          <select name="platform" defaultValue={platform ?? ''}>
-            <option value="">All platforms</option>
-            {Object.entries(AD_PLATFORMS).map(([key, spec]) => (
-              <option key={key} value={key}>
-                {platformName(key)}
-                {spec.adapter ? '' : ' (not connected yet)'}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="secondary">
-          Show
-        </button>
-      </form>
-
-      <div className="ads-kpis panel-kpis">
-        {tiles.map((tile) => (
-          <div className="stat-tile" key={tile.label}>
-            <div className="stat-label">{tile.label}</div>
-            <div className="stat-num">{tile.value}</div>
-            <div className="ads-sub">{tile.sub}</div>
-          </div>
-        ))}
-      </div>
-
-      <section className="card" id="decisions">
-        <h2>What the agent suggests</h2>
-        <p className="section-hint">
-          Your answers teach it. Agreeing changes nothing on the ad platform by itself: use the link to do it. New ads still need approval.
-        </p>
-        {view.waiting.length === 0 ? (
-          <p>Nothing to decide right now.</p>
-        ) : (
-          <ul className="panel-list">
-            {view.waiting.map((d) => (
-              <Decision key={d.id} d={d} back={`${back}#decisions`} canAnswer={view.canAnswer} />
-            ))}
-          </ul>
-        )}
-        {view.answered.length > 0 && (
-          <details className="ads-more">
-            <summary>What you decided, last 30 days</summary>
-            <ul className="ads-list">
-              {view.answered.map((d) => (
-                <li key={d.id}>
-                  <StatusTag status={d.status === 'AGREED' ? 'APPROVED' : 'ARCHIVED'} label={d.status === 'AGREED' ? 'agreed' : 'said no'} /> {d.brandName}: {d.title}
-                  {d.answer && <span className="ads-muted"> “{d.answer}”</span>}
-                </li>
+    <div className="ads-wall">
+      <Suspense>
+        <OpenCards />
+      </Suspense>
+      <header className="wall-head">
+        <div>
+          <h1>Ads panel</h1>
+          <p>Every brand and every ad platform on one screen: what needs you, what runs, and what works.</p>
+        </div>
+        <form method="GET" action="/advertisements/panel" className="panel-filter">
+          <label>
+            Brand
+            <select name="brand" defaultValue={brandId ?? ''}>
+              <option value="">All brands</option>
+              {brands.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
               ))}
-            </ul>
-          </details>
-        )}
+            </select>
+          </label>
+          <label>
+            Platform
+            <select name="platform" defaultValue={platform ?? ''}>
+              <option value="">All platforms</option>
+              {Object.entries(AD_PLATFORMS).map(([key, spec]) => (
+                <option key={key} value={key}>
+                  {platformName(key)}
+                  {spec.adapter ? '' : ' (not connected yet)'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className="secondary">
+            Show
+          </button>
+        </form>
+      </header>
+      {!readable && <p className="wall-note">{platformName(platform!)} is not connected to the engine yet, so there is nothing to read here.</p>}
+
+      <section className="wall-top">
+        <WallHub label="Brands" tone={coreTone} nodes={nodes} coreHref="#decisions">
+          {attention > 0 ? (
+            <>
+              <strong>{attention}</strong>
+              <span>{attention === 1 ? 'needs you' : 'need you'}</span>
+            </>
+          ) : read > 0 ? (
+            <>
+              <Icon name="check" size={32} />
+              <span>Nothing waits</span>
+            </>
+          ) : (
+            <>
+              <strong>N/A</strong>
+              <span>no ads read yet</span>
+            </>
+          )}
+        </WallHub>
+
+        <div className="wall-side">
+          <dl className="wall-totals">
+            {tiles.map((tile) => (
+              <div key={tile.label} data-tone={tile.tone}>
+                <dt>{tile.label}</dt>
+                <dd>
+                  {tile.value.split(' + ').map((part, i) => (
+                    <span key={part}>
+                      {i > 0 && ' + '}
+                      {part}
+                    </span>
+                  ))}
+                </dd>
+                <dd className="wall-sub">{tile.sub}</dd>
+              </div>
+            ))}
+          </dl>
+          <section className="wall-mine" id="decisions" aria-labelledby="wall-mine">
+            <h2 id="wall-mine">Waits for you {attention > 0 && <span>{attention}</span>}</h2>
+            {rows.length > 0 ? <ul className="wall-list">{rows.slice(0, 5)}</ul> : <p>Nothing to decide right now.</p>}
+            {rows.length > 5 && (
+              <details className="wall-more">
+                <summary>And {rows.length - 5} more</summary>
+                <ul className="wall-list">{rows.slice(5)}</ul>
+              </details>
+            )}
+            {readable && idle > 0 && (
+              <p className="wall-quiet">
+                <a href="#brands">{plural(idle, 'brand')}</a> {idle === 1 ? 'has' : 'have'} not started with ads here. {idle === 1 ? 'It is' : 'They are'} not counted above.
+              </p>
+            )}
+          </section>
+        </div>
+        <section className="wall-how" aria-labelledby="wall-how">
+          <h2 id="wall-how">How to read this</h2>
+          <ul className="wall-key">
+            <li data-tone="urgent"><span className="wall-dot" aria-hidden="true" /> Not working, or lost its connection</li>
+            <li data-tone="waiting"><span className="wall-dot" aria-hidden="true" /> Waits for a decision or a set-up step</li>
+            <li data-tone="clear"><span className="wall-dot" aria-hidden="true" /> Running, nothing to do</li>
+            <li data-tone="info"><span className="wall-dot" aria-hidden="true" /> Connected, nothing running</li>
+            <li data-tone="none"><span className="wall-dot" aria-hidden="true" /> Not started with ads here</li>
+          </ul>
+          <p>Your answers teach the agent. Agreeing changes nothing on the ad platform by itself: use the link to do it. New ads still need approval.</p>
+          {view.answered.length > 0 && (
+            <details className="ads-more">
+              <summary>What you decided, last 30 days</summary>
+              <ul className="ads-list">
+                {view.answered.map((d) => (
+                  <li key={d.id}>
+                    <StatusTag status={d.status === 'AGREED' ? 'APPROVED' : 'ARCHIVED'} label={d.status === 'AGREED' ? 'agreed' : 'said no'} /> {d.brandName}: {d.title}
+                    {d.answer && <span className="ads-muted"> “{d.answer}”</span>}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
       </section>
 
-      <section className="card" id="brands">
-        <h2>Brands</h2>
-        <div className="ads-table panel-brands">
-          <table>
-            <thead>
-              <tr>
-                <th>Brand</th>
-                <th>Running</th>
-                <th>Working</th>
-                <th>Not working</th>
-                <th>Agent knows</th>
-                <th>Next</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.brands.map((b) => (
-                <tr key={b.id}>
-                  <td>
+      <section id="brands" className="wall-brands" aria-labelledby="wall-brands">
+        <h2 id="wall-brands">Brands</h2>
+        <div className="wall-grid">
+          {cards.map((b) => {
+            const mine = view.ads.filter((ad) => ad.brandId === b.id);
+            const loose = mine.filter((ad) => ad.unsorted).length;
+            const n = (value: number) => (b.synced ? value : 'N/A');
+            return (
+              <details className="wall-card" key={b.id} id={`brand-${b.id}`} data-tone={b.tone} open={cards.length === 1}>
+                <summary>
+                  <span className="wall-icon" aria-hidden="true">
+                    {initials(b.name)}
+                  </span>
+                  <span className="wall-row-text">
                     <strong>{b.name}</strong>
-                    <div className="ads-muted">{b.platforms.join(', ') || 'No ad account'}</div>
-                  </td>
-                  <td data-label="Running">{b.running}</td>
-                  <td data-label="Working">{b.working}</td>
-                  <td data-label="Not working">{b.notWorking}</td>
-                  <td data-label="Agent knows">
-                    <a href={`#teach-${b.id}`}>{b.taughtCount} of 5</a>
-                  </td>
-                  <td data-label="Next">{nextStep(b)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <small>{b.platforms.map(shortName).join(', ') || 'No ad account'}</small>
+                  </span>
+                  <span className="wall-chip">{b.label}</span>
+                  <Icon name="chevron" size={16} className="wall-chevron" />
+                </summary>
+                <div className="wall-card-body">
+                  <dl className="wall-numbers">
+                    <div>
+                      <dt>Running</dt>
+                      <dd>{n(b.running)}</dd>
+                    </div>
+                    <div>
+                      <dt>Working</dt>
+                      <dd>{n(b.working)}</dd>
+                    </div>
+                    <div>
+                      <dt>Not working</dt>
+                      <dd>{n(b.notWorking)}</dd>
+                    </div>
+                    <div>
+                      <dt>Off</dt>
+                      <dd>{n(b.off)}</dd>
+                    </div>
+                  </dl>
+                  {!b.synced && <p>Its ads have not been read yet, so there are no numbers to show.</p>}
+                  {b.synced && b.facebook === false && <p>Facebook is not connected now. These numbers are from the last time they were read.</p>}
+                  {loose > 0 && <p>{loose === 1 ? '1 ad here is' : `${loose} ads here are`} not sorted: the name does not say which brand.</p>}
+                  <div className="wall-links">
+                    {nextStep(b)}
+                    {b.waiting > 0 && <a href="#decisions">{b.waiting} to decide</a>}
+                    <a href={`#teach-${b.id}`}>Agent knows {b.taughtCount} of 5</a>
+                    {view.brands.length > 1 && <a href={adHref('panel', { brand: b.id, platform })}>Show only this brand</a>}
+                  </div>
+                </div>
+              </details>
+            );
+          })}
         </div>
       </section>
 
-      <section className="card" id="ads">
-        <h2>All ads</h2>
+      <details className="wall-fold" id="ads" open={brandId !== null}>
+        <summary>
+          <span>All ads</span>
+          <span className="wall-fold-count">{adsSummary}</span>
+          <Icon name="chevron" size={18} className="wall-chevron" />
+        </summary>
+        <div className="wall-fold-body">
         {view.ads.length === 0 && (
           <p className="section-hint">No ads have been read yet. They show here once a brand has connected Facebook and chosen its ad account. Google Ads will join this same list when it is connected.</p>
         )}
@@ -312,10 +509,16 @@ export async function PanelSection({ actor, brands, brandId, sp }: SectionProps)
             </ul>
           </>
         )}
-      </section>
+        </div>
+      </details>
 
-      <section className="card" id="teach">
-        <h2>Teach the agent</h2>
+      <details className="wall-fold" id="teach">
+        <summary>
+          <span>Teach the agent</span>
+          <span className="wall-fold-count">{plural(view.brands.length, 'brand')}</span>
+          <Icon name="chevron" size={18} className="wall-chevron" />
+        </summary>
+        <div className="wall-fold-body">
         <p className="section-hint">Tell it who your real customers are and where they are, one brand at a time. The ad helpers and ad words follow it.</p>
         {view.brands.map((b) => (
           <details className="taste-fold panel-teach" key={b.id} id={`teach-${b.id}`} open={view.brands.length === 1}>
@@ -352,7 +555,8 @@ export async function PanelSection({ actor, brands, brandId, sp }: SectionProps)
             </div>
           </details>
         ))}
-      </section>
-    </>
+        </div>
+      </details>
+    </div>
   );
 }

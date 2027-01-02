@@ -5,6 +5,7 @@ import { ManagerBriefCard } from './manager-brief-card';
 import { WatchdogCard } from './watchdog-card';
 import { PLATFORMS } from '@baza/shared';
 import { createBrand, renameBrand, deleteBrand } from './actions';
+import { OpenCards } from './open-cards';
 import { Dashboard, bucketCounts } from './dashboard';
 import { Icon, PlatformMarks, BrandAvatar, type IconName } from './icons';
 import { SubmitButton } from './ui';
@@ -119,16 +120,17 @@ export default async function BrandListPage({
         </div>
       )}
 
-      {brands.length > 0 && <ManagerBriefCard brief={brief} />}
-      {brands.length > 0 && watchdog && <WatchdogCard view={watchdog} />}
-
       {brands.length > 0 && (
         <Dashboard
           brands={brands.map((brand) => ({ slug: brand.slug, name: brand.name, items: brand.contentItems }))}
           publishedAt={publishLogs.map((log) => log.publishedAt)}
           now={new Date()}
           review={review}
-        />
+        >
+          <OpenCards />
+          <ManagerBriefCard brief={brief} />
+          {watchdog && <WatchdogCard view={watchdog} />}
+        </Dashboard>
       )}
 
       <Can do="setup"><details className="card add-brand">

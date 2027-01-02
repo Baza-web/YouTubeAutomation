@@ -518,22 +518,26 @@ export async function runWatchdogPass(budgetMs: number, read: StatusReader | nul
 
 export interface WatchdogView {
   checkedAt: Date | null;
-  issues: Array<{ id: string; kind: string; urgent: boolean; title: string; detail: string; brandName: string; href: string; postUrl: string | null; firstSeenAt: Date }>;
+  issues: Array<{ id: string; key: string; brandId: string; kind: string; urgent: boolean; title: string; detail: string; brandName: string; href: string; postUrl: string | null; firstSeenAt: Date }>;
 }
 
-export async function watchdogView(accountId: string): Promise<WatchdogView> {
+/** `brandIds` limits it to some of the business's brands. */
+export async function watchdogView(accountId: string, brandIds?: readonly string[]): Promise<WatchdogView> {
+  const only = brandIds ? { brandId: { in: [...brandIds] } } : {};
   const [rows, last] = await Promise.all([
     prisma.watchdogIssue.findMany({
-      where: { accountId, resolvedAt: null, dismissedAt: null },
+      where: { accountId, ...only, resolvedAt: null, dismissedAt: null },
       orderBy: { firstSeenAt: 'desc' },
       include: { brand: { select: { name: true, slug: true } } },
     }),
-    prisma.agentRun.findFirst({ where: { agent: 'WATCHDOG', brand: { accountId } }, orderBy: { ranAt: 'desc' }, select: { ranAt: true } }),
+    prisma.agentRun.findFirst({ where: { agent: 'WATCHDOG', ...only, brand: { accountId } }, orderBy: { ranAt: 'desc' }, select: { ranAt: true } }),
   ]);
   return {
     checkedAt: last?.ranAt ?? null,
     issues: rows.sort(byImportance).map((row) => ({
       id: row.id,
+      key: row.key,
+      brandId: row.brandId,
       kind: row.kind,
       urgent: row.urgent,
       title: row.title,

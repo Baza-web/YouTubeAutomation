@@ -200,7 +200,7 @@ export function TalkPanel({
   const replies = openTasks.filter((task) => task.kind === 'REPLY');
   const outreach = openTasks.filter((task) => task.kind === 'OUTREACH');
   return (
-    <details className="taste-fold talk-fold" id="talk" open={openTasks.length > 0}>
+    <details className="taste-fold talk-fold" id="talk">
       <summary>
         <Icon name="users" size={15} />
         <span>Talk with people</span>

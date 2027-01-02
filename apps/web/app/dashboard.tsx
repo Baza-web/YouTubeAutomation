@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ActivityColumns, StatusBar } from './dashboard-charts';
 import { SHOWS_OWN_NUMBER, type ActivityDay, type StatusPart } from './dashboard-types';
 import { Icon } from './icons';
@@ -53,6 +54,7 @@ export function Dashboard({
   publishedAt,
   now,
   review,
+  children,
 }: {
   brands: DashboardBrand[];
   /** One entry per successful publish, any brand of this account. */
@@ -60,6 +62,8 @@ export function Dashboard({
   now: Date;
   /** Where "Start reviewing" goes: the brand with the most waiting. Absent when nothing is waiting. */
   review?: { href: string; brandName: string; count: number };
+  /** Shown under the headline numbers, above the charts: the closed agent cards. */
+  children?: ReactNode;
 }) {
   const allItems = brands.flatMap((brand) => brand.items);
   const parts = bucketCounts(allItems);
@@ -163,6 +167,8 @@ export function Dashboard({
           <div className="dash-sub">{count('failed') > 0 ? 'Open the brand and try again.' : 'Nothing stuck.'}</div>
         </div>
       </div>
+
+      {children}
 
       <div className="dash-grid">
         <div className="dash-card">

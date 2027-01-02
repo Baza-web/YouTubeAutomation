@@ -18,7 +18,8 @@ function ago(date: Date): string {
 export function WatchdogCard({ view }: { view: WatchdogView }) {
   // Before its first round there is nothing to say.
   if (!view.checkedAt) return null;
-  const { issues } = view;
+  // The closed card counts what needs the owner, so that comes first when it opens.
+  const issues = [...view.issues].sort((a, b) => Number(b.urgent) - Number(a.urgent));
   const row = (issue: WatchdogView['issues'][number]) => (
     <li key={issue.id} className={issue.urgent ? 'dog-item is-urgent' : 'dog-item'}>
       <span className="dog-mark">
@@ -59,22 +60,26 @@ export function WatchdogCard({ view }: { view: WatchdogView }) {
       </div>
     </li>
   );
+  const urgent = issues.filter((issue) => issue.urgent).length;
   return (
-    <section className={issues.length > 0 ? 'card dog-card' : 'card dog-card is-clear'} id="watchdog" aria-label="Watchdog">
-      <div className="brief-head">
+    <details className={issues.length > 0 ? 'card fold-card dog-card' : 'card fold-card dog-card is-clear'} id="watchdog">
+      <summary className="brief-head">
         <Icon name={issues.length > 0 ? 'alert' : 'check'} size={16} />
         <strong>Watchdog</strong>
         <span className="brief-when">
           {issues.length === 0 ? 'All clear on every brand' : `${issues.length} ${issues.length === 1 ? 'thing' : 'things'} to look at`} · checked {ago(view.checkedAt)}
         </span>
-      </div>
+        {urgent > 0 && <span className="fold-pill is-urgent">{urgent} need{urgent === 1 ? 's' : ''} you</span>}
+        <Icon name="chevron" size={14} className="fold-chevron" />
+      </summary>
+      {issues.length === 0 && <p className="brief-headline">Nothing is broken and nothing is waiting for a fix.</p>}
       {issues.length > 0 && <ul className="dog-list">{issues.slice(0, SHOWN).map(row)}</ul>}
       {issues.length > SHOWN && (
-        <details className="dog-more">
+        <details className="dog-more" id="watchdog-more">
           <summary>Show {issues.length - SHOWN} more</summary>
           <ul className="dog-list">{issues.slice(SHOWN).map(row)}</ul>
         </details>
       )}
-    </section>
+    </details>
   );
 }
