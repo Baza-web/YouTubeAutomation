@@ -7701,6 +7701,7 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
 .signin-form { align-self: center; justify-self: center; width: min(400px, 100%); padding: 32px 24px; }
 .signin-form h1 { margin: 0 0 8px; font-size: 36px; line-height: 1.1; }
 .signin-form > p { color: #c3c8ea; line-height: 1.6; }
+.signin-form > p a { display: inline-block; padding-block: 12px; }
 .signin-form form { display: grid; margin: 26px 0 22px; }
 .signin-form label { margin-bottom: 7px; color: var(--fg); font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .signin-form input:not([type='hidden']):not(:focus) { border-color: #6670ad; }
@@ -7762,3 +7763,12 @@ body:has(dialog.swipe[open]) { overflow: hidden; }
   .site-nav .site-links:has(> a:nth-child(8)) + * { margin-left: auto; }
 }
 .ads-code-row { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 0.6rem; }
+
+/* A page with one thing to say or to fill in: not found, an invitation, a new owner password. */
+.small-page { max-width: 460px; padding-top: clamp(3rem, 14vh, 8rem); }
+.small-page header { margin-top: 2.2rem; }
+.small-page > .button { min-width: 9.5rem; min-height: 48px; font-size: 1rem; }
+.small-page form label { margin-bottom: 7px; color: var(--fg); font-size: 14px; letter-spacing: 0; text-transform: none; }
+.small-page form input:not([type='hidden']) { width: 100%; min-height: 48px; font-size: 16px; }
+.small-page form input:not([type='hidden']):not(:focus) { border-color: #6670ad; }
+.small-page form button { min-height: 50px; font-size: 16px; }

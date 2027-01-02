@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { readInvite } from '@baza/api';
+import { EngineLogo } from '../logo';
 import { SubmitButton } from '../ui';
 import { join } from './actions';
 
@@ -11,9 +12,10 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
   const { token = '', error } = await searchParams;
   const invite = await readInvite(token);
   return (
-    <div className="wrap" style={{ maxWidth: 420, marginTop: '4rem' }}>
+    <main className="wrap small-page">
+      <EngineLogo size={48} />
       <header>
-        <div className="eyebrow">{invite?.account.name ?? 'Baza Content Engine'}</div>
+        {invite && <div className="eyebrow">{invite.account.name}</div>}
         <h1>{invite ? `Hello ${invite.name}` : 'This link no longer works'}</h1>
         <p>
           {invite
@@ -44,10 +46,13 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
           <SubmitButton pendingLabel="One moment…">Save and open</SubmitButton>
         </form>
       ) : (
-        <p>
-          Already have a password? <a href="/login">Log in</a>.
-        </p>
+        <>
+          <p>Already have a password?</p>
+          <a className="button" href="/login">
+            Log in
+          </a>
+        </>
       )}
-    </div>
+    </main>
   );
 }

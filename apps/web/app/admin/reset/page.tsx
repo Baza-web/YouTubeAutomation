@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { isResetTokenValid } from '../../../lib/owner-login';
+import { EngineLogo } from '../../logo';
 import { resetOwnerPassword } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -16,16 +17,16 @@ export default async function OwnerResetPage({
   const valid = !expired && token ? await isResetTokenValid(token) : false;
 
   return (
-    <div className="wrap" style={{ maxWidth: 420, marginTop: '4rem' }}>
+    <main className="wrap small-page">
+      <EngineLogo size={48} />
       <header>
-        <div className="eyebrow">Baza Content Engine</div>
-        <h1>New owner password</h1>
-        <p>{valid ? 'Choose a new password for the owner sign-in. This link works once.' : 'This reset link has expired or has already been used.'}</p>
+        <h1>{valid ? 'New owner password' : 'This link no longer works'}</h1>
+        <p>{valid ? 'Choose a new password for the owner sign-in. This link works once.' : 'It has expired or has already been used. Ask for a new one.'}</p>
       </header>
 
       {valid ? (
         <>
-          {error && <div className="error-banner">{error}</div>}
+          {error && <div className="error-banner" role="alert">{error}</div>}
           <form action={resetOwnerPassword} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
             <input type="hidden" name="token" value={token} />
             <div>
@@ -41,10 +42,10 @@ export default async function OwnerResetPage({
           </form>
         </>
       ) : (
-        <p style={{ marginTop: '1rem' }}>
-          Ask for a new link, or <a href="/login">go to Log in</a>.
-        </p>
+        <a className="button" href="/admin/login?next=home">
+          Go to the owner sign-in
+        </a>
       )}
-    </div>
+    </main>
   );
 }

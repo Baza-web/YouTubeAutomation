@@ -1,7 +1,9 @@
+import type { Metadata } from 'next';
 import { SignInPage } from '../sign-in-page';
 import { tenantLogin } from './actions';
 
 export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: 'Log in · Baza Content Engine' };
 
 export default async function TenantLoginPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { error, notice } = await searchParams;
